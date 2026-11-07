@@ -55,7 +55,7 @@ export function DocumentActions({
     }
   };
 
-  const handleDispense = async () => {
+  const dispensarDocumento = async () => {
     if (dispenseReason.trim().length < 3) return;
     try {
       await onDispense(dispenseReason.trim());
@@ -187,7 +187,7 @@ export function DocumentActions({
             value={dispenseReason}
             onChange={e => setDispenseReason(e.target.value)}
             onKeyDown={e => {
-              if (e.key === "Enter") void handleDispense();
+              if (e.key === "Enter") void dispensarDocumento();
               if (e.key === "Escape") cancelDispense();
             }}
             placeholder="Justificativa da dispensa (mín. 3 caracteres)"
@@ -199,7 +199,7 @@ export function DocumentActions({
           <Button
             size="sm"
             disabled={busy || disabled || dispenseReason.trim().length < 3}
-            onClick={() => void handleDispense()}
+            onClick={() => void dispensarDocumento()}
             className="bg-status-neutral-bg text-status-neutral-text hover:bg-status-neutral-bg/80"
           >
             <Ban className="mr-1 size-3" /> Confirmar dispensa

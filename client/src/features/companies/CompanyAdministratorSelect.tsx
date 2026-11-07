@@ -58,7 +58,7 @@ export function CompanyAdministratorSelect({
     thirdPartyNameValue
   );
 
-  const handleSelectChange = (value: string) => {
+  const selecionarAdministrador = (value: string) => {
     setChosenMode(value);
     if (!value) {
       onClear();
@@ -80,7 +80,7 @@ export function CompanyAdministratorSelect({
       <select
         id={selectId}
         value={mode}
-        onChange={e => handleSelectChange(e.target.value)}
+        onChange={e => selecionarAdministrador(e.target.value)}
         className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-lucathi-navy focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <option value="">Não informado</option>

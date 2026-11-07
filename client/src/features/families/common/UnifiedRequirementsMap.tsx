@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  Ban,
-  Building2,
-  CheckCircle2,
-  CircleDashed,
-  EyeOff,
-  FileStack,
-  Home,
-  User,
-} from "lucide-react";
+import { FileStack, User, Home, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { trpc } from "@/lib/trpc";
 import { isResolvedDocumentStatus } from "@shared/domain/document-status";
+import { DocRowItem } from "./DocRowItem";
+import { StatsHeader } from "./StatsHeader";
+import { EntitySelectors } from "./EntitySelectors";
 
 type DocRow = {
   id: string;
@@ -29,65 +22,6 @@ type DocRow = {
 type EntityPick = { type: "PESSOA" | "IMOVEL" | "SOCIEDADE"; id: string };
 type ViewType = "DOCUMENTOS" | "CERTIDOES";
 type TabType = "FAMILIARES" | "IMOVEIS" | "SOCIEDADES";
-
-function statusInfo(status: string): {
-  label: string;
-  icon: typeof CheckCircle2;
-  iconClass: string;
-  resolved: boolean;
-} {
-  switch (status) {
-    case "VALIDADO":
-      return { label: "Validado", icon: CheckCircle2, iconClass: "text-status-success-text", resolved: true };
-    case "DISPENSADO":
-      return { label: "Dispensado", icon: EyeOff, iconClass: "text-status-neutral-text", resolved: true };
-    case "NAO_POSSUI":
-      return { label: "Não possui", icon: Ban, iconClass: "text-status-neutral-text", resolved: true };
-    case "REJEITADO":
-      return { label: "Rejeitado", icon: AlertCircle, iconClass: "text-status-danger-text", resolved: false };
-    case "RECEBIDO_EM_ANALISE":
-      return { label: "Em análise", icon: CircleDashed, iconClass: "text-status-info-text", resolved: false };
-    default:
-      return { label: "Pendente", icon: CircleDashed, iconClass: "text-status-warning-text", resolved: false };
-  }
-}
-
-function DocRowItem({ doc, personName }: { doc: DocRow; personName?: string }) {
-  const info = statusInfo(doc.status);
-  const Icon = info.icon;
-
-  return (
-    <li
-      className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${
-        info.resolved
-          ? "border-lucathi-line/60 bg-white/60 opacity-55"
-          : doc.status === "REJEITADO"
-            ? "border-status-danger-border bg-status-danger-bg/60"
-            : "border-lucathi-navy/20 bg-white"
-      }`}
-      title={info.resolved ? "Concluído — item opaco" : undefined}
-    >
-      <Icon className={`mt-0.5 size-4 shrink-0 ${info.iconClass}`} />
-      <div className="min-w-0 flex-1">
-        <p className={`truncate text-xs font-medium ${info.resolved ? "text-lucathi-gray" : "text-lucathi-navy"}`}>
-          {doc.category}
-          {personName ? (
-            <span className="ml-1.5 font-normal text-lucathi-gray">· {personName}</span>
-          ) : null}
-        </p>
-        {doc.status === "REJEITADO" && doc.rejectionReason ? (
-          <p className="mt-0.5 truncate text-[11px] text-status-danger-text">{doc.rejectionReason}</p>
-        ) : null}
-        {doc.status === "DISPENSADO" && doc.dispensationReason ? (
-          <p className="mt-0.5 truncate text-[11px] text-status-neutral-text">{doc.dispensationReason}</p>
-        ) : null}
-      </div>
-      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-lucathi-gray font-subtitle">
-        {info.label}
-      </span>
-    </li>
-  );
-}
 
 export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
   const documents = trpc.documents.list.useQuery({ familyId }, { enabled: Boolean(familyId) });
@@ -135,19 +69,6 @@ export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
     return map;
   }, [companies.data]);
 
-  const stats = useMemo(() => {
-    const docs = documents.data ?? [];
-    let resolved = 0;
-    let rejected = 0;
-    let pending = 0;
-    for (const d of docs) {
-      if (isResolvedDocumentStatus(d.status)) resolved++;
-      else if (d.status === "REJEITADO") rejected++;
-      else pending++;
-    }
-    return { total: docs.length, resolved, rejected, pending };
-  }, [documents.data]);
-
   const allDocs = useMemo(() => documents.data ?? [], [documents.data]);
 
   const docsForEntity = useMemo(() => {
@@ -186,132 +107,23 @@ export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
           <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
             <FileStack className="mr-1 inline size-3.5" /> Mapa visual de requisitos
           </p>
-
         </div>
-        <div className="flex flex-wrap gap-2">
-          <div className="rounded-xl bg-lucathi-mist px-3 py-2 text-center">
-            <p className="text-lg font-semibold text-lucathi-navy">{stats.resolved}/{stats.total}</p>
-            <p className="text-[10px] uppercase tracking-wider text-lucathi-gray">resolvidos</p>
-          </div>
-          <div className="rounded-xl bg-lucathi-navy/10 px-3 py-2 text-center">
-            <p className="text-lg font-semibold text-lucathi-navy">{stats.pending}</p>
-            <p className="text-[10px] uppercase tracking-wider text-lucathi-gray">pendentes</p>
-          </div>
-          <div className="rounded-xl bg-status-danger-bg px-3 py-2 text-center">
-            <p className="text-lg font-semibold text-status-danger-text">{stats.rejected}</p>
-            <p className="text-[10px] uppercase tracking-wider text-status-danger-text/80 font-subtitle">rejeitados</p>
-          </div>
-        </div>
+        <StatsHeader documents={documents.data ?? []} />
       </header>
 
-      <div className="flex flex-wrap items-center gap-4">
-        <ToggleGroup type="single" value={tab} onValueChange={v => setTab(v as TabType)} className="shrink-0">
-          <ToggleGroupItem value="FAMILIARES">
-            <User className="mr-2 size-3.5" /> Familiares
-          </ToggleGroupItem>
-          <ToggleGroupItem value="IMOVEIS">
-            <Home className="mr-2 size-3.5" /> Imóveis
-          </ToggleGroupItem>
-          <ToggleGroupItem value="SOCIEDADES">
-            <Building2 className="mr-2 size-3.5" /> Sociedades
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        {tab !== "IMOVEIS" && selectedEntity && (
-          <ToggleGroup type="single" value={viewType} onValueChange={v => setViewType(v as ViewType)} className="shrink-0 ml-3">
-            <ToggleGroupItem value="DOCUMENTOS">
-              <FileStack className="mr-2 size-3.5" /> Documentos
-            </ToggleGroupItem>
-            <ToggleGroupItem value="CERTIDOES">
-              <FileStack className="mr-2 size-3.5" /> Certidões
-            </ToggleGroupItem>
-          </ToggleGroup>
-        )}
-
-        {tab === "FAMILIARES" ? (
-          <div className="w-64 ml-3">
-            <p className="text-xs text-lucathi-gray">Familiar</p>
-            <Select
-              onValueChange={value => setSelectedEntity(value ? { type: "PESSOA", id: value } : null)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione um familiar">
-                  {selectedEntity?.type === "PESSOA" ? personName.get(selectedEntity.id) : undefined}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectLabel>Pessoas</SelectLabel>
-                  {(people.data ?? []).map(p => (
-                    <SelectItem key={p.id} value={p.id}>{p.fullName}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            {selectedEntity?.type === "PESSOA" && (
-              <Button size="sm" variant="ghost" onClick={() => setSelectedEntity(null)} className="ml-1">
-                Limpar
-              </Button>
-            )}
-          </div>
-        ) : null}
-
-        {tab === "SOCIEDADES" ? (
-          <div className="w-64 ml-3">
-            <p className="text-xs text-lucathi-gray">Sociedade</p>
-            <Select
-              onValueChange={value => setSelectedEntity(value ? { type: "SOCIEDADE", id: value } : null)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione uma sociedade">
-                  {selectedEntity?.type === "SOCIEDADE" ? companyName.get(selectedEntity.id) : undefined}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectLabel>Sociedades</SelectLabel>
-                  {(companies.data ?? []).map(c => (
-                    <SelectItem key={c.id} value={c.id}>{c.legalName}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            {selectedEntity?.type === "SOCIEDADE" && (
-              <Button size="sm" variant="ghost" onClick={() => setSelectedEntity(null)} className="ml-1">
-                Limpar
-              </Button>
-            )}
-          </div>
-        ) : null}
-
-        {tab === "IMOVEIS" ? (
-          <div className="w-64 ml-3">
-            <p className="text-xs text-lucathi-gray">Imóvel</p>
-            <Select
-              onValueChange={value => setSelectedEntity(value ? { type: "IMOVEL", id: value } : null)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione um imóvel">
-                  {selectedEntity?.type === "IMOVEL" ? propertyName.get(selectedEntity.id) : undefined}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectLabel>Imóveis</SelectLabel>
-                  {(properties.data ?? []).map(p => (
-                    <SelectItem key={p.id} value={p.id}>{p.description}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            {selectedEntity?.type === "IMOVEL" && (
-              <Button size="sm" variant="ghost" onClick={() => setSelectedEntity(null)} className="ml-1">
-                Limpar
-              </Button>
-            )}
-          </div>
-        ) : null}
-      </div>
+      <EntitySelectors
+        tab={tab}
+        viewType={viewType}
+        setViewType={setViewType}
+        selectedEntity={selectedEntity}
+        setSelectedEntity={setSelectedEntity}
+        people={people.data ?? []}
+        properties={properties.data ?? []}
+        companies={companies.data ?? []}
+        personName={personName}
+        propertyName={propertyName}
+        companyName={companyName}
+      />
 
       {!selectedEntity ? (
         <div className="rounded-lg border border-dashed border-lucathi-line px-6 py-8 text-center text-lucathi-gray">

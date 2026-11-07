@@ -3,7 +3,7 @@ import {
   formatBirthdayVinculo,
   getBirthdayAge,
   isBirthdayThisWeek,
-} from "./birthday-utils";
+} from "./birthday-formatters";
 import type { BirthdayPerson } from "./types";
 
 function formatAge(birthDate: string | null): string {

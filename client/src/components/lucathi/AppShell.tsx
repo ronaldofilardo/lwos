@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { BrandMark } from "./BrandMark";
 import { navigationItems, clientNavigationItems } from "./navigation";
 import { isClient, canManage, isPlatformAdmin } from "@shared/domain/permissions";
-import { hasBirthdaysThisWeek } from "@/features/birthdays/birthday-utils";
+import { hasBirthdaysThisWeek } from "@/features/birthdays/birthday-formatters";
 import { MobileNavSheet } from "./MobileNavSheet";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [, navigate] = useLocation();

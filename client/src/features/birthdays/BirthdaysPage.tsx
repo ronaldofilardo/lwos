@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BirthdaysList } from "./BirthdaysList";
-import { sortBirthdayPeople } from "./birthday-utils";
+import { sortBirthdayPeople } from "./birthday-formatters";
 
 export function BirthdaysPage() {
   const { user } = useAuth();

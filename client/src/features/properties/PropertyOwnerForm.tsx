@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { errorMessage } from "@/lib/trpcError";
 import { parsePercentual } from "@shared/validation";
 import { propertyOwnerFieldCopy as copy } from "./propertyFieldCopy";
+import { OwnerRow } from "./common/OwnerRow";
+import { AddOwnerForm } from "./common/AddOwnerForm";
 
 type RightType = "PROPRIEDADE" | "USUFRUTO" | "NUA_PROPRIEDADE";
 
@@ -17,6 +19,8 @@ const rightTypeLabels: Record<RightType, string> = {
   NUA_PROPRIEDADE: "Nua-propriedade",
 };
 
+const selectClass = "h-9 w-full rounded-md border border-input bg-background px-2 text-xs";
+
 export function PropertyOwnerForm({
   familyId,
   propertyId,
@@ -25,7 +29,6 @@ export function PropertyOwnerForm({
   propertyId: string;
 }) {
   const utils = trpc.useUtils();
-  // Titularidade mudou: o valor dos imóveis (e o mercado) das sociedades muda junto.
   const refresh = () => {
     utils.properties.owners.invalidate({ propertyId });
     utils.companies.list.invalidate({ familyId });
@@ -74,10 +77,7 @@ export function PropertyOwnerForm({
   });
 
   const rows = owners.data ?? [];
-  const total = rows.reduce(
-    (sum, row) => sum + Number(row.ownershipPercentage),
-    0
-  );
+  const total = rows.reduce((sum, row) => sum + Number(row.ownershipPercentage), 0);
   const remaining = Math.max(0, Math.round((100 - total) * 100) / 100);
   const isFull = remaining <= 0;
 
@@ -96,13 +96,6 @@ export function PropertyOwnerForm({
     return person?.fullName ?? "Pessoa removida";
   };
 
-  const selectClass =
-    "h-9 w-full rounded-md border border-input bg-background px-2 text-xs";
-
-  const canAdd =
-    !isFull &&
-    (ownerKind === "PESSOA" ? Boolean(personId) : Boolean(companyId));
-
   if (!people.data?.length && !companies.data?.length) {
     return (
       <p className="mt-3 text-xs text-lucathi-gray">
@@ -114,9 +107,7 @@ export function PropertyOwnerForm({
   return (
     <div className="mt-3 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-lucathi-navy">
-          Titularidades do imóvel
-        </span>
+        <span className="font-semibold text-lucathi-navy">Titularidades do imóvel</span>
         <span
           className={
             remaining > 0
@@ -131,122 +122,26 @@ export function PropertyOwnerForm({
 
       {rows.length ? (
         <div className="space-y-1.5">
-          {rows.map(row => {
-            const isEditing = editingId === row.id;
-            return (
-              <div
-                key={row.id}
-                className={`flex flex-wrap gap-2 rounded-lg border border-lucathi-line/60 bg-white px-2.5 py-1.5 text-xs ${
-                  isEditing ? "items-end" : "items-center"
-                }`}
-              >
-                <span className="font-medium text-lucathi-navy">
-                  {ownerLabel(row)}
-                </span>
-                {isEditing ? (
-                  <>
-                    <LabeledField
-                      label={copy.percentage.label}
-                      className="w-28"
-                    >
-                      {id => (
-                        <Input
-                          id={id}
-                          value={editPercentage}
-                          onChange={e => setEditPercentage(e.target.value)}
-                          inputMode="decimal"
-                          className="h-9 text-xs"
-                          placeholder={copy.percentage.placeholder}
-                        />
-                      )}
-                    </LabeledField>
-                    <LabeledField label={copy.rightType.label}>
-                      {id => (
-                        <select
-                          id={id}
-                          value={editRightType}
-                          onChange={e =>
-                            setEditRightType(e.target.value as RightType)
-                          }
-                          className={selectClass}
-                        >
-                          {Object.entries(rightTypeLabels).map(
-                            ([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            )
-                          )}
-                        </select>
-                      )}
-                    </LabeledField>
-                    <Button
-                      size="sm"
-                      className="h-7 px-2 text-xs"
-                      disabled={updateOwner.isPending}
-                      onClick={() => {
-                        const parsed = parsePercentual(editPercentage);
-                        if (parsed === null || parsed <= 0) {
-                          toast.error("Percentual inválido (0 a 100).");
-                          return;
-                        }
-                        updateOwner.mutate({
-                          propertyId,
-                          ownerId: row.id,
-                          ownershipPercentage: parsed,
-                          rightType: editRightType,
-                        });
-                      }}
-                    >
-                      Salvar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs"
-                      onClick={() => setEditingId(null)}
-                    >
-                      Cancelar
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-lucathi-gray">
-                      {row.ownershipPercentage}% ·{" "}
-                      {rightTypeLabels[row.rightType as RightType] ??
-                        row.rightType}
-                    </span>
-                    <button
-                      type="button"
-                      className="ml-auto rounded px-1.5 py-0.5 text-[11px] font-medium text-lucathi-navy hover:bg-lucathi-mist"
-                      onClick={() => startEdit(row)}
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Remover titularidade"
-                      className="rounded px-1.5 py-0.5 text-status-danger-text hover:bg-status-danger-bg"
-                      disabled={removeOwner.isPending}
-                      onClick={() =>
-                        removeOwner.mutate({
-                          propertyId,
-                          ownerId: row.id,
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </>
-                )}
-              </div>
-            );
-          })}
+          {rows.map(row => (
+            <OwnerRow
+              key={row.id}
+              row={row}
+              people={people.data ?? []}
+              companies={companies.data ?? []}
+              editingId={editingId}
+              setEditingId={setEditingId}
+              editPercentage={editPercentage}
+              setEditPercentage={setEditPercentage}
+              editRightType={editRightType}
+              setEditRightType={setEditRightType}
+              updateOwner={updateOwner}
+              propertyId={propertyId}
+              removeOwner={removeOwner}
+            />
+          ))}
         </div>
       ) : (
-        <p className="text-xs text-lucathi-gray">
-          Nenhum membro vinculado a este imóvel.
-        </p>
+        <p className="text-xs text-lucathi-gray">Nenhum membro vinculado a este imóvel.</p>
       )}
 
       {isFull ? (
@@ -254,112 +149,24 @@ export function PropertyOwnerForm({
           Titularidade completa (100%) — não é possível adicionar novas linhas.
         </p>
       ) : (
-        <div className="grid items-end gap-2 md:grid-cols-5">
-          <LabeledField label={copy.ownerKind.label}>
-            {id => (
-              <select
-                id={id}
-                value={ownerKind}
-                onChange={e => {
-                  setOwnerKind(e.target.value as "PESSOA" | "SOCIEDADE");
-                  setPersonId("");
-                  setCompanyId("");
-                }}
-                className={selectClass}
-              >
-                <option value="PESSOA">Pessoa</option>
-                <option value="SOCIEDADE">
-                  Sociedade
-                </option>
-              </select>
-            )}
-          </LabeledField>
-          {ownerKind === "PESSOA" ? (
-            <LabeledField label={copy.person.label}>
-              {id => (
-                <select
-                  id={id}
-                  value={personId}
-                  onChange={e => setPersonId(e.target.value)}
-                  className={selectClass}
-                >
-                  <option value="">{copy.person.placeholder}</option>
-                  {people.data?.map(person => (
-                    <option key={person.id} value={person.id}>
-                      {person.fullName}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </LabeledField>
-          ) : (
-            <LabeledField label={copy.company.label}>
-              {id => (
-                <select
-                  id={id}
-                  value={companyId}
-                  onChange={e => setCompanyId(e.target.value)}
-                  className={selectClass}
-                >
-                  <option value="">{copy.company.placeholder}</option>
-                  {companies.data?.map(company => (
-                    <option key={company.id} value={company.id}>
-                      {company.legalName}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </LabeledField>
-          )}
-          <LabeledField label={copy.percentage.label}>
-            {id => (
-              <Input
-                id={id}
-                value={percentage}
-                onChange={e => setPercentage(e.target.value)}
-                inputMode="decimal"
-                className="h-9 text-xs"
-                placeholder={copy.percentage.placeholder}
-              />
-            )}
-          </LabeledField>
-          <LabeledField label={copy.rightType.label}>
-            {id => (
-              <select
-                id={id}
-                value={rightType}
-                onChange={e => setRightType(e.target.value as RightType)}
-                className={selectClass}
-              >
-                {Object.entries(rightTypeLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </LabeledField>
-          <Button
-            size="sm"
-            disabled={!canAdd || addOwner.isPending}
-            onClick={() => {
-              const parsed = parsePercentual(percentage);
-              if (parsed === null || parsed <= 0) {
-                toast.error("Percentual inválido (0 a 100).");
-                return;
-              }
-              addOwner.mutate({
-                propertyId,
-                personId: ownerKind === "PESSOA" ? personId : undefined,
-                companyId: ownerKind === "SOCIEDADE" ? companyId : undefined,
-                ownershipPercentage: parsed,
-                rightType,
-              });
-            }}
-          >
-            Vincular
-          </Button>
-        </div>
+        <AddOwnerForm
+          familyId={familyId}
+          propertyId={propertyId}
+          people={people.data ?? []}
+          companies={companies.data ?? []}
+          ownerKind={ownerKind}
+          setOwnerKind={setOwnerKind}
+          personId={personId}
+          setPersonId={setPersonId}
+          companyId={companyId}
+          setCompanyId={setCompanyId}
+          percentage={percentage}
+          setPercentage={setPercentage}
+          rightType={rightType}
+          setRightType={setRightType}
+          addOwner={addOwner}
+          isFull={isFull}
+        />
       )}
     </div>
   );

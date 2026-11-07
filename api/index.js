@@ -27,11 +27,12 @@ var init_logger = __esm({
 });
 
 // shared/domain/roles.ts
-var APP_ROLES;
+var APP_ROLES, TEAM_ROLES;
 var init_roles = __esm({
   "shared/domain/roles.ts"() {
     "use strict";
     APP_ROLES = ["SOCIO", "ANALISTA", "ADMIN", "CLIENTE"];
+    TEAM_ROLES = ["SOCIO", "ANALISTA"];
   }
 });
 
@@ -2039,6 +2040,8 @@ var Permission = {
   CERTIDAO_UPDATE_STATUS: "certidao.updateStatus",
   // Propostas
   PROPOSAL_CREATE: "proposal.create",
+  PROPOSAL_UPDATE: "proposal.update",
+  PROPOSAL_REMOVE: "proposal.remove",
   PROPOSAL_REVIEW_COUNTER: "proposal.reviewCounter",
   // Portal
   PORTAL_CREATE_LINK: "portal.createLink",
@@ -2103,52 +2106,17 @@ var PERMISSION_MATRIX = {
     Permission.CERTIDAO_GENERATE,
     // Propostas
     Permission.PROPOSAL_CREATE,
+    Permission.PROPOSAL_UPDATE,
+    Permission.PROPOSAL_REMOVE,
     // LWR
     Permission.LWR_CREATE
   ],
   ADMIN: [
-    // Famílias
-    Permission.FAMILY_GET_DASHBOARD,
-    Permission.FAMILY_LIST_STORAGE,
-    // Auditoria
-    Permission.AUDIT_LIST_BY_FAMILY,
-    // Interessados
-    Permission.LEAD_LIST,
-    // Pessoas
-    Permission.PEOPLE_CREATE,
-    Permission.PEOPLE_UPDATE,
-    Permission.PEOPLE_REMOVE,
-    Permission.PEOPLE_ATTACH_DOCUMENTS,
-    Permission.PEOPLE_SET_PRIMARY_CONTACT,
-    // Propriedades
-    Permission.PROPERTY_CREATE,
-    Permission.PROPERTY_UPDATE,
-    Permission.PROPERTY_REMOVE,
-    Permission.PROPERTY_ADD_OWNER,
-    Permission.PROPERTY_UPDATE_OWNER,
-    Permission.PROPERTY_REMOVE_OWNER,
-    // Documentos
-    Permission.DOCUMENT_CREATE,
-    Permission.DOCUMENT_GENERATE_REQUIREMENTS,
-    Permission.DOCUMENT_UPLOAD_VERSION,
-    Permission.DOCUMENT_UPLOAD_BALANCE,
-    // Sociedades
-    Permission.COMPANY_CREATE,
-    Permission.COMPANY_REMOVE,
-    Permission.COMPANY_ADD_STAKEHOLDER,
-    Permission.COMPANY_UPDATE_STAKEHOLDER,
-    Permission.COMPANY_REMOVE_STAKEHOLDER,
-    Permission.COMPANY_UPSERT_DETAILS,
-    // Ativos
-    Permission.ASSET_CREATE,
-    Permission.ASSET_UPDATE,
-    Permission.ASSET_REMOVE,
-    // Certidões
-    Permission.CERTIDAO_GENERATE,
-    // Propostas
-    Permission.PROPOSAL_CREATE,
-    // LWR
-    Permission.LWR_CREATE
+    // Admin de plataforma: audita, mas não opera. Sem CRUD de pessoas/imóveis/
+    // documentos/sociedades/ativos/certidões/propostas — isso é da operação
+    // (SOCIO/ANALISTA). O acesso de plataforma (rota e API /setup) não passa
+    // por aqui: é adminProcedure, que compara role === "ADMIN".
+    Permission.AUDIT_LIST_BY_FAMILY
   ],
   CLIENTE: []
 };
@@ -4606,6 +4574,7 @@ import { createHash as createHash3, randomBytes } from "node:crypto";
 import { and as and13, eq as eq20 } from "drizzle-orm";
 import { z as z15 } from "zod";
 init_database();
+init_roles();
 
 // server/features/alerts/project-alerts-repository.ts
 init_schema();
@@ -5090,8 +5059,10 @@ async function withAlerts(records) {
     alerts: alerts[record.id] ?? "NENHUM"
   }));
 }
+var FAMILY_VIEWERS = [...TEAM_ROLES, "CLIENTE"];
 var familyRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
+    requireRole(ctx, FAMILY_VIEWERS);
     const user = ctx.user;
     if (user.role !== "CLIENTE") return withAlerts(await listFamilyRecords());
     const db = await requireDatabase();
@@ -5106,6 +5077,7 @@ var familyRouter = router({
     );
   }),
   get: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).query(async ({ ctx, input }) => {
+    requireRole(ctx, FAMILY_VIEWERS);
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyRecord(input.familyId);
   }),
@@ -6283,6 +6255,18 @@ async function reviewCounterProposalRecord(input) {
     clientNotes: input.notes || null
   }).where(eq28(financialProposals.id, input.proposalId));
 }
+async function updateProposalRecord(input) {
+  const db = await requireDatabase();
+  const setValues = {};
+  if (input.status !== void 0) setValues.status = input.status;
+  if (input.scopeDescription !== void 0) setValues.scopeDescription = input.scopeDescription;
+  if (input.proposedValue !== void 0) setValues.proposedValue = input.proposedValue.toFixed(2);
+  await db.update(financialProposals).set(setValues).where(eq28(financialProposals.id, input.proposalId));
+}
+async function removeProposalRecord(proposalId) {
+  const db = await requireDatabase();
+  await db.delete(financialProposals).where(eq28(financialProposals.id, proposalId));
+}
 
 // server/features/proposals/proposal-types.ts
 import { z as z27 } from "zod";
@@ -6311,6 +6295,15 @@ var reviewCounterProposalSchema = z27.object({
   proposalId: z27.string().min(1),
   decision: z27.enum(["ACEITAR", "RECUSAR"]),
   notes: z27.string().max(1e3).optional()
+});
+var updateProposalSchema = z27.object({
+  proposalId: z27.string().min(1),
+  status: proposalStatusSchema.optional(),
+  scopeDescription: z27.string().min(10).optional(),
+  proposedValue: z27.number().positive().optional()
+});
+var removeProposalSchema = z27.object({
+  proposalId: z27.string().min(1)
 });
 
 // server/features/proposals/proposal-router.ts
@@ -6382,6 +6375,37 @@ var proposalRouter = router({
       actorUserId: user.id,
       familyId: proposal.familyId,
       metadata: { decision: input.decision, notes: input.notes || "" }
+    });
+    return { success: true };
+  }),
+  update: protectedProcedure.input(updateProposalSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPOSAL_UPDATE);
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
+    await assertFamilyAccess(ctx, proposal.familyId);
+    await updateProposalRecord(input);
+    await recordAudit({
+      action: "PROPOSTA_FINANCEIRA_ATUALIZADA",
+      entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId,
+      actorUserId: user.id,
+      familyId: proposal.familyId,
+      metadata: input
+    });
+    return { success: true };
+  }),
+  remove: protectedProcedure.input(removeProposalSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPOSAL_REMOVE);
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
+    await assertFamilyAccess(ctx, proposal.familyId);
+    await removeProposalRecord(input.proposalId);
+    await recordAudit({
+      action: "PROPOSTA_FINANCEIRA_EXCLUIDA",
+      entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId,
+      actorUserId: user.id,
+      familyId: proposal.familyId
     });
     return { success: true };
   })
@@ -7001,7 +7025,7 @@ var bracketInputSchema = z32.object({
   indexedUnitValue: z32.number().nullable().optional()
 });
 var itcmdRouter = router({
-  listUfs: protectedProcedure.query(async () => {
+  listUfs: adminProcedure.query(async () => {
     const list = await Promise.all(
       UFS2.map(async (uf) => {
         const brackets = await getBracketsByUf(uf);
@@ -7018,21 +7042,20 @@ var itcmdRouter = router({
     );
     return list;
   }),
-  getByUf: protectedProcedure.input(z32.object({ uf: z32.string().min(2).max(2) })).query(async ({ input }) => {
+  getByUf: adminProcedure.input(z32.object({ uf: z32.string().min(2).max(2) })).query(async ({ input }) => {
     const brackets = await getBracketsByUf(input.uf);
     return { uf: input.uf.toUpperCase(), brackets };
   }),
-  updatePolicy: protectedProcedure.input(
+  updatePolicy: adminProcedure.input(
     z32.object({
       uf: z32.string().min(2).max(2),
       brackets: z32.array(bracketInputSchema)
     })
-  ).mutation(async ({ ctx, input }) => {
-    requireRole(ctx, ["SOCIO", "ADMIN"]);
+  ).mutation(async ({ input }) => {
     const updated = await saveUfPolicy(input.uf, input.brackets);
     return { uf: input.uf.toUpperCase(), brackets: updated };
   }),
-  calculate: protectedProcedure.input(
+  calculate: adminProcedure.input(
     z32.object({
       uf: z32.string().min(2).max(2),
       patrimony: z32.number().min(0)

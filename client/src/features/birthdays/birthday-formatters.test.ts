@@ -6,7 +6,7 @@ import {
   hasBirthdaysThisWeek,
   isBirthdayThisWeek,
   sortBirthdayPeople,
-} from "./birthday-utils";
+} from "./birthday-formatters";
 import type { BirthdayPerson } from "./types";
 
 describe("birthday-utils", () => {
