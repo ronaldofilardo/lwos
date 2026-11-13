@@ -14,7 +14,7 @@ export function UnifiedSection({
 }) {
   return (
     <section className="space-y-4">
-      <div className="flex items-start gap-3 rounded-2xl border border-lucathi-line/70 bg-white px-5 py-4 shadow-sm">
+      <div className="flex items-start gap-3 rounded-2xl border border-lucathi-line/70 bg-card px-5 py-4 shadow-sm">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-lucathi-mist text-lucathi-navy">
           {icon ?? <Landmark className="size-4.5" />}
         </div>

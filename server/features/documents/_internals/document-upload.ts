@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { documentVersions, documents } from "../../../drizzle/schema";
+import { documentVersions, documents } from "../../../../drizzle/schema";
 import { resolveFamilyStorageFolder } from "../../../lib/family-storage-path";
 import { storagePut } from "../../../storage";
 import { requireDatabase } from "../../_shared/database";
@@ -9,7 +9,7 @@ import { badRequest, notFound } from "../../_shared/errors";
 import { releaseSpouseCoupleDocs } from "../couple-docs";
 import { assertIrpfUploadAllowed, syncDependentIrpfStatus } from "../dependent-irpf";
 import { getDocumentRecord } from "./document-repository";
-import { assertStorageSize } from "../../../shared/validation/storage-limits";
+import { assertStorageSize } from "../../../../shared/validation/storage-limits";
 import { withAdvisoryLock, AdvisoryLockKey } from "../../../_shared/advisory-lock";
 
 const ALLOWED_MIME_TYPES = new Set([

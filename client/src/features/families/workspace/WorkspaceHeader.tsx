@@ -57,7 +57,7 @@ export function WorkspaceHeader({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 backdrop-blur-sm">
+          <div className="flex items-center gap-2 rounded-xl bg-card/10 px-4 py-2.5 backdrop-blur-sm">
             <FolderKanban className="size-5 text-white/80" />
             <div className="text-xs">
               <p className="text-white/60 uppercase tracking-wider font-semibold">
@@ -66,7 +66,7 @@ export function WorkspaceHeader({
               <p className="text-white font-medium">Due Diligence Integrada</p>
             </div>
           </div>
-          <div className="rounded-xl bg-white/10 px-4 py-2.5 backdrop-blur-sm">
+          <div className="rounded-xl bg-card/10 px-4 py-2.5 backdrop-blur-sm">
             <p className="text-xs uppercase tracking-wider font-semibold text-white/60">
               Status do Projeto
             </p>
@@ -77,7 +77,7 @@ export function WorkspaceHeader({
             {canConclude && (
               <Button
                 size="sm"
-                className="mt-2 bg-white text-lucathi-navy hover:bg-white/90"
+                className="mt-2 bg-card text-lucathi-navy hover:bg-card/90"
                 onClick={onConclude}
               >
                 <ShieldCheck className="mr-1 size-3.5" />

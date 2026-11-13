@@ -10,7 +10,7 @@ type SummaryDocument = { status: string };
 type SummaryCertidao = { status: string };
 
 const statBlock = (label: string, value: number, highlight?: string) => (
-  <div key={label} className="rounded-xl bg-white px-3 py-2">
+  <div key={label} className="rounded-xl bg-card px-3 py-2">
     <p className="text-[10px] font-semibold uppercase tracking-wider text-lucathi-gray font-subtitle">
       {label}
     </p>
@@ -51,7 +51,7 @@ export function DocumentSummary({
         </p>
       </div>
 
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white">
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card">
         <div
           className="h-full rounded-full bg-lucathi-navy transition-all"
           style={{ width: `${percent}%` }}

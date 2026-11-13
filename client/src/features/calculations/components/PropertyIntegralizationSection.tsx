@@ -18,7 +18,7 @@ export function PropertyIntegralizationSection({
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/60">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
           <p className="text-xs text-lucathi-gray">ITBI</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {formatBRL(property.itbi) ?? "—"}
@@ -28,7 +28,7 @@ export function PropertyIntegralizationSection({
           </p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/60">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
           <p className="text-xs text-lucathi-gray">Laudêmio / Aforamento</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {formatBRL(property.laudemio) ?? "—"}
@@ -40,7 +40,7 @@ export function PropertyIntegralizationSection({
           </p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/60">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
           <p className="text-xs text-lucathi-gray">Emolumentos Cartório</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {formatBRL(property.emolumentsValue) ?? "—"}

@@ -27,7 +27,7 @@ function MetricCard({
       className={`rounded-2xl border p-6 ${
         highlight
           ? "border-lucathi-navy/30 bg-lucathi-navy/5"
-          : "border-lucathi-line bg-white"
+          : "border-lucathi-line bg-card"
       }`}
     >
       <div className="flex items-center gap-3">
@@ -68,7 +68,7 @@ function ActionRequiredList({ familyId }: { familyId: string }) {
   ];
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl text-lucathi-navy">
@@ -140,7 +140,7 @@ function ActionRequiredList({ familyId }: { familyId: string }) {
                   {docs.map(doc => (
                     <div
                       key={doc.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-lucathi-line/60 bg-white p-4 shadow-sm"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-lucathi-line/60 bg-card p-4 shadow-sm"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-lucathi-navy">
@@ -210,7 +210,7 @@ function ClientFamilyOverview({ family }: { family: FamilyRow }) {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {typeof percent === "number" ? (
-              <div className="rounded-2xl bg-white/10 px-4 py-2.5 text-center backdrop-blur-sm">
+              <div className="rounded-2xl bg-card/10 px-4 py-2.5 text-center backdrop-blur-sm">
                 <p className="text-xl font-semibold text-white">{percent}%</p>
                 <p className="text-[11px] uppercase tracking-wider text-white/60 font-subtitle">
                   Progresso
@@ -219,7 +219,7 @@ function ClientFamilyOverview({ family }: { family: FamilyRow }) {
             ) : null}
             <Button
               asChild
-              className="bg-white text-lucathi-deep hover:bg-lucathi-mist"
+              className="bg-card text-foreground hover:bg-lucathi-mist"
             >
               <Link href={`/minha-familia/${family.id}`}>
                 Abrir minha família{" "}
@@ -236,7 +236,7 @@ function ClientFamilyOverview({ family }: { family: FamilyRow }) {
             onClick={() => setActiveTab("geral")}
             className={`w-full rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
               activeTab === "geral"
-                ? "bg-lucathi-navy text-white"
+                ? "bg-primary text-primary-foreground"
                 : "text-lucathi-gray hover:bg-lucathi-mist hover:text-lucathi-navy"
             }`}
           >
@@ -246,7 +246,7 @@ function ClientFamilyOverview({ family }: { family: FamilyRow }) {
             onClick={() => setActiveTab("timeline")}
             className={`w-full rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
               activeTab === "timeline"
-                ? "bg-lucathi-navy text-white"
+                ? "bg-primary text-primary-foreground"
                 : "text-lucathi-gray hover:bg-lucathi-mist hover:text-lucathi-navy"
             }`}
           >
@@ -283,31 +283,31 @@ function ClientFamilyOverview({ family }: { family: FamilyRow }) {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-full border border-lucathi-line bg-white px-3 py-1 text-sm text-lucathi-gray">
+                <span className="rounded-full border border-lucathi-line bg-card px-3 py-1 text-sm text-lucathi-gray">
                   Pessoas:{" "}
                   <strong className="text-lucathi-navy">
                     {people.data?.length ?? "—"}
                   </strong>
                 </span>
-                <span className="rounded-full border border-lucathi-line bg-white px-3 py-1 text-sm text-lucathi-gray">
+                <span className="rounded-full border border-lucathi-line bg-card px-3 py-1 text-sm text-lucathi-gray">
                   Imóveis:{" "}
                   <strong className="text-lucathi-navy">
                     {properties.data?.length ?? "—"}
                   </strong>
                 </span>
-                <span className="rounded-full border border-lucathi-line bg-white px-3 py-1 text-sm text-lucathi-gray">
+                <span className="rounded-full border border-lucathi-line bg-card px-3 py-1 text-sm text-lucathi-gray">
                   Sociedades:{" "}
                   <strong className="text-lucathi-navy">
                     {companies.data?.length ?? "—"}
                   </strong>
                 </span>
-                <span className="rounded-full border border-lucathi-line bg-white px-3 py-1 text-sm text-lucathi-gray">
+                <span className="rounded-full border border-lucathi-line bg-card px-3 py-1 text-sm text-lucathi-gray">
                   Demais ativos:{" "}
                   <strong className="text-lucathi-navy">
                     {assets.data?.length ?? "—"}
                   </strong>
                 </span>
-                <span className="rounded-full border border-lucathi-line bg-white px-3 py-1 text-sm text-lucathi-gray">
+                <span className="rounded-full border border-lucathi-line bg-card px-3 py-1 text-sm text-lucathi-gray">
                   Certidões pendentes:{" "}
                   <strong className="text-lucathi-navy">{certStats.pending}</strong>
                 </span>
@@ -353,7 +353,7 @@ export default function ClientFamilyDashboard() {
 
   if (!data.length) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-8 text-center text-sm text-lucathi-gray">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-8 text-center text-sm text-lucathi-gray">
         Você ainda não tem nenhuma família vinculada ao seu acesso. Fale com
         seu consultor Lucathi.
       </div>
@@ -375,7 +375,7 @@ export default function ClientFamilyDashboard() {
           {data.map(family => (
             <div
               key={family.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lucathi-line bg-white p-5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lucathi-line bg-card p-5"
             >
               <div>
                 <p className="text-sm font-medium text-lucathi-navy">

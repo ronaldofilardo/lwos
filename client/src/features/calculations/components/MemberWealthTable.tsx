@@ -45,7 +45,7 @@ export function MemberWealthTable({ rows }: { rows: MemberWealthRow[] }) {
       : 0;
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">

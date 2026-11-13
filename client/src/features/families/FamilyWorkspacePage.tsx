@@ -60,7 +60,7 @@ export function FamilyWorkspacePage() {
 
 function DueDiligenceTab({ familyId }: { familyId: string }) {
   return (
-    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm">
+    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Planilha de Due Diligence Patrimonial & Sucessória</p>
       <p className="mt-1 text-sm text-lucathi-navy">Pilar <strong>Família</strong>: composição familiar, titulares e requisitos de cada membro. Imóveis, sociedades e demais ativos ficam na aba <strong>Patrimônio</strong>.</p>
       <PeoplePanel familyId={familyId} />
@@ -70,7 +70,7 @@ function DueDiligenceTab({ familyId }: { familyId: string }) {
 
 function LwrProposalTab({ familyId }: { familyId: string }) {
   return (
-    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm">
+    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <div className="grid gap-6 xl:grid-cols-2"><LwrPanel familyId={familyId} /><FinancialProposalPanel familyId={familyId} /></div>
     </div>
   );
@@ -78,7 +78,7 @@ function LwrProposalTab({ familyId }: { familyId: string }) {
 
 function PortalAuditTab({ familyId }: { familyId: string }) {
   return (
-    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm">
+    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <div className="grid gap-6 xl:grid-cols-2"><PortalPanel familyId={familyId} /><AuditPanel familyId={familyId} /></div>
     </div>
   );
@@ -86,6 +86,6 @@ function PortalAuditTab({ familyId }: { familyId: string }) {
 
 function UnifiedTab({ familyId }: { familyId: string }) {
   return (
-    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm"><ProjectHealthDashboard familyId={familyId} /></div>
+    <div className="space-y-6 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm"><ProjectHealthDashboard familyId={familyId} /></div>
   );
 }

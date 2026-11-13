@@ -43,10 +43,10 @@ export function DocRowItem({ doc, personName }: DocRowItemProps) {
     <li
       className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${
         info.resolved
-          ? "border-lucathi-line/60 bg-white/60 opacity-55"
+          ? "border-lucathi-line/60 bg-card/60 opacity-55"
           : doc.status === "REJEITADO"
             ? "border-status-danger-border bg-status-danger-bg/60"
-            : "border-lucathi-navy/20 bg-white"
+            : "border-lucathi-navy/20 bg-card"
       }`}
       title={info.resolved ? "Concluído — item opaco" : undefined}
     >

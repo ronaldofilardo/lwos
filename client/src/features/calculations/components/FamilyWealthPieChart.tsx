@@ -36,7 +36,7 @@ export function FamilyWealthPieChart({
     wealth.total > 0 ? (value / wealth.total) * 100 : 0;
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray font-subtitle">
         Composição do patrimônio
       </p>

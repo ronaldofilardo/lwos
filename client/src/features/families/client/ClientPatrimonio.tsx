@@ -27,7 +27,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-5">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-5">
       <header className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.1em] text-lucathi-gray">
           <Icon className="size-4" /> {title}

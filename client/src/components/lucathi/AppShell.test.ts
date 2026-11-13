@@ -36,6 +36,7 @@ vi.mock("wouter", () => ({
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppShell } from "./AppShell";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 
 function renderAppShell(
   role: string,
@@ -49,11 +50,16 @@ function renderAppShell(
   });
   appShellMocks.birthdayQuery.mockReturnValue({ data: people });
   appShellMocks.familyQuery.mockReturnValue({ data: undefined });
+  // Assim como no App, o AppShell fica dentro do ThemeProvider (ThemeToggle no header).
   return renderToStaticMarkup(
     createElement(
-      AppShell,
+      ThemeProvider,
       null,
-      createElement("span", null, "Conteúdo de teste")
+      createElement(
+        AppShell,
+        null,
+        createElement("span", null, "Conteúdo de teste")
+      )
     )
   );
 }

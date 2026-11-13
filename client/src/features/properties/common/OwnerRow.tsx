@@ -20,7 +20,7 @@ interface OwnerRowProps {
     id: string;
     personId: string | null;
     companyId: string | null;
-    ownershipPercentage: number;
+    ownershipPercentage: number | string;
     rightType: string;
   };
   people: { id: string; fullName: string }[];
@@ -58,7 +58,7 @@ export function OwnerRow({
   return (
     <div
       key={row.id}
-      className={`flex flex-wrap gap-2 rounded-lg border border-lucathi-line/60 bg-white px-2.5 py-1.5 text-xs ${
+      className={`flex flex-wrap gap-2 rounded-lg border border-lucathi-line/60 bg-card px-2.5 py-1.5 text-xs ${
         isEditing ? "items-end" : "items-center"
       }`}
     >

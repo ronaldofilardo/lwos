@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Dark mode por classe `.dark` no <html> — padrão shadcn/Tailwind v4.
+   Sem isto, o variant `dark:` compila para prefers-color-scheme (media query),
+   ignorando a escolha do usuário. Ver ThemeContext + bloco .dark no fim. */
+@custom-variant dark (&:is(.dark *));
+
 @theme {
   --font-display: "Cormorant Garamond", serif;
   --font-sans: "Inter", sans-serif;
@@ -75,6 +80,7 @@
 }
 
 :root {
+  color-scheme: light;
   --primary: #003663;
   --primary-foreground: #ffffff;
   --sidebar-primary: #003663;
@@ -169,4 +175,98 @@
     font-family: var(--font-subtitle);
     font-weight: 500;
   }
+}
+
+/**
+ * Tema escuro — Lucathi Wealth OS
+ *
+ * Única fonte de verdade do dark mode. Sobrescreve os tokens (marca,
+ * status, semânticos shadcn, charts e shadows) para que ~900 usos de
+ * tokens troquem via cascade, sem `dark:` em nenhuma feature/página
+ * (regra do design system: ver scripts/check-design-tokens.ts).
+ *
+ * Bloco fora de @layer de propósito: declarações unlayered vencem o
+ * @layer theme do Tailwind e o :root acima, independentemente de ordem.
+ */
+.dark {
+  color-scheme: dark;
+
+  /* Marca (lucathi-*) */
+  --color-lucathi-canvas: #0e1317;
+  --color-lucathi-deep: #0a1a2a;
+  --color-lucathi-navy: #7eb3dd;
+  --color-lucathi-ink: #e6eaed;
+  --color-lucathi-gray: #9aa4ac;
+  --color-lucathi-line: #2b333a;
+  --color-lucathi-mist: #1b2229;
+
+  /* Status */
+  --color-status-success-bg: #1b3320;
+  --color-status-success-text: #81c784;
+  --color-status-success-border: #2e5e3a;
+  --color-status-warning-bg: #3a2e10;
+  --color-status-warning-text: #ffb74d;
+  --color-status-warning-border: #6b5418;
+  --color-status-danger-bg: #3a1b19;
+  --color-status-danger-text: #e57373;
+  --color-status-danger-border: #7a3b38;
+  --color-status-info-bg: #12283c;
+  --color-status-info-text: #64b5f6;
+  --color-status-info-border: #2a5f8f;
+  --color-status-neutral-bg: #1b2229;
+  --color-status-neutral-text: #9aa4ac;
+  --color-status-neutral-border: #2b333a;
+
+  /* Semânticos shadcn */
+  --background: #0e1317;
+  --foreground: #e6eaed;
+  --card: #161c21;
+  --card-foreground: #e6eaed;
+  --popover: #161c21;
+  --popover-foreground: #e6eaed;
+  --secondary: #1b2229;
+  --secondary-foreground: #e6eaed;
+  --muted: #1b2229;
+  --muted-foreground: #9aa4ac;
+  --accent: #1b2229;
+  --accent-foreground: #e6eaed;
+  --primary: #1f6ba6;
+  --primary-foreground: #ffffff;
+  --border: #2b333a;
+  --input: #2b333a;
+  --ring: #7eb3dd;
+
+  /* Sidebar */
+  --sidebar: #161c21;
+  --sidebar-foreground: #e6eaed;
+  --sidebar-primary: #1f6ba6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1b2229;
+  --sidebar-accent-foreground: #e6eaed;
+  --sidebar-border: #2b333a;
+  --sidebar-ring: #7eb3dd;
+
+  /* Charts — escala clara para contraste sobre superfícies escuras */
+  --chart-1: #cfe1ef;
+  --chart-2: #9ec5e8;
+  --chart-3: #6ba7d6;
+  --chart-4: #3d86bd;
+  --chart-5: #9aa4ac;
+
+  /* Shadows — pretos ganham visibilidade no fundo escuro */
+  --shadow-subtle: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-card: 0 4px 6px -1px rgb(0 0 0 / 0.45), 0 2px 4px -2px rgb(0 0 0 / 0.45);
+}
+
+/* BrandMark: em tema escuro exibe a variante negativa do logotipo.
+   Troca por CSS puro (arquivo separado) — filter: invert é proibido
+   pelo design system (ver scripts/check-design-tokens.ts). */
+img[data-brand-theme="night"] {
+  display: none;
+}
+.dark img[data-brand-theme="day"] {
+  display: none;
+}
+.dark img[data-brand-theme="night"] {
+  display: inline-block;
 }

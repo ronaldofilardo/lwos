@@ -1,13 +1,14 @@
 import { ChevronDown } from "lucide-react";
-import type { DocumentSection } from "./groupDocuments";
+import type { DocumentSection as DocumentSectionType } from "../groupDocuments";
 
 interface DocumentSectionProps {
-  section: DocumentSection;
+  section: DocumentSectionType;
   isOpen: boolean;
   onToggle: () => void;
-  groups: DocumentSection["groups"];
+  groups: DocumentSectionType["groups"];
   onGroupToggle: (groupKey: string) => void;
   openGroups: Record<string, boolean>;
+  renderDocument?: (document: any, groupKey: string) => React.ReactNode;
 }
 
 export function DocumentSection({
@@ -17,6 +18,7 @@ export function DocumentSection({
   groups,
   onGroupToggle,
   openGroups,
+  renderDocument,
 }: DocumentSectionProps) {
   return (
     <section className="rounded-2xl border border-lucathi-line bg-lucathi-mist/40 p-4">
@@ -35,8 +37,8 @@ export function DocumentSection({
             <p className="text-xs text-lucathi-gray">{section.description}</p>
           </div>
         </div>
-        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
-          {section.groups.flatMap(g => g.documents ?? []).filter(d => d.status === "VALIDADO" || d.status === "NAO_POSSUI" || d.status === "DISPENSADO").length}/{section.groups.flatMap(g => g.documents ?? []).length} resolvidos
+        <span className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
+          {section.groups.flatMap(g => g.documents ?? []).filter((d: any) => d.status === "VALIDADO" || d.status === "NAO_POSSUI" || d.status === "DISPENSADO").length}/{section.groups.flatMap(g => g.documents ?? []).length} resolvidos
         </span>
       </button>
 
@@ -44,9 +46,9 @@ export function DocumentSection({
         <div className="mt-3 space-y-4">
           {groups.map(group => {
             const groupOpen = Boolean(openGroups[group.key]);
-            const groupResolved = (group.documents ?? []).filter(d => d.status === "VALIDADO" || d.status === "NAO_POSSUI" || d.status === "DISPENSADO").length;
+            const groupResolved = (group.documents ?? []).filter((d: any) => d.status === "VALIDADO" || d.status === "NAO_POSSUI" || d.status === "DISPENSADO").length;
             return (
-              <div key={group.key} className="rounded-2xl border border-lucathi-line/80 bg-white/70 p-4">
+              <div key={group.key} className="rounded-2xl border border-lucathi-line/80 bg-card/70 p-4">
                 <button
                   type="button"
                   className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
@@ -66,9 +68,15 @@ export function DocumentSection({
                 </button>
                 {groupOpen && (
                   <div className="mt-3 space-y-3">
-                    {(group.documents ?? []).map(document => (
-                      <DocumentItem key={document.id} document={document} groupKey={group.key} />
-                    ))}
+                    {(group.documents ?? []).map((document: any) =>
+                      renderDocument ? (
+                        renderDocument(document, group.key)
+                      ) : (
+                        <div key={document.id} className="rounded-xl border border-lucathi-line bg-card p-3">
+                          <p className="text-sm font-semibold text-lucathi-navy">{document.category}</p>
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
               </div>

@@ -25,7 +25,7 @@ export function ItcmdHeaderActions({
       <Button
         onClick={onSave}
         disabled={isPending}
-        className="gap-2 bg-lucathi-navy text-white hover:bg-lucathi-navy/90"
+        className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
       >
         <Save className="size-4" />
         {isPending ? "Salvando…" : "Salvar Alterações"}

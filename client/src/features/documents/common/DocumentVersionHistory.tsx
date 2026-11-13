@@ -36,7 +36,7 @@ export function DocumentVersionHistory({
               href={`/api/local-storage/${version.storageKey}`}
               target="_blank"
               rel="noreferrer"
-              className="text-lucathi-navy hover:underline hover:text-lucathi-deep cursor-pointer"
+              className="text-lucathi-navy hover:underline hover:text-lucathi-ink cursor-pointer"
             >
               v{version.versionNumber} · {version.originalName}
             </a>
@@ -47,7 +47,7 @@ export function DocumentVersionHistory({
             </div>
           )}
           <span
-            className="font-mono text-[10px] bg-white/70 px-1.5 py-0.5 rounded shrink-0 max-w-[140px] truncate"
+            className="font-mono text-[10px] bg-card/70 px-1.5 py-0.5 rounded shrink-0 max-w-[140px] truncate"
             title={version.sha256}
           >
             {version.sha256.slice(0, 12)}…
@@ -55,7 +55,7 @@ export function DocumentVersionHistory({
           <button
             type="button"
             onClick={() => copyHash(version.sha256)}
-            className="shrink-0 text-lucathi-navy hover:text-lucathi-deep"
+            className="shrink-0 text-lucathi-navy hover:text-lucathi-ink"
             title="Copiar hash"
           >
             {copied === version.sha256 ? (

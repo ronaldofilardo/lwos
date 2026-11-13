@@ -16,6 +16,7 @@ import { navigationItems, clientNavigationItems } from "./navigation";
 import { isClient, canManage, isPlatformAdmin } from "@shared/domain/permissions";
 import { hasBirthdaysThisWeek } from "@/features/birthdays/birthday-formatters";
 import { MobileNavSheet } from "./MobileNavSheet";
+import { ThemeToggle } from "./ThemeToggle";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [, navigate] = useLocation();
   const [pathname] = useLocation();
@@ -42,7 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-lucathi-canvas text-lucathi-ink">
       {!isClient(user?.role) && (
-        <aside className="fixed inset-y-0 hidden w-64 border-r border-lucathi-line bg-white px-5 py-7 lg:block">
+        <aside className="fixed inset-y-0 hidden w-64 border-r border-lucathi-line bg-card px-5 py-7 lg:block">
           <BrandMark />
           {projectTitle ? <div className="mt-8 rounded-xl bg-lucathi-mist px-3 py-2"><p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-lucathi-gray font-subtitle">Projeto ativo</p><p className="mt-1 truncate text-sm font-medium text-lucathi-navy">{projectTitle}</p></div> : null}
           <nav className="mt-12 space-y-1" aria-label="Navegação principal">
@@ -80,10 +81,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
       )}
       <main className={!isClient(user?.role) ? "lg:ml-64" : ""}>
-        <header className="flex min-h-20 items-center justify-between border-b border-lucathi-line bg-white/85 px-5 backdrop-blur lg:px-10">
+        <header className="flex min-h-20 items-center justify-between border-b border-lucathi-line bg-card/85 px-5 backdrop-blur lg:px-10">
           <MobileNavSheet user={user ?? null} />
           <div className="ml-auto flex items-center gap-4">
             <div className="text-right"><p className="text-sm font-medium">{user?.name || "Usuário"}</p><p className="text-xs text-lucathi-gray">{user?.role || "CLIENTE"}</p></div>
+            <ThemeToggle />
             <Button variant="outline" size="icon" onClick={logout} aria-label="Sair"><LogOut className="size-4" /></Button>
           </div>
         </header>

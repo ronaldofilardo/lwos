@@ -21,6 +21,11 @@ export const vinculoSchema = z.enum([
   "BISNETO",
 ]);
 
+export type Vinculo = z.infer<typeof vinculoSchema>;
+export type CivilStatus = z.infer<typeof civilStatusSchema>;
+export type MaritalRegime = z.infer<typeof maritalRegimeSchema>;
+export type Uf = z.infer<typeof ufSchema>;
+
 const marriedStatuses = new Set(["CASADO", "UNIAO_ESTAVEL"]);
 
 /** Dados de pessoa usados nas regras de vínculo (criação e edição). */

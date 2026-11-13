@@ -59,7 +59,7 @@ export default function Leads() {
         <p className="mt-1 text-sm text-lucathi-gray">Cadastros recebidos pela tela pública de interesse. Contate o interessado fora do sistema antes de aceitar.</p>
       </header>
 
-      <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-6">
         <h2 className="font-display text-xl text-lucathi-navy">Pendentes ({pending.length})</h2>
         <div className="mt-4 space-y-4">
           {pending.length ? pending.map(lead => <LeadCard key={lead.id} lead={lead} />) : <p className="text-sm text-lucathi-gray">Nenhum interessado pendente.</p>}
@@ -67,7 +67,7 @@ export default function Leads() {
       </div>
 
       {reviewed.length ? (
-        <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+        <div className="rounded-2xl border border-lucathi-line bg-card p-6">
           <h2 className="font-display text-xl text-lucathi-navy">Já analisados</h2>
           <div className="mt-4 space-y-3">
             {reviewed.map(lead => (

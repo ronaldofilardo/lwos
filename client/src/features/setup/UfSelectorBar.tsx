@@ -54,8 +54,8 @@ export function UfSelectorBar({ selectedUf, onSelectUf, summaries }: Props) {
                     onClick={() => onSelectUf(uf)}
                     className={`h-7 px-2.5 text-xs font-medium transition-all ${
                       isSelected
-                        ? "bg-lucathi-navy text-white shadow-sm"
-                        : "bg-white text-lucathi-ink hover:bg-lucathi-mist"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-card text-lucathi-ink hover:bg-lucathi-mist"
                     }`}
                   >
                     <span>{uf}</span>

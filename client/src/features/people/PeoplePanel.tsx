@@ -16,7 +16,7 @@ import { AlertIndicator } from "@/features/alerts/AlertIndicator";
 import { levelFor, reasonsFor } from "@/features/alerts/alerts";
 import { useProjectAlerts } from "@/features/alerts/useProjectAlerts";
 import { canEdit } from "@shared/domain/permissions";
-import { PersonRow } from "./common/PersonRow";
+import { PersonRow, type PersonRow as PersonRowData } from "./common/PersonRow";
 import { DeletePersonDialog } from "./common/DeletePersonDialog";
 import { VinculoBadge } from "./common/VinculoBadge";
 
@@ -37,8 +37,8 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
   const { bySubject, reasonsBySubject } = useProjectAlerts(familyId);
   const canEditFlag = canEdit(user?.role);
   const [createOpen, setCreateOpen] = useState(false);
-  const [editing, setEditing] = useState<PersonRow | null>(null);
-  const [deleting, setDeleting] = useState<PersonRow | null>(null);
+  const [editing, setEditing] = useState<PersonRowData | null>(null);
+  const [deleting, setDeleting] = useState<PersonRowData | null>(null);
 
   const parentName = (personId: string | null) => {
     if (!personId) return null;
@@ -46,7 +46,7 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
   };
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <UsersRound className="size-5 text-lucathi-navy" />
@@ -55,7 +55,7 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
           </div>
         </div>
         {canEditFlag ? (
-          <Button size="sm" className="bg-lucathi-deep hover:bg-lucathi-navy" onClick={() => setCreateOpen(true)}>
+          <Button size="sm" className="bg-lucathi-deep hover:bg-primary" onClick={() => setCreateOpen(true)}>
             <UserPlus className="mr-1.5 size-4" /> Adicionar membro
           </Button>
         ) : null}
@@ -70,8 +70,9 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
               key={person.id}
               person={person as any}
               people={people as any}
-              bySubject={bySubject}
-              reasonsBySubject={reasonsBySubject}
+              bySubject={bySubject ?? {}}
+              reasonsBySubject={reasonsBySubject ?? {}}
+              canEdit={canEditFlag}
               onEdit={setEditing}
               onDelete={setDeleting}
               onSetPrimary={markPrimary}

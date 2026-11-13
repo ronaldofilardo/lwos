@@ -21,7 +21,7 @@ export function CalculationsTab({ familyId }: { familyId: string }) {
 
   if (isLoading) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-8 text-center text-sm text-lucathi-gray">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-8 text-center text-sm text-lucathi-gray">
         Apurando os cálculos patrimoniais…
       </div>
     );
@@ -29,7 +29,7 @@ export function CalculationsTab({ familyId }: { familyId: string }) {
 
   if (isError || !view) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-8 text-center text-sm text-lucathi-gray">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-8 text-center text-sm text-lucathi-gray">
         Não foi possível carregar os dados dos cálculos deste projeto.
       </div>
     );

@@ -66,7 +66,7 @@ export function PropertyFormModal({
       onClick={handleBackdropClick}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-lucathi-line bg-white p-6 shadow-xl"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-lucathi-line bg-card p-6 shadow-xl"
         onClick={e => e.stopPropagation()}
       >
         <h3 className="font-display text-xl text-lucathi-navy">{title}</h3>

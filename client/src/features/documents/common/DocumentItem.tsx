@@ -7,7 +7,7 @@ import { formatDateOnlyBR } from "@shared/validation/datas";
 import { requiresReferenceDate } from "@shared/domain/balance-documents";
 import { DocumentActions } from "./DocumentActions";
 import { DocumentVersionHistory } from "./DocumentVersionHistory";
-import { isResolvedStatus } from "./groupDocuments";
+import { isResolvedStatus } from "../groupDocuments";
 
 interface DocumentItemProps {
   document: any;
@@ -48,7 +48,7 @@ export function DocumentItem({
   const certidao = certidaoByDocumentId.get(document.id);
 
   return (
-    <div key={document.id} className="rounded-xl border border-lucathi-line bg-white p-4 transition-all">
+    <div key={document.id} className="rounded-xl border border-lucathi-line bg-card p-4 transition-all">
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-lucathi-navy">{document.category}</p>

@@ -4,7 +4,7 @@ import type { Property } from "../PropertyRow";
 interface PropertyOwnershipProps {
   property: Property;
   people: { id: string; fullName: string }[];
-  owners: { id: string; personId: string | null; companyId: string | null; ownershipPercentage: number; rightType: string }[];
+  owners: { id: string; personId: string | null; companyId: string | null; ownershipPercentage: number | string; rightType: string }[];
 }
 
 export function PropertyOwnership({ property, people, owners }: PropertyOwnershipProps) {
@@ -12,7 +12,7 @@ export function PropertyOwnership({ property, people, owners }: PropertyOwnershi
   const hasNuaPropriedade = owners.some(o => o.rightType === "NUA_PROPRIEDADE");
 
   return (
-    <div className="rounded-lg border border-lucathi-line/40 bg-white/70 p-2.5 text-xs">
+    <div className="rounded-lg border border-lucathi-line/40 bg-card/70 p-2.5 text-xs">
       <p className="mb-1 flex items-center gap-1 font-semibold text-lucathi-navy">
         <UserCheck className="size-3.5 text-lucathi-navy" /> Titularidade do Imóvel
       </p>

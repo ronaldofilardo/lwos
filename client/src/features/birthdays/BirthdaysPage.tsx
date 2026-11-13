@@ -20,15 +20,15 @@ export function BirthdaysPage() {
         </p>
       </header>
       {user?.role !== "SOCIO" ? (
-        <p role="alert" className="rounded-xl border border-lucathi-line bg-white p-5 text-sm">
+        <p role="alert" className="rounded-xl border border-lucathi-line bg-card p-5 text-sm">
           Esta lista está disponível somente para o perfil Sócio.
         </p>
       ) : birthdays.isPending ? (
-        <p role="status" className="rounded-xl border border-lucathi-line bg-white p-5 text-sm text-lucathi-gray">
+        <p role="status" className="rounded-xl border border-lucathi-line bg-card p-5 text-sm text-lucathi-gray">
           Carregando aniversariantes...
         </p>
       ) : birthdays.isError ? (
-        <div role="alert" className="space-y-3 rounded-xl border border-lucathi-line bg-white p-5">
+        <div role="alert" className="space-y-3 rounded-xl border border-lucathi-line bg-card p-5">
           <p className="text-sm text-lucathi-gray">{birthdays.error.message}</p>
           <Button variant="outline" onClick={() => void birthdays.refetch()}>
             Tentar novamente

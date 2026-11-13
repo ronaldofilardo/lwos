@@ -28,6 +28,9 @@ jobs:
       - name: Typecheck
         run: pnpm check
 
+      - name: Design tokens
+        run: pnpm check:design
+
       - name: Testes com cobertura
         run: pnpm test:coverage
 

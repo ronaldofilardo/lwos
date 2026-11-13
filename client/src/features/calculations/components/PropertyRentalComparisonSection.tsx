@@ -32,7 +32,7 @@ export function PropertyRentalComparisonSection({
         </span>
       </div>
 
-      <div className="mt-3 overflow-hidden rounded-lg border border-lucathi-line bg-white">
+      <div className="mt-3 overflow-hidden rounded-lg border border-lucathi-line bg-card">
         <table className="w-full text-left text-xs">
           <thead className="bg-lucathi-mist/70 text-lucathi-gray">
             <tr>
@@ -90,7 +90,7 @@ export function PropertyRentalComparisonSection({
           </p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/70">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/70">
           <p className="text-xs text-lucathi-gray">Tempo de Payback Estimado</p>
           <p className="mt-1 text-base font-bold text-lucathi-navy tabular-nums">
             {property.paybackYears > 0

@@ -33,7 +33,7 @@ export function ItcmdSuccessionCard({
   }, [multiState, patriarchUf, properties, mobileBase, selectedDomicile]);
 
   return (
-    <div className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-lucathi-line/60 pb-4">
         <div className="flex items-center gap-2">
           <div className="rounded-xl bg-lucathi-mist p-2 text-lucathi-navy">
@@ -54,7 +54,7 @@ export function ItcmdSuccessionCard({
           <select
             value={selectedDomicile}
             onChange={e => setSelectedDomicile(e.target.value)}
-            className="h-8 rounded-lg border border-lucathi-line bg-white px-2.5 text-xs font-semibold text-lucathi-navy shadow-xs focus:outline-none"
+            className="h-8 rounded-lg border border-lucathi-line bg-card px-2.5 text-xs font-semibold text-lucathi-navy shadow-xs focus:outline-none"
           >
             {UFS.map(uf => (
               <option key={uf} value={uf}>

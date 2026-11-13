@@ -13,7 +13,7 @@ export function ReviewModal({ isOpen, onClose, reason, setReason, onSubmit }: Re
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+      <div className="bg-card rounded-lg p-6 w-full max-w-md">
         <h3 className="text-lg font-bold text-lucathi-navy mb-4">Solicitar novo documento</h3>
         <p className="text-lucathi-gray mb-4">Informe o motivo da nova solicitação</p>
         <textarea
@@ -31,7 +31,7 @@ export function ReviewModal({ isOpen, onClose, reason, setReason, onSubmit }: Re
           </button>
           <button
             onClick={() => { onClose(); onSubmit(); }}
-            className="flex-1 py-2 bg-lucathi-navy text-white rounded-md hover:bg-lucathi-deep"
+            className="flex-1 py-2 bg-primary text-primary-foreground rounded-md hover:bg-lucathi-deep"
           >
             Enviar solicitação
           </button>

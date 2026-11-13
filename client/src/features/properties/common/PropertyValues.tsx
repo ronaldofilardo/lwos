@@ -1,5 +1,5 @@
 import { buildPropertyValueLines } from "../propertyCardView";
-import type { Property } from "./PropertyRow";
+import type { Property } from "../PropertyRow";
 
 interface PropertyValuesProps {
   property: Property;

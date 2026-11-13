@@ -6,6 +6,7 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetClose, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { navigationItems } from "./navigation";
+import { ThemeToggle } from "./ThemeToggle";
 import { isClient } from "@shared/domain/permissions";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { cn } from "@/lib/formatClasses";
@@ -63,7 +64,8 @@ export function MobileNavSheet({ user }: { user: { name: string | null; role: st
               );
             })}
           </nav>
-          <div className="mt-auto p-4 border-t border-lucathi-line/50">
+          <div className="mt-auto space-y-3 p-4 border-t border-lucathi-line/50">
+            <ThemeToggle className="w-full" />
             <Button
               variant="destructive"
               onClick={() => { logout(); setOpen(false); }}

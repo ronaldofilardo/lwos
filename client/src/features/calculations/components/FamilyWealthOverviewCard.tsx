@@ -116,7 +116,7 @@ export function FamilyWealthOverviewCard({
   }));
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       {/* cabeçalho */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

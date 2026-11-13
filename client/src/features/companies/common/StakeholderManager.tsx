@@ -91,28 +91,28 @@ export function StakeholderManager({
       {rows.length > 0 ? (
         <div className="space-y-2">
           {rows.map(row => {
-            const values = computeStakeholderValues(row, totals, international);
+            const values = computeStakeholderValues(row.percentage, totals);
+            const person = people.find(p => p.id === row.personId);
             return (
               <div
                 key={row.id}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-lucathi-line/60 bg-white p-2"
+                className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-lucathi-line/60 bg-card p-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-lucathi-navy">
-                    {row.person
-                      ? row.person.fullName
-                      : row.externalName ?? "Não-membro"}
+                    {person ? person.fullName : row.externalName ?? "Não-membro"}
                   </p>
-                  {row.person ? (
+                  {person ? (
                     <button
                       type="button"
                       aria-label="Doc pessoal"
                       className="text-[11px] text-status-info-text hover:underline"
                       onClick={() =>
                         requestExternalDoc.mutate({
-                          companyId,
-                          personId: row.person.id,
-                          documentCategory: "DOCUMENTO_PESSOAL",
+                          familyId,
+                          entityType: "PESSOA",
+                          entityId: person.id,
+                          category: "DOCUMENTO_PESSOAL",
                         })
                       }
                     >

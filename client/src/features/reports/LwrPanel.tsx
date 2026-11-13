@@ -27,7 +27,7 @@ export function LwrPanel({ familyId }: { familyId: string }) {
   const ready = structure.trim().length >= 10;
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex items-center gap-3">
         <div className="flex size-10 items-center justify-center rounded-xl bg-lucathi-mist text-lucathi-navy">
           <Presentation className="size-5" />
@@ -90,7 +90,7 @@ export function LwrPanel({ familyId }: { familyId: string }) {
                 <span className="font-semibold text-lucathi-navy">
                   LWR · Versão {item.version}
                 </span>
-                <span className="rounded-full bg-lucathi-deep/10 px-2.5 py-0.5 text-xs text-lucathi-deep font-medium">
+                <span className="rounded-full bg-lucathi-navy/10 px-2.5 py-0.5 text-xs text-lucathi-navy font-medium">
                   Data-base: {new Date(item.baseDate).toLocaleDateString("pt-BR")}
                 </span>
               </div>
@@ -99,7 +99,7 @@ export function LwrPanel({ familyId }: { familyId: string }) {
                   href={item.canvaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-lucathi-navy px-3 py-1.5 text-xs font-medium text-white hover:bg-lucathi-navy/90 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
                 >
                   <ExternalLink className="size-3.5" /> Abrir no Canva
                 </a>

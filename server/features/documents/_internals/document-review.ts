@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { documents } from "../../../drizzle/schema";
+import { documents } from "../../../../drizzle/schema";
 import { requireDatabase } from "../../_shared/database";
 import { badRequest } from "../../_shared/errors";
 import { releaseSpouseCoupleDocs } from "../couple-docs";

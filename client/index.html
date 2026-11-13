@@ -12,6 +12,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600&display=swap" rel="stylesheet" />
+    <script>
+      // Anti-FOUC: aplica o tema antes do bundle React montar.
+      // Deve casar com THEME_STORAGE_KEY em client/src/contexts/ThemeContext.tsx.
+      (function () {
+        try {
+          var stored = localStorage.getItem("lucathi-theme");
+          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = stored === "dark" || (stored !== "light" && prefersDark);
+          if (isDark) document.documentElement.classList.add("dark");
+        } catch (e) {
+          /* storage indisponível — mantém light */
+        }
+      })();
+    </script>
   </head>
 
   <body>

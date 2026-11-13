@@ -9,7 +9,7 @@ import {
   getClientManagedWealth,
   listStorageFiles,
   listClientStorageFiles,
-} from "./_internals/family-repository";
+} from "../_internals/family-repository";
 import type {
   FamilyDTO,
   FamilyListDTO,
@@ -19,21 +19,8 @@ import type {
   FamilyDashboardItemDTO,
   ManagedWealthDTO,
   StorageFileDTO,
-} from "./dto";
-import type { FamilyRow, FamilyListItem, FamilyWithProject } from "./types";
-
-function mapFamilyRowToDTO(row: FamilyRow): FamilyDTO {
-  return {
-    id: row.id,
-    name: row.name,
-    notes: row.notes,
-    createdBy: row.createdBy,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    status: row.status as FamilyDTO["status"],
-    objectives: row.objectives ?? [],
-  };
-}
+} from "../dto";
+import type { FamilyRow, FamilyListItem, FamilyWithProject } from "../types";
 
 function mapFamilyListItemToDTO(item: FamilyListItem): FamilyListDTO {
   return {
@@ -60,7 +47,7 @@ function mapFamilyWithProjectToDTO(family: FamilyWithProject): FamilyDTO {
     createdAt: family.createdAt,
     updatedAt: family.updatedAt,
     status: family.status as FamilyDTO["status"],
-    objectives: family.objectives,
+    objectives: family.objectives as FamilyDTO["objectives"],
   };
 }
 

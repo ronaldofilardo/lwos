@@ -81,7 +81,7 @@ export function FamilyForm({ data, disabled, existingNames, onChange, onSubmit }
       <Button
         disabled={disabled || trimmedName.length < 3 || data.objectives.length === 0}
         onClick={onSubmit}
-        className="w-full bg-lucathi-deep hover:bg-lucathi-navy"
+        className="w-full bg-lucathi-deep hover:bg-primary"
       >
         Criar Projeto
       </Button>

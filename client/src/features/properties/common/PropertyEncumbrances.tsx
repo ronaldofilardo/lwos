@@ -2,7 +2,7 @@ import { ShieldAlert, Circle, TriangleAlert, OctagonAlert } from "lucide-react";
 import { EncumbranceBadge } from "./EncumbranceBadge";
 import { buildEncumbranceView } from "../propertyCardView";
 import { encumbranceSeverity, type EncumbranceSeverity } from "../types";
-import type { Property } from "./PropertyRow";
+import type { Property } from "../PropertyRow";
 
 const severityStyles: Record<
   EncumbranceSeverity,
@@ -31,7 +31,7 @@ export function PropertyEncumbrances({ property }: PropertyEncumbrancesProps) {
   const encumbrance = buildEncumbranceView(property.encumbranceType, property.encumbranceNote);
 
   return (
-    <div className="rounded-lg border border-lucathi-line/40 bg-white/70 p-2.5 text-xs">
+    <div className="rounded-lg border border-lucathi-line/40 bg-card/70 p-2.5 text-xs">
       <p className="mb-1 flex items-center gap-1 font-semibold text-lucathi-navy">
         <ShieldAlert
           className={`size-3.5 ${

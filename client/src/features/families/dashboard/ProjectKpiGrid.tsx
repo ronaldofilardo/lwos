@@ -22,7 +22,7 @@ function KpiCard({
       ? "border-status-danger-border bg-status-danger-bg"
       : variant === "ok"
         ? "border-status-success-border bg-status-success-bg"
-        : "border-lucathi-line bg-white";
+        : "border-lucathi-line bg-card";
 
   const valueClass =
     variant === "alert"

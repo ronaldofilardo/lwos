@@ -12,8 +12,8 @@ import {
   companies,
   companyDetails,
   otherAssets,
-} from "../../../drizzle/schema";
-import { toNumberOrNull } from "../../../shared/domain/company-valuation";
+} from "../../../../drizzle/schema";
+import { toNumberOrNull } from "../../../../shared/domain/company-valuation";
 import { createId } from "../../_shared/ids";
 import { requireDatabase } from "../../_shared/database";
 import { readdir, stat } from "node:fs/promises";
@@ -314,7 +314,7 @@ export async function listStorageFiles(allowedFolders?: string[]): Promise<{ pat
 export async function listClientStorageFiles(userId: number) {
   const allowedFamilyIds = await getClientFamilyIds(userId);
   if (allowedFamilyIds.length === 0) return [];
-  const { resolveFamilyStorageFolder } = await import("../../lib/family-storage-path");
+  const { resolveFamilyStorageFolder } = await import("../../../lib/family-storage-path");
   const folders = await Promise.all(allowedFamilyIds.map(id => resolveFamilyStorageFolder(id)));
   return listStorageFiles(folders);
 }

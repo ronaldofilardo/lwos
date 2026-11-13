@@ -22,10 +22,12 @@ import { calculationsRouter } from "./features/calculations/calculations-router"
 import { addressRouter } from "./features/address/address-router";
 import { birthdayRouter } from "./features/birthdays/birthday-router";
 import { setupRouter } from "./features/setup/setup-router";
+import { alertsRouter } from "./features/alerts/alerts-router";
 
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
+  alerts: alertsRouter,
   address: addressRouter,
   birthdays: birthdayRouter,
   auth: router({

@@ -15,14 +15,14 @@ function formatAge(birthDate: string | null): string {
 export function BirthdaysList({ people }: { people: BirthdayPerson[] }) {
   if (!people.length) {
     return (
-      <p className="rounded-xl border border-dashed border-lucathi-line bg-white p-8 text-center text-sm text-lucathi-gray">
+      <p className="rounded-xl border border-dashed border-lucathi-line bg-card p-8 text-center text-sm text-lucathi-gray">
         Nenhuma pessoa cadastrada nos projetos.
       </p>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-lucathi-line bg-white">
+    <div className="overflow-x-auto rounded-xl border border-lucathi-line bg-card">
       <table className="w-full min-w-[52rem] text-left text-sm">
         <caption className="sr-only">
           Pessoas, data de nascimento, vínculo, idade e projeto

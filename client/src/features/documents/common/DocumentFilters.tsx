@@ -3,7 +3,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import { canEdit } from "@shared/domain/permissions";
-import type { DocumentFilterProps } from "./groupDocuments";
 
 interface DocumentFiltersProps {
   viewType: "DOCUMENTOS" | "CERTIDOES";
@@ -79,7 +78,7 @@ export function DocumentFilters({
           <Building2 className="mr-2 size-3.5" /> Certidões
         </ToggleGroupItem>
       </ToggleGroup>
-      <Button variant={showSummary ? "default" : "outline"} size="sm" onClick={() => setShowSummary(open => !open)}>
+      <Button variant={showSummary ? "default" : "outline"} size="sm" onClick={() => setShowSummary(!showSummary)}>
         <BarChart3 className="mr-1.5 size-4" /> Resumo
       </Button>
       {canEditFlag ? (

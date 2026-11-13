@@ -43,7 +43,7 @@ export function WorkspaceTabsNav({ tabs }: Props) {
             <TabsTrigger
               key={tab.value}
               value={tab.value}
-              className={`data-[state=active]:bg-white data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm rounded-lg px-4 py-2 text-xs font-semibold gap-2 ${active ? "bg-lucathi-mist font-semibold text-lucathi-navy" : "text-lucathi-gray hover:bg-lucathi-mist/50"}`}
+              className={`data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm rounded-lg px-4 py-2 text-xs font-semibold gap-2 ${active ? "bg-lucathi-mist font-semibold text-lucathi-navy" : "text-lucathi-gray hover:bg-lucathi-mist/50"}`}
               aria-current={active ? "page" : undefined}
             >
               <tab.icon className="size-4" /> {tab.label}

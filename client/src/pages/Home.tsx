@@ -89,7 +89,7 @@ export default function Home() {
             />
           </div>
 
-          <section className="rounded-2xl border border-lucathi-line bg-white p-6">
+          <section className="rounded-2xl border border-lucathi-line bg-card p-6">
             <header className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-2xl text-lucathi-navy">Projetos</h2>

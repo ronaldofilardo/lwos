@@ -1,14 +1,13 @@
 import { Crown, Pencil, Trash2 } from "lucide-react";
 import { formatDateOnlyBR } from "@shared/validation/datas";
 import { formatarIdadeDecimal, isNascimentoValido, idadeDecimal } from "@shared/validation";
-import { civilStatusLabels, isMarriedStatus, type Vinculo } from "@/features/families/types";
+import { civilStatusLabels, isMarriedStatus, type Vinculo, type CivilStatus } from "@/features/families/types";
 import { Button } from "@/components/ui/button";
 import { AlertIndicator } from "@/features/alerts/AlertIndicator";
 import { levelFor, reasonsFor } from "@/features/alerts/alerts";
-import { canEdit } from "@shared/domain/permissions";
 import { VinculoBadge } from "./VinculoBadge";
 
-type PersonRow = {
+export type PersonRow = {
   id: string;
   fullName: string;
   vinculo: Vinculo | null;
@@ -38,6 +37,7 @@ interface PersonRowProps {
   people: PersonRow[];
   bySubject: Record<string, string>;
   reasonsBySubject: Record<string, string[]>;
+  canEdit?: boolean;
   onEdit: (person: PersonRow) => void;
   onDelete: (person: PersonRow) => void;
   onSetPrimary: (personId: string) => void;
@@ -49,13 +49,14 @@ export function PersonRow({
   people,
   bySubject,
   reasonsBySubject,
+  canEdit: canEditFlag = false,
   onEdit,
   onDelete,
   onSetPrimary,
   markingPrimary,
 }: PersonRowProps) {
   const isConjuge = person.vinculo === "CONJUGE";
-  const married = !isConjuge && isMarriedStatus(person.civilStatus);
+  const married = !isConjuge && isMarriedStatus(person.civilStatus as CivilStatus);
   const parent = person.vinculo === "NETO" || person.vinculo === "BISNETO"
     ? people.find(p => p.id === person.parentPersonId)?.fullName ?? null
     : null;
@@ -82,12 +83,12 @@ export function PersonRow({
             <span className="inline-flex items-center gap-1 rounded-full bg-lucathi-navy/10 px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
               <Crown className="size-3.5" /> Titular
             </span>
-          ) : canEdit(person.role) ? (
+          ) : canEditFlag ? (
             <Button variant="ghost" size="sm" className="h-auto px-2 py-1 text-xs text-lucathi-gray" disabled={markingPrimary} onClick={() => onSetPrimary(person.id)}>
               Definir como titular
             </Button>
           ) : null}
-          {canEdit(person.role) ? (
+          {canEditFlag ? (
             <>
               <Button variant="ghost" size="sm" className="h-auto px-2 py-1 text-xs text-lucathi-gray" onClick={() => onEdit(person)}>
                 <Pencil className="mr-1 size-3" /> Editar

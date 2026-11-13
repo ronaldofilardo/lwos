@@ -72,7 +72,7 @@ export function UfBracketFormModal({
             >
               Cancelar
             </Button>
-            <Button type="submit" className="bg-lucathi-navy text-white">
+            <Button type="submit" className="bg-primary text-primary-foreground">
               Salvar Faixa
             </Button>
           </DialogFooter>

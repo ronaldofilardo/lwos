@@ -1,10 +1,7 @@
-import { KeyRound, Pencil, ShieldAlert, Sparkles, Trash2, Circle, TriangleAlert, OctagonAlert } from "lucide-react";
+import { KeyRound, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertIndicator } from "@/features/alerts/AlertIndicator";
-import { matriculaAlert } from "./propertyMatriculaAlert";
-import { EncumbranceBadge } from "./common/EncumbranceBadge";
-import { buildEncumbranceView } from "../propertyCardView";
-import { encumbranceSeverity, type EncumbranceSeverity } from "../types";
+import { matriculaAlert } from "../propertyMatriculaAlert";
 import type { Property } from "../PropertyRow";
 
 interface PropertyHeaderProps {
@@ -16,24 +13,6 @@ interface PropertyHeaderProps {
   onEdit: () => void;
   onDelete: () => void;
 }
-
-const severityStyles: Record<
-  EncumbranceSeverity,
-  { badge: string; Icon: typeof ShieldAlert }
-> = {
-  verde: {
-    badge: "bg-status-success-bg text-status-success-text border-status-success-border",
-    Icon: Circle,
-  },
-  amarelo: {
-    badge: "bg-status-warning-bg text-status-warning-text border-status-warning-border",
-    Icon: TriangleAlert,
-  },
-  vermelho: {
-    badge: "bg-status-danger-bg text-status-danger-text border-status-danger-border",
-    Icon: OctagonAlert,
-  },
-};
 
 export function PropertyHeader({
   property,

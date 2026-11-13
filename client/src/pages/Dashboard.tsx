@@ -39,7 +39,7 @@ function TeamDashboard() {
 }
 
 function FamiliesList({ families }: { families: { id: string; name: string; peopleCount: number; documentsCount: number }[] }) {
-  return <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+  return <div className="rounded-2xl border border-lucathi-line bg-card p-6">
     <h2 className="font-display text-2xl text-lucathi-navy">Famílias</h2>
     <div className="mt-4 space-y-3">
       {families.length ? families.map(f => <FamilyRow key={f.id} family={f} />) : <p className="text-sm text-lucathi-gray">Nenhuma família cadastrada</p>}
@@ -60,7 +60,7 @@ function FamilyRow({ family }: { family: { id: string; name: string; peopleCount
 }
 
 function StorageList({ files }: { files: { path: string; size: number; isDirectory: boolean }[] }) {
-  return <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+  return <div className="rounded-2xl border border-lucathi-line bg-card p-6">
     <h2 className="font-display text-2xl text-lucathi-navy">Armazenamento Local</h2>
     <div className="mt-4 space-y-3">
       {files.length ? files.map((f, i) => <StorageRow key={i} file={f} />) : <p className="text-sm text-lucathi-gray">Nenhum arquivo no storage.</p>}
@@ -76,5 +76,5 @@ function StorageRow({ file }: { file: { path: string; size: number; isDirectory:
 }
 
 function MetricCard({ label, value, icon: Icon }: { label: string; value: string; icon: LucideIcon }) {
-  return <div className="rounded-2xl border border-lucathi-line bg-white p-6"><div className="flex items-center gap-3"><Icon className="size-6 text-lucathi-navy" /><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-lucathi-gray font-subtitle">{label}</p><p className="text-3xl font-display text-lucathi-navy">{value}</p></div></div></div>;
+  return <div className="rounded-2xl border border-lucathi-line bg-card p-6"><div className="flex items-center gap-3"><Icon className="size-6 text-lucathi-navy" /><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-lucathi-gray font-subtitle">{label}</p><p className="text-3xl font-display text-lucathi-navy">{value}</p></div></div></div>;
 }

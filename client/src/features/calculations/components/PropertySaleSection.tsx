@@ -16,7 +16,7 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/60">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
           <p className="text-xs text-lucathi-gray">Venda pela PJ (6,73%)</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {formatBRL(property.saleIrpjCsll) ?? "—"}
@@ -26,7 +26,7 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
           </p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/60">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
           <p className="text-xs text-lucathi-gray">Venda pela PF (GCAP)</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {formatBRL(property.irGcapValue) ?? "—"}
@@ -36,7 +36,7 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
           </p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-lucathi-line/60">
+        <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
           <p className="text-xs text-lucathi-gray">Diferença (PJ − PF)</p>
           <p
             className={`mt-1 font-semibold text-sm tabular-nums ${

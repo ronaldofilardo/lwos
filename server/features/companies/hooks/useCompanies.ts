@@ -1,15 +1,15 @@
-import { getCompanyRecord, listCompanyRecords, listStakeholderRecords, createCompanyRecord, createStakeholderRecord, updateStakeholderRecord, removeStakeholderRecord, removeCompanyRecord, normalizeName } from "./company-repository";
-import { getCompanyDetailsRecord, upsertCompanyDetailsRecord, computePerShare } from "./company-details-repository";
-import { listCertidaoRecords, ensureCertidoesForSubject } from "../certidoes/certidao-repository";
-import { listPeopleByFamily } from "../people/person-repository";
-import { getCompanyPropertyLink } from "./company-repository";
-import { reconcileEntityDocuments, computeCompanyCategories } from "../documents/document-requirements";
-import { fetchCompanyByCnpj } from "./brasilapi-client";
-import { mapBrasilApiToCompanyData } from "./brasilapi-mapper";
-import { recordAudit } from "../audit/audit-repository";
-import { requirePermission } from "../access/authorization";
-import { assertFamilyAccess } from "../access/family-access";
-import { Permission } from "../../../shared/domain/permissions";
+import { getCompanyRecord, listCompanyRecords, listStakeholderRecords, createCompanyRecord, createStakeholderRecord, updateStakeholderRecord, removeStakeholderRecord, removeCompanyRecord, normalizeName } from "../company-repository";
+import { getCompanyDetailsRecord, upsertCompanyDetailsRecord, computePerShare } from "../company-details-repository";
+import { listCertidaoRecords, ensureCertidoesForSubject } from "../../certidoes/certidao-repository";
+import { listPeopleByFamily } from "../../people/person-repository";
+import { getCompanyPropertyLink } from "../company-repository";
+import { reconcileEntityDocuments, computeCompanyCategories } from "../../documents/document-requirements";
+import { fetchCompanyByCnpj } from "../brasilapi-client";
+import { mapBrasilApiToCompanyData } from "../brasilapi-mapper";
+import { recordAudit } from "../../audit/audit-repository";
+import { requirePermission } from "../../access/authorization";
+import { assertFamilyAccess } from "../../access/family-access";
+import { Permission } from "../../../../shared/domain/permissions";
 import type {
   CompanyDTO,
   CompanyListDTO,
@@ -18,8 +18,8 @@ import type {
   CompanyCertidaoDTO,
   CompanyPerShareDTO,
   CompanyPersonDTO,
-} from "./dto";
-import type { CompanyRow, CompanyDetailsRow, CompanyStakeholderRow } from "./types";
+} from "../dto";
+import type { CompanyRow, CompanyDetailsRow, CompanyStakeholderRow } from "../types";
 
 function mapCompanyRowToListDTO(row: CompanyRow): CompanyListDTO {
   return {
@@ -283,7 +283,11 @@ export async function atualizarParticipacao(input: {
   externalCpf?: string | null;
   percentage?: number;
 }): Promise<{ success: boolean }> {
-  await updateStakeholderRecord(input);
+  await updateStakeholderRecord({
+    ...input,
+    personId: input.personId ?? undefined,
+    externalName: input.externalName ?? undefined,
+  });
   return { success: true };
 }
 

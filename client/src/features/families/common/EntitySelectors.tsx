@@ -1,11 +1,12 @@
 import { useMemo } from "react";
-import { User, Home, Building2 } from "lucide-react";
+import { User, Home, Building2, FileStack } from "lucide-react";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 
 interface EntitySelectorsProps {
   tab: "FAMILIARES" | "IMOVEIS" | "SOCIEDADES";
+  setTab: (value: "FAMILIARES" | "IMOVEIS" | "SOCIEDADES") => void;
   viewType: "DOCUMENTOS" | "CERTIDOES";
   setViewType: (value: "DOCUMENTOS" | "CERTIDOES") => void;
   selectedEntity: { type: "PESSOA" | "IMOVEL" | "SOCIEDADE"; id: string } | null;
@@ -20,6 +21,7 @@ interface EntitySelectorsProps {
 
 export function EntitySelectors({
   tab,
+  setTab,
   viewType,
   setViewType,
   selectedEntity,

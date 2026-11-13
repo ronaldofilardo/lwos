@@ -29,7 +29,7 @@ import {
   parseNumeroPtBR,
 } from "@shared/validation/dinheiro";
 
-type AssetRow = {
+export type AssetRow = {
   id: string;
   category: string;
   description: string;

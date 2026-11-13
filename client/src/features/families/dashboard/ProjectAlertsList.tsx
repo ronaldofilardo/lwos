@@ -51,7 +51,7 @@ export function ProjectAlertsList({ familyId }: { familyId: string }) {
   const amarelos = items.filter(i => i.level === "amarelo");
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray font-subtitle">
           Alertas do Projeto

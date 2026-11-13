@@ -5,7 +5,7 @@ import {
   propertyOwners,
   companyStakeholders,
   otherAssets,
-} from "../../../drizzle/schema";
+} from "../../../../drizzle/schema";
 import { getFamilyRecord } from "../../families/family-repository";
 import { migrateFamilyStorageFolder } from "../../../lib/family-storage-migration";
 import {
@@ -21,7 +21,7 @@ import {
   isMarriedStatus,
 } from "../person-types";
 import { normalizePersonName } from "../normalize-name";
-import { idadeEmAnosCompletos, isNascimentoValido } from "../../../shared/validation";
+import { idadeEmAnosCompletos, isNascimentoValido } from "../../../../shared/validation";
 import type { z } from "zod";
 import type {
   personInputSchema,

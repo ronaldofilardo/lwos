@@ -3,7 +3,7 @@ import {
   documents,
   propertyOwners,
   properties,
-} from "../../../drizzle/schema";
+} from "../../../../drizzle/schema";
 import { requireDatabase } from "../../_shared/database";
 import { createId } from "../../_shared/ids";
 import type { z } from "zod";

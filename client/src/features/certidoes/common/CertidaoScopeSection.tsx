@@ -53,7 +53,7 @@ export function CertidaoScopeSection({
           <BadgeCheck className="size-4 text-lucathi-navy" />
           <p className="text-sm font-semibold text-lucathi-navy">{certidaoScopeLabels[scope]}</p>
         </div>
-        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
+        <span className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
           {resolved}/{rows.length} regulares
         </span>
       </div>

@@ -5,8 +5,15 @@
  * Falha se encontrar:
  * 1. Paleta Tailwind de cor direta (bg-red-500, text-blue-600, etc.) em features/pages/components (exceto ui/)
  * 2. Valores hex hardcoded fora de index.css
- * 3. Uso de .dark ou dark: fora de components/ui/
- * 4. filter: brightness/invert no BrandMark
+ * 3. Padrões de dark mode (`.dark`, `dark:`, classList) fora dos arquivos permitidos:
+ *    - components/ui/ (base shadcn, já pulada acima)
+ *    - client/src/index.css (tokens .dark + @custom-variant)
+ *    - ThemeContext.tsx (motor do tema)
+ *    Observação: features/páginas NÃO usam dark: — trocam via tokens CSS (token-first).
+ * 4. Superfícies light-only sólidas fora de ui/ e index.css (bg-white, text-black,
+ *    bg-black sólido, border-white sólido) — translúcidos de overlay (bg-black/50,
+ *    border-white/10) são permitidos.
+ * 5. filter: brightness/invert no BrandMark
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -32,14 +39,31 @@ const TAILWIND_COLOR_PATTERN = new RegExp(
 // Hex values (3, 4, 6, 8 dígitos)
 const HEX_PATTERN = /#[0-9a-fA-F]{3,8}\b/g;
 
-// Dark mode patterns
+// Dark mode patterns (regra 3 — só fora dos arquivos permitidos)
 const DARK_PATTERNS = [
   /\bdark:/g,
   /\.\bdark\b/g,
-  /classList\.add\(["']dark["']\)/g,
-  /classList\.remove\(["']dark["']\)/g,
-  /switchable\s*[:=]\s*true/g,
+  /classList\.(?:add|remove|toggle)\(["']dark["']\)/g,
 ];
+
+// Arquivos com permissão para dark patterns (além de components/ui/)
+function hasDarkPermission(file: string): boolean {
+  return isAllowedCssFile(file) || file.includes("ThemeContext");
+}
+
+// Superfícies light-only proibidas (regra 4)
+const LIGHT_SURFACE_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /\bbg-white\b/g, label: "bg-white (sólido ou translúcido) fora de ui/ — usar bg-card/bg-background" },
+  { pattern: /\btext-black\b/g, label: "text-black fora de ui/ — usar text-foreground" },
+  // translúcido (bg-black/50) é overlay legítimo; sólido não
+  { pattern: /\bbg-black(?![\w/])/g, label: "bg-black sólido fora de ui/ — usar token semântico" },
+  { pattern: /\bborder-white(?![\w/])/g, label: "border-white sólido fora de ui/ — usar token semântico" },
+];
+
+function isCommentLine(line: string): boolean {
+  const trimmed = line.trimStart();
+  return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*");
+}
 
 // BrandMark filter anti-pattern
 const BRANDMARK_FILTER_PATTERN = /filter\s*:\s*["']?brightness\(0\)\s+invert\(1\)["']?/g;
@@ -107,19 +131,33 @@ function checkFile(file: string, content: string): string[] {
     }
   }
 
-  // 3. Dark mode (skip ThemeContext which manages the disabled dark mode)
-  if (!file.includes("ThemeContext")) {
+  // 3. Dark mode — permitido apenas em index.css, ThemeContext e components/ui/
+  if (!hasDarkPermission(file)) {
+    const lines = content.split("\n");
     for (const pattern of DARK_PATTERNS) {
-      const matches = content.match(pattern);
-      if (matches) {
-        for (const m of matches) {
-          errors.push(`${rel}: Dark mode pattern "${m}" não permitida (tema escuro desabilitado)`);
+      lines.forEach((line, index) => {
+        if (isCommentLine(line)) return;
+        const matches = line.match(pattern);
+        for (const m of matches ?? []) {
+          errors.push(
+            `${rel}:${index + 1}: Dark mode pattern "${m}" fora do escopo permitido — usar tokens CSS (troca via .dark no index.css; dark: só em components/ui/)`,
+          );
         }
+      });
+    }
+  }
+
+  // 4. Superfícies light-only (bg-white etc.) — fora de ui/ e index.css
+  if (!isAllowedCssFile(file)) {
+    for (const { pattern, label } of LIGHT_SURFACE_PATTERNS) {
+      const matches = content.match(pattern);
+      for (const m of matches ?? []) {
+        errors.push(`${rel}: "${m}" — ${label}`);
       }
     }
   }
 
-  // 4. BrandMark filter
+  // 5. BrandMark filter
   if (file.includes("BrandMark")) {
     const filterMatches = content.match(BRANDMARK_FILTER_PATTERN);
     if (filterMatches) {

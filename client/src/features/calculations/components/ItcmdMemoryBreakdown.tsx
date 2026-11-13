@@ -28,7 +28,7 @@ export function ItcmdMemoryBreakdown({
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-lucathi-line/70 bg-white shadow-xs">
+      <div className="overflow-x-auto rounded-xl border border-lucathi-line/70 bg-card shadow-xs">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-lucathi-line bg-lucathi-mist/40 text-[11px] font-semibold text-lucathi-gray">
             <tr>

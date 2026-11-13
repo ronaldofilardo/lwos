@@ -94,14 +94,14 @@ export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
 
   if (documents.isLoading) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-6">
         <p className="text-sm text-lucathi-gray">Carregando mapa de requisitos…</p>
       </div>
     );
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm">
+    <section className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
@@ -113,6 +113,7 @@ export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
 
       <EntitySelectors
         tab={tab}
+        setTab={setTab}
         viewType={viewType}
         setViewType={setViewType}
         selectedEntity={selectedEntity}

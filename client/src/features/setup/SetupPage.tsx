@@ -18,7 +18,7 @@ export function SetupPage() {
         <TabsList className="bg-lucathi-mist/80 p-1 rounded-xl h-auto border border-lucathi-line/60">
           <TabsTrigger
             value="itcmd"
-            className="data-[state=active]:bg-white data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm rounded-lg px-4 py-2 text-xs font-semibold gap-2"
+            className="data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm rounded-lg px-4 py-2 text-xs font-semibold gap-2"
           >
             <Landmark className="size-4" /> Políticas de ITCMD (27 UFs)
           </TabsTrigger>

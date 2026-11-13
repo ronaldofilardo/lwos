@@ -1,5 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { documents, otherAssets } from "../../../drizzle/schema";
+import { documents, otherAssets } from "../../../../drizzle/schema";
 import { requireDatabase } from "../../_shared/database";
 import { createId } from "../../_shared/ids";
 import type { z } from "zod";

@@ -34,7 +34,7 @@ export function ClientFamilyIndex() {
 
   if (!data.length) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-8 text-center text-sm text-lucathi-gray">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-8 text-center text-sm text-lucathi-gray">
         Você ainda não tem nenhuma família vinculada ao seu acesso. Fale com
         seu consultor Lucathi.
       </div>
@@ -59,7 +59,7 @@ export function ClientFamilyIndex() {
         {data.map(family => (
           <div
             key={family.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lucathi-line bg-white p-5"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lucathi-line bg-card p-5"
           >
             <div>
               <p className="text-sm font-medium text-lucathi-navy">
@@ -95,7 +95,7 @@ export default function ClientFamilyPage() {
 
   if (family.isError || !family.data) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-8 text-center text-sm text-lucathi-gray">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-8 text-center text-sm text-lucathi-gray">
         Família não encontrada ou sem permissão de acesso.
       </div>
     );
@@ -124,7 +124,7 @@ export default function ClientFamilyPage() {
             <h1 className="mt-2 font-display text-4xl">{family.data.name}</h1>
           </div>
           {typeof percent === "number" ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-2.5 backdrop-blur-sm">
+            <div className="flex items-center gap-2 rounded-2xl bg-card/10 px-4 py-2.5 backdrop-blur-sm">
               <FolderKanban className="size-5 text-white/80" />
               <div className="text-xs">
                 <p className="font-semibold uppercase tracking-wider text-white/60 font-subtitle">
@@ -141,25 +141,25 @@ export default function ClientFamilyPage() {
         <TabsList className="flex h-auto flex-wrap gap-1 rounded-xl border border-lucathi-line/60 bg-lucathi-mist/80 p-1">
           <TabsTrigger
             value="documentos"
-            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-white data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
           >
             Meus documentos
           </TabsTrigger>
           <TabsTrigger
             value="acompanhamento"
-            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-white data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
           >
             Acompanhamento
           </TabsTrigger>
           <TabsTrigger
             value="certidoes"
-            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-white data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
           >
             Certidões & CNDs
           </TabsTrigger>
           <TabsTrigger
             value="patrimonio"
-            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-white data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs font-semibold gap-2 data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
           >
             <UsersRound className="size-4" /> Patrimônio
           </TabsTrigger>

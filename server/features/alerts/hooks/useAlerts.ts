@@ -2,12 +2,12 @@ import {
   getProjectAlertSummary,
   getConclusionBlockers,
   listProjectAlertLevels,
-} from "./_internals/project-alerts-repository";
+} from "../_internals/project-alerts-repository";
 import type {
   ProjectAlertSummaryDTO,
   ConclusionBlockersDTO,
   ProjectAlertLevelDTO,
-} from "./dto";
+} from "../dto";
 
 export async function obterResumoAlertasProjeto(
   familyId: string

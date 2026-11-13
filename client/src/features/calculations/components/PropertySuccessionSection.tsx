@@ -18,7 +18,7 @@ export function PropertySuccessionSection({
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg bg-white p-3 border border-status-warning-border/60">
+        <div className="rounded-lg bg-card p-3 border border-status-warning-border/60">
           <p className="text-xs text-lucathi-gray">Base de Cálculo</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {formatBRL(property.marketValue)}
@@ -26,7 +26,7 @@ export function PropertySuccessionSection({
           <p className="mt-0.5 text-[11px] text-lucathi-gray">Valor de mercado</p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-status-warning-border/60">
+        <div className="rounded-lg bg-card p-3 border border-status-warning-border/60">
           <p className="text-xs text-lucathi-gray">Alíquota Estadual</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
             {property.itcmdRate.toFixed(2)}%
@@ -36,7 +36,7 @@ export function PropertySuccessionSection({
           </p>
         </div>
 
-        <div className="rounded-lg bg-white p-3 border border-status-warning-border/60">
+        <div className="rounded-lg bg-card p-3 border border-status-warning-border/60">
           <p className="text-xs text-lucathi-gray">ITCMD Estimado</p>
           <p className="mt-1 font-bold text-sm text-status-warning-text tabular-nums">
             {formatBRL(property.itcmdTax)}

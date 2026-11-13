@@ -10,6 +10,10 @@ export const propertyKindSchema = z.enum(propertyKindValues);
 export const propertyUtilitySchema = z.enum(propertyUtilityValues);
 export const encumbranceTypeSchema = z.enum(encumbranceTypeValues);
 
+export type PropertyKind = z.infer<typeof propertyKindSchema>;
+export type PropertyUtility = z.infer<typeof propertyUtilitySchema>;
+export type EncumbranceType = z.infer<typeof encumbranceTypeSchema>;
+
 const moneySchema = z.number().nonnegative();
 
 export const propertyInputSchema = z

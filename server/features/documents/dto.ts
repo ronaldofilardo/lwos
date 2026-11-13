@@ -8,7 +8,7 @@ export interface DocumentDTO {
   entityId: string;
   category: string;
   status: string;
-  validUntil: Date | null;
+  validUntil: string | null;
   referenceDate: string | null;
   currentVersion: number;
   rejectionReason: string | null;
@@ -41,7 +41,7 @@ export interface DocumentListDTO {
   entityId: string;
   category: string;
   status: string;
-  validUntil: Date | null;
+  validUntil: string | null;
   referenceDate: string | null;
   currentVersion: number;
   rejectionReason: string | null;
@@ -81,7 +81,7 @@ export interface DispenseDocumentInput {
   approvedBy: string;
 }
 
-export interface DocumentVersionByStorageKeyOutput {
+export type DocumentVersionByStorageKeyOutput = {
   familyId: string;
   documentId: string;
 } | null;

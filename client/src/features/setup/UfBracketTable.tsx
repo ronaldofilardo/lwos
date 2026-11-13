@@ -30,7 +30,7 @@ export function UfBracketTable({
         onIndexedUnitChange={onIndexedUnitChange}
         onAdd={onAdd}
       />
-      <div className="overflow-x-auto rounded-xl border border-lucathi-line/80 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-lucathi-line/80 bg-card shadow-sm">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-lucathi-line bg-lucathi-mist/50 text-[11px] font-semibold text-lucathi-gray">
             <tr>

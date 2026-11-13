@@ -33,7 +33,7 @@ export function FinancialProposalPanel({ familyId }: { familyId: string }) {
   const [deleting, setDeleting] = useState<string | null>(null);
 
   return (
-    <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex items-center gap-3">
         <div className="flex size-10 items-center justify-center rounded-xl bg-lucathi-mist text-lucathi-navy">
           <DollarSign className="size-5" />

@@ -71,7 +71,7 @@ export interface CompanyCertidaoDTO {
   subjectId: string;
   type: string;
   status: string;
-  validUntil: Date | null;
+  validUntil: string | null;
   documentId: string | null;
 }
 
@@ -155,7 +155,7 @@ export interface CompanyLookupCnpjInput {
   cnpj: string;
 }
 
-export interface CompanyLookupCnpjOutput {
+export type CompanyLookupCnpjOutput = {
   legalName: string;
   uf: Uf | null;
   sede: string | null;

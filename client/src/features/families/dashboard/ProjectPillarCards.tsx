@@ -99,7 +99,7 @@ export function ProjectPillarCards({ familyId }: { familyId: string }) {
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       {/* PILAR 1 — DUE DILIGENCE */}
-      <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+      <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray font-subtitle">
             Pilar — Due Diligence
@@ -144,7 +144,7 @@ export function ProjectPillarCards({ familyId }: { familyId: string }) {
       </section>
 
       {/* PILAR 2 — PATRIMÔNIO */}
-      <section className="rounded-2xl border border-lucathi-line bg-white p-6 shadow-sm">
+      <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray font-subtitle">
           Pilar — Patrimônio do Projeto
         </p>

@@ -6,7 +6,7 @@ import {
   listPeopleByFamily,
   getPrimaryContact,
   setPrimaryContact,
-} from "./_internals/person-repository";
+} from "../_internals/person-repository";
 import type {
   PersonDTO,
   PersonListDTO,
@@ -15,8 +15,8 @@ import type {
   RemovePersonInput,
   SetPrimaryContactInput,
   PrimaryContactOutput,
-} from "./dto";
-import type { PersonRow } from "./types";
+} from "../dto";
+import type { PersonRow } from "../types";
 
 function mapPersonRowToDTO(row: PersonRow): PersonDTO {
   return {

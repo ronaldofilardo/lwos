@@ -60,16 +60,17 @@ function Router() {
 }
 
 // NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
+// - O tema (light/dark/system) é resolvido em ThemeContext.tsx e espelhado como
+//   classe `.dark` no <html>; as cores trocam só via tokens do index.css.
+// - Preferência persistida em localStorage (anti-FOUC: script em client/index.html).
+// - Componentes NÃO usam `dark:` fora de components/ui/ — ver scripts/check-design-tokens.ts.
 
 function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider
-        defaultTheme="light"
-        // switchable
+        defaultTheme="system"
+        switchable
       >
         <TooltipProvider>
           <Toaster />

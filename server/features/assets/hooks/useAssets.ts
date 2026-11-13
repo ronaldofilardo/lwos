@@ -4,15 +4,15 @@ import {
   getAssetRecord,
   updateAssetRecord,
   removeAssetRecord,
-} from "./_internals/assets-repository";
+} from "../_internals/assets-repository";
 import type {
   AssetDTO,
   AssetListDTO,
   CreateAssetInput,
   UpdateAssetInput,
   RemoveAssetInput,
-} from "./dto";
-import type { AssetRow } from "./types";
+} from "../dto";
+import type { AssetRow } from "../types";
 
 function mapAssetRowToDTO(row: AssetRow): AssetDTO {
   return {

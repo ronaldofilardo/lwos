@@ -6,14 +6,14 @@ import {
   listDocumentRecords,
   listVersions,
   getDocumentVersionByStorageKey,
-} from "./_internals/document-repository";
-import { storeDocumentVersion } from "./_internals/document-upload";
-import { reviewDocumentRecord, dispenseDocumentRecord } from "./_internals/document-review";
-import { reconcileEntityDocuments, reconcileFamilyDocumentRequirements } from "./document-requirements";
-import { recordAudit } from "../audit/audit-repository";
-import { requirePermission } from "../access/authorization";
-import { assertFamilyAccess } from "../access/family-access";
-import { Permission } from "../../../shared/domain/permissions";
+} from "../_internals/document-repository";
+import { storeDocumentVersion } from "../_internals/document-upload";
+import { reviewDocumentRecord, dispenseDocumentRecord } from "../_internals/document-review";
+import { reconcileEntityDocuments, reconcileFamilyDocumentRequirements } from "../document-requirements";
+import { recordAudit } from "../../audit/audit-repository";
+import { requirePermission } from "../../access/authorization";
+import { assertFamilyAccess } from "../../access/family-access";
+import { Permission } from "../../../../shared/domain/permissions";
 import type {
   DocumentDTO,
   DocumentListDTO,
@@ -23,8 +23,8 @@ import type {
   ReviewDocumentInput,
   DispenseDocumentInput,
   DocumentVersionByStorageKeyOutput,
-} from "./dto";
-import type { DocumentRow, DocumentVersionRow } from "./types";
+} from "../dto";
+import type { DocumentRow, DocumentVersionRow } from "../types";
 
 function mapDocumentRowToDTO(row: DocumentRow, versions: DocumentVersionRow[]): DocumentDTO {
   const versionDTOs: DocumentVersionDTO[] = versions.map((v) => ({

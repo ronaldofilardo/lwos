@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { KeyRound, Sparkles, UserCheck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/trpcError";
 import { PropertyOwnerForm } from "./PropertyOwnerForm";
-import { AlertIndicator } from "@/features/alerts/AlertIndicator";
 import { matriculaAlert } from "./propertyMatriculaAlert";
 import { PropertyFormModal, toPropertyFormValues } from "./PropertyFormModal";
 import { PropertyHeader } from "./common/PropertyHeader";
@@ -12,7 +10,9 @@ import { PropertyValues } from "./common/PropertyValues";
 import { PropertyOwnership } from "./common/PropertyOwnership";
 import { PropertyEncumbrances } from "./common/PropertyEncumbrances";
 import { DeleteConfirmDialog } from "./common/DeleteConfirmDialog";
-import type { Property } from "./PropertyRow";
+import type { Property } from "./property-types";
+
+export type { Property } from "./property-types";
 
 export function PropertyRow({
   familyId,
@@ -44,6 +44,7 @@ export function PropertyRow({
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+
   const remove = trpc.properties.remove.useMutation({
     onSuccess: () => {
       utils.properties.list.invalidate({ familyId });
@@ -54,8 +55,8 @@ export function PropertyRow({
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  const hasUsufruto = owners.data?.some(o => o.rightType === "USUFRUTO");
-  const hasNuaPropriedade = owners.data?.some(o => o.rightType === "NUA_PROPRIEDADE");
+  const hasUsufruto = Boolean(owners.data?.some(o => o.rightType === "USUFRUTO"));
+  const hasNuaPropriedade = Boolean(owners.data?.some(o => o.rightType === "NUA_PROPRIEDADE"));
   const registrationAlert = matriculaAlert(documents, property.id);
 
   return (

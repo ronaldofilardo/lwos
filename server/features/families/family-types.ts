@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { projectObjectiveValues } from "../../../drizzle/schema";
+import { projectObjectiveValues, projectStatusValues } from "../../../drizzle/schema";
 
 export const civilStatusSchema = z.enum([
   "SOLTEIRO",
@@ -12,6 +12,10 @@ export const civilStatusSchema = z.enum([
 export const maritalRegimeSchema = z.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
 
 export const projectObjectiveSchema = z.enum(projectObjectiveValues);
+export type ProjectObjective = z.infer<typeof projectObjectiveSchema>;
+
+export const projectStatusSchema = z.enum(projectStatusValues);
+export type ProjectStatus = z.infer<typeof projectStatusSchema>;
 
 export const familyInputSchema = z.object({
   name: z.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),

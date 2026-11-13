@@ -10,12 +10,12 @@ import { StatusBadge } from "./StatusBadge";
 type Proposal = {
   id: string;
   scopeDescription: string;
-  proposedValue: number;
-  counterProposalValue: number | null;
+  proposedValue: string | number;
+  counterProposalValue: string | number | null;
   counterProposalNotes: string | null;
   status: string;
-  acceptedAt: string | null;
-  createdAt: string;
+  acceptedAt: string | Date | null;
+  createdAt: string | Date;
 };
 
 interface ProposalCardProps {
@@ -100,7 +100,7 @@ export function ProposalCard({
           <div className="mt-4 rounded-xl border border-status-warning-border bg-status-warning-bg/80 p-3">
             <p className="text-xs font-semibold text-status-warning-text"><AlertTriangle className="size-3.5" /> Aguardando aceite do cliente</p>
             <p className="mt-1 text-xs text-status-warning-text">Envie o link da proposta ao cliente para que ele possa aceitar ou contrapropor.</p>
-            <Button size="sm" variant="outline" className="mt-2 bg-white text-lucathi-navy hover:bg-lucathi-mist" onClick={() => update.mutate({ proposalId: prop.id, status: "RECUSADA" })}><X className="mr-1 size-3" /> Marcar como recusada</Button>
+            <Button size="sm" variant="outline" className="mt-2 bg-card text-lucathi-navy hover:bg-lucathi-mist" onClick={() => update.mutate({ proposalId: prop.id, status: "RECUSADA" })}><X className="mr-1 size-3" /> Marcar como recusada</Button>
           </div>
         )}
 
@@ -108,7 +108,7 @@ export function ProposalCard({
           <div className="mt-4 rounded-xl border border-status-danger-border bg-status-danger-bg/80 p-3">
             <p className="text-xs font-semibold text-status-danger-text"><AlertTriangle className="size-3.5" /> Proposta recusada pelo cliente</p>
             <p className="mt-1 text-xs text-status-danger-text">O cliente não aceitou a proposta. Pode-se registrar uma nova ou reabrir a negociação.</p>
-            <Button size="sm" variant="outline" className="mt-2 bg-white text-lucathi-navy hover:bg-lucathi-mist" onClick={() => update.mutate({ proposalId: prop.id, status: "ENVIADA" })}><MessageSquare className="mr-1 size-3" /> Reabrir negociação</Button>
+            <Button size="sm" variant="outline" className="mt-2 bg-card text-lucathi-navy hover:bg-lucathi-mist" onClick={() => update.mutate({ proposalId: prop.id, status: "ENVIADA" })}><MessageSquare className="mr-1 size-3" /> Reabrir negociação</Button>
           </div>
         )}
 

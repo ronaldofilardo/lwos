@@ -15,7 +15,7 @@ export function UfIndexedUnitHeader({
   onAdd,
 }: Props) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-lucathi-line/70 bg-white p-4">
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-lucathi-line/70 bg-card p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div>
           <label className="text-[11px] font-medium text-lucathi-gray">
@@ -46,7 +46,7 @@ export function UfIndexedUnitHeader({
       <Button
         size="sm"
         onClick={onAdd}
-        className="gap-1.5 bg-lucathi-navy text-white hover:bg-lucathi-navy/90"
+        className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
       >
         <Plus className="size-3.5" /> Adicionar Faixa
       </Button>

@@ -1804,6 +1804,7 @@ var civilStatusSchema = z4.enum([
 ]);
 var maritalRegimeSchema = z4.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
 var projectObjectiveSchema = z4.enum(projectObjectiveValues);
+var projectStatusSchema = z4.enum(projectStatusValues);
 var familyInputSchema = z4.object({
   name: z4.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),
   notes: z4.string().max(2e3).optional(),
@@ -7071,10 +7072,31 @@ var setupRouter = router({
   itcmd: itcmdRouter
 });
 
+// server/features/alerts/alerts-router.ts
+import { z as z33 } from "zod";
+var alertsRouter = router({
+  list: protectedProcedure.input(z33.object({ familyId: z33.string() })).query(async ({ ctx, input }) => {
+    await assertFamilyAccess(ctx, input.familyId);
+    const summary = await getProjectAlertSummary(input.familyId);
+    const vermelhos = summary.redCertidoes.map((message, i) => ({
+      id: `red-${i}`,
+      message,
+      action: "Renovar ou justificar em Documentos e Certid\xF5es"
+    }));
+    const amarelos = summary.blockers.filter((b) => !summary.redCertidoes.includes(b)).map((message, i) => ({
+      id: `yellow-${i}`,
+      message,
+      action: "Verificar e resolver"
+    }));
+    return { vermelhos, amarelos };
+  })
+});
+
 // server/routers.ts
 var appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
+  alerts: alertsRouter,
   address: addressRouter,
   birthdays: birthdayRouter,
   auth: router({

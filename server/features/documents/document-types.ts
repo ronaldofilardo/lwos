@@ -3,6 +3,7 @@ import { entityTypeValues } from "../../../drizzle/schema";
 import { isoDateSchema } from "../../../shared/validation";
 
 export const documentEntitySchema = z.enum(entityTypeValues);
+export type DocumentEntity = z.infer<typeof documentEntitySchema>;
 export const documentStatusSchema = z.enum([
   "PENDENTE",
   "RECEBIDO_EM_ANALISE",

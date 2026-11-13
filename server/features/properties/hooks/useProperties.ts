@@ -8,7 +8,7 @@ import {
   updatePropertyOwnerRecord,
   removePropertyOwnerRecord,
   listPropertyOwners,
-} from "./_internals/property-repository";
+} from "../_internals/property-repository";
 import type {
   PropertyDTO,
   PropertyListDTO,
@@ -19,8 +19,8 @@ import type {
   AddPropertyOwnerInput,
   UpdatePropertyOwnerInput,
   RemovePropertyOwnerInput,
-} from "./dto";
-import type { PropertyRow, PropertyOwnerRow } from "./types";
+} from "../dto";
+import type { PropertyRow, PropertyOwnerRow } from "../types";
 
 function mapPropertyRowToDTO(row: PropertyRow, owners: PropertyOwnerRow[]): PropertyDTO {
   return {

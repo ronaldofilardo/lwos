@@ -64,14 +64,14 @@ function StageNode({ stage }: { stage: ProcessStage }) {
     <li className="relative flex gap-4 pb-8 last:pb-0">
       <div className="flex flex-col items-center">
         <span
-          className={`flex size-9 shrink-0 items-center justify-center rounded-full border border-lucathi-line bg-white ${meta.iconClass}`}
+          className={`flex size-9 shrink-0 items-center justify-center rounded-full border border-lucathi-line bg-card ${meta.iconClass}`}
           aria-hidden
         >
           <Icon className="size-4.5" />
         </span>
         <span className="mt-1 w-px flex-1 bg-lucathi-line/80 last:hidden" />
       </div>
-      <div className="min-w-0 flex-1 rounded-xl border border-lucathi-line/70 bg-white px-4 py-3 shadow-sm">
+      <div className="min-w-0 flex-1 rounded-xl border border-lucathi-line/70 bg-card px-4 py-3 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold text-lucathi-navy">
             {stage.title}
@@ -122,7 +122,7 @@ export function ProcessTimeline({ familyId }: { familyId: string }) {
 
   if (timeline.isLoading) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-6">
         <p className="text-sm text-lucathi-gray">Carregando linha do tempo…</p>
       </div>
     );
@@ -130,7 +130,7 @@ export function ProcessTimeline({ familyId }: { familyId: string }) {
 
   if (timeline.error || !timeline.data) {
     return (
-      <div className="rounded-2xl border border-lucathi-line bg-white p-6">
+      <div className="rounded-2xl border border-lucathi-line bg-card p-6">
         <p className="text-sm text-lucathi-gray">
           Não foi possível carregar a timeline do processo.
         </p>
@@ -142,7 +142,7 @@ export function ProcessTimeline({ familyId }: { familyId: string }) {
   const current = stages.find(s => s.id === currentStageId);
 
   return (
-    <section className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-white p-5 shadow-sm">
+    <section className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">

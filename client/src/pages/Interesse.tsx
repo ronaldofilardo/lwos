@@ -51,7 +51,7 @@ export default function Interesse() {
 
   return (
     <main className="grid min-h-screen place-items-center bg-lucathi-canvas p-6">
-      <section className="w-full max-w-md rounded-2xl border border-lucathi-line bg-white p-8 shadow-xl shadow-lucathi-deep/5">
+      <section className="w-full max-w-md rounded-2xl border border-lucathi-line bg-card p-8 shadow-xl shadow-lucathi-deep/5">
         <BrandMark />
         <Link href="/" className="mt-6 inline-flex items-center gap-2 text-xs text-lucathi-gray hover:text-lucathi-navy">
           <ArrowLeft className="size-3.5" /> Voltar para o login
@@ -90,7 +90,7 @@ export default function Interesse() {
               <input id="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} className="w-full text-sm" />
             </div>
 
-            <button type="submit" disabled={createLead.isPending} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-lucathi-deep hover:bg-lucathi-navy text-white h-10 font-medium">
+            <button type="submit" disabled={createLead.isPending} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-lucathi-deep hover:bg-primary text-white h-10 font-medium">
               <Send className="size-4" /> Enviar interesse
             </button>
           </form>

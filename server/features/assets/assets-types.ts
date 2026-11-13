@@ -3,6 +3,7 @@ import { assetCategoryValues } from "../../../drizzle/schema";
 import { MAX_DINHEIRO } from "../../../shared/validation/dinheiro";
 
 export const assetCategorySchema = z.enum(assetCategoryValues);
+export type AssetCategory = z.infer<typeof assetCategorySchema>;
 
 /** Categoria obrigatória, sem default — o usuário escolhe explicitamente. */
 export const createAssetSchema = z.object({
