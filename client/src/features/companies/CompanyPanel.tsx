@@ -7,15 +7,6 @@ import {
   toNumberOrNull,
 } from "@shared/domain/company-valuation";
 import { Button } from "@/components/ui/button";
-import { LabeledField } from "@/components/LabeledField";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
 import { CompanyDetailsModal } from "./CompanyDetailsModal";
@@ -25,6 +16,7 @@ import { levelFor } from "@/features/alerts/alerts";
 import { useProjectAlerts } from "@/features/alerts/useProjectAlerts";
 import { StakeholderManager } from "./common/StakeholderManager";
 import { DeleteCompanyConfirmDialog } from "./common/DeleteCompanyConfirmDialog";
+import { CreateCompanyDialog } from "./common/CreateCompanyDialog";
 
 export function CompanyPanel({ familyId }: { familyId: string }) {
   const utils = trpc.useUtils();
@@ -32,20 +24,13 @@ export function CompanyPanel({ familyId }: { familyId: string }) {
   const list = trpc.companies.list.useQuery({ familyId });
   const { counts, bySubject, loading: alertsLoading } = useProjectAlerts(familyId);
   const [detailsCompanyId, setDetailsCompanyId] = useState<string | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [removingCompany, setRemovingCompany] = useState<{
     id: string;
     legalName: string;
     propertyCount: number;
   } | null>(null);
 
-  const create = trpc.companies.create.useMutation({
-    onSuccess: () => {
-      utils.companies.list.invalidate({ familyId });
-      setDetailsCompanyId(null);
-      toast.success("Sociedade registrada.");
-    },
-    onError: error => toast.error(errorMessage(error)),
-  });
   const removeCompany = trpc.companies.remove.useMutation({
     onSuccess: () => {
       utils.companies.list.invalidate({ familyId });
@@ -71,7 +56,7 @@ export function CompanyPanel({ familyId }: { familyId: string }) {
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-xs text-lucathi-navy"
-            onClick={() => setDetailsCompanyId(null)}
+            onClick={() => setIsCreateOpen(true)}
           >
             <Building2 className="size-3.5" /> Nova sociedade
           </Button>
@@ -198,6 +183,18 @@ export function CompanyPanel({ familyId }: { familyId: string }) {
         onConfirm={company => removeCompany.mutate({ familyId, companyId: company.id })}
         isPending={removeCompany.isPending}
       />
+
+      {isCreateOpen ? (
+        <CreateCompanyDialog
+          open={isCreateOpen}
+          familyId={familyId}
+          onClose={() => setIsCreateOpen(false)}
+          onSuccess={companyId => {
+            setIsCreateOpen(false);
+            setDetailsCompanyId(companyId);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

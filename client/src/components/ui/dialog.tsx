@@ -22,11 +22,23 @@ const DialogCompositionContext = React.createContext<{
 export const useDialogComposition = () =>
   React.useContext(DialogCompositionContext);
 
-function Dialog({ onOpenChange, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+function Dialog({
+  onOpenChange,
+  confirmClose = false,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Root> & {
+  confirmClose?: boolean;
+}) {
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const composingRef = React.useRef(false);
   const justEndedRef = React.useRef(false);
   const endTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    if (props.open === false) {
+      setConfirmOpen(false);
+    }
+  }, [props.open]);
 
   const contextValue = React.useMemo(
     () => ({
@@ -44,35 +56,41 @@ function Dialog({ onOpenChange, ...props }: React.ComponentProps<typeof DialogPr
           justEndedRef.current = false;
         }, 150);
       },
-      requestCloseConfirm: () => setConfirmOpen(true),
+      requestCloseConfirm: () => {
+        if (confirmClose && props.open !== false) {
+          setConfirmOpen(true);
+        }
+      },
     }),
-    []
+    [confirmClose, props.open]
   );
 
   return (
     <DialogCompositionContext.Provider value={contextValue}>
       <DialogPrimitive.Root data-slot="dialog" onOpenChange={onOpenChange} {...props} />
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Encerrar?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Deseja encerrar e descartar as alterações?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirmOpen(false);
-                onOpenChange?.(false);
-              }}
-            >
-              Encerrar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmClose ? (
+        <AlertDialog open={confirmOpen && props.open !== false} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Encerrar?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Deseja encerrar e descartar as alterações?
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirmOpen(false);
+                  onOpenChange?.(false);
+                }}
+              >
+                Encerrar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </DialogCompositionContext.Provider>
   );
 }
@@ -127,9 +145,9 @@ function DialogContent({
 
   const handleInteractOutside = React.useCallback(
     (e: Event) => {
-      e.preventDefault();
-      requestCloseConfirm();
       onInteractOutside?.(e as any);
+      if (e.defaultPrevented) return;
+      requestCloseConfirm();
     },
     [onInteractOutside, requestCloseConfirm]
   );
@@ -241,4 +259,3 @@ export {
   DialogTitle,
   DialogTrigger
 };
-
