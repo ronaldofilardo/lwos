@@ -1,9 +1,12 @@
-import { AlertTriangle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { LabeledField } from "@/components/LabeledField";
-import { parseNumeroPtBR, parsePercentual } from "@shared/validation";
 import { inputClass } from "./propertyFormRules";
 import { propertyFieldCopy as copy } from "./propertyFieldCopy";
+import {
+  useMoneyInput,
+  usePercentInput,
+  formatDateBR,
+} from "@/shared/hooks/useMoneyInput";
 import type { PropertyFormValues } from "./propertyFormValues";
 
 type MoneyKey =
@@ -21,31 +24,32 @@ export function PropertyValuesFields({
   onChange: (next: Partial<PropertyFormValues>) => void;
 }) {
   const set = (patch: Partial<PropertyFormValues>) => onChange(patch);
-  const market = parseNumeroPtBR(values.marketValue);
-  const venal = parseNumeroPtBR(values.venalValue);
-  const venalDiverges =
-    market !== null &&
-    venal !== null &&
-    market > 0 &&
-    Math.abs(venal - market) / market > 0.3;
-  const itbi = parsePercentual(values.itbiRate);
-  const itbiAtypical = itbi !== null && itbi > 0 && (itbi < 1 || itbi > 6);
 
-  const moneyField = (key: MoneyKey) => (
-    <LabeledField label={copy[key].label}>
-      {id => (
-        <Input
-          id={id}
-          className={inputClass}
-          inputMode="decimal"
-          value={values[key]}
-          onChange={e =>
-            set({ [key]: e.target.value } as Partial<PropertyFormValues>)
-          }
-          placeholder={copy[key].placeholder}
-        />
-      )}
-    </LabeledField>
+  const moneyField = (key: MoneyKey) => {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { inputProps } = useMoneyInput(values[key], val =>
+      set({ [key]: val } as Partial<PropertyFormValues>)
+    );
+    return (
+      <LabeledField label={copy[key].label}>
+        {id => (
+          <Input
+            id={id}
+            className={inputClass}
+            {...inputProps}
+            placeholder={copy[key].placeholder}
+          />
+        )}
+      </LabeledField>
+    );
+  };
+
+  const { inputProps: itbiProps } = usePercentInput(values.itbiRate, val =>
+    set({ itbiRate: val })
+  );
+  const { inputProps: laudemioProps } = usePercentInput(
+    values.laudemioRate,
+    val => set({ laudemioRate: val })
   );
 
   return (
@@ -54,34 +58,29 @@ export function PropertyValuesFields({
         {id => (
           <Input
             id={id}
-            type="date"
             className={inputClass}
+            inputMode="numeric"
             value={values.acquisitionDate}
-            onChange={e => set({ acquisitionDate: e.target.value })}
+            onChange={e => set({ acquisitionDate: formatDateBR(e.target.value) })}
             placeholder={copy.acquisitionDate.placeholder}
+            maxLength={10}
           />
         )}
       </LabeledField>
+
       {moneyField("declaredValue")}
       {moneyField("marketValue")}
       {moneyField("venalValue")}
-      {venalDiverges ? (
-        <p className="col-span-full flex items-center gap-1 text-xs text-status-warning-text">
-          <AlertTriangle className="size-3.5" /> Valor venal diverge bastante do
-          mercado — confira os valores.
-        </p>
-      ) : null}
       {moneyField("irGcapValue")}
       {moneyField("emolumentsValue")}
+
       <div className="grid grid-cols-[1fr_1fr] items-end gap-2">
         <LabeledField label={copy.itbiRate.label}>
           {id => (
             <Input
               id={id}
               className={inputClass}
-              inputMode="decimal"
-              value={values.itbiRate}
-              onChange={e => set({ itbiRate: e.target.value })}
+              {...itbiProps}
               placeholder={copy.itbiRate.placeholder}
             />
           )}
@@ -96,21 +95,14 @@ export function PropertyValuesFields({
           Laudêmio/Aforamento
         </label>
       </div>
-      {itbiAtypical ? (
-        <p className="col-span-full flex items-center gap-1 text-xs text-status-warning-text">
-          <AlertTriangle className="size-3.5" /> Alíquota de ITBI atípica —
-          confira o valor informado.
-        </p>
-      ) : null}
+
       {values.hasLaudemio ? (
         <LabeledField label={copy.laudemioRate.label}>
           {id => (
             <Input
               id={id}
               className={inputClass}
-              inputMode="decimal"
-              value={values.laudemioRate}
-              onChange={e => set({ laudemioRate: e.target.value })}
+              {...laudemioProps}
               placeholder={copy.laudemioRate.placeholder}
             />
           )}

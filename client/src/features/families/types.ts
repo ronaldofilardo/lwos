@@ -32,7 +32,7 @@ export type FamilyFormData = {
 };
 
 export const civilStatusLabels: Record<CivilStatus, string> = {
-  SOLTEIRO: "Solteiro",
+  SOLTEIRO: "Solteiro(a)",
   DIVORCIADO: "Divorciado",
   VIUVO: "Viúvo",
   CASADO: "Casado",

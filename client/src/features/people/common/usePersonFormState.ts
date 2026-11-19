@@ -68,6 +68,7 @@ export function usePersonFormState({
     initial?.maritalRegime ?? "CPB"
   );
   const [spouseName, setSpouseName] = useState(initial?.spouseName ?? "");
+  const [spouseCpf, setSpouseCpf] = useState(mascaraCpf(initial?.spouseCpf ?? ""));
   const [isDependent, setIsDependent] = useState(
     initial?.isDependent ?? false
   );
@@ -156,6 +157,7 @@ export function usePersonFormState({
     vinculo,
     parentPersonId: needsParent ? parentPersonId : undefined,
     spouseName: married ? spouseName : undefined,
+    spouseCpf: married ? normalizarCpf(spouseCpf) || undefined : undefined,
     civilStatus: showCivilStatus
       ? effectiveCivilStatus
       : ((titular?.civilStatus as CivilStatus) || "CASADO"),
@@ -185,6 +187,7 @@ export function usePersonFormState({
     setNote("");
     setParentPersonId("");
     setSpouseName("");
+    setSpouseCpf("");
     setIsDependent(false);
     setAddressSameAsPrimary(false);
     setCep("");
@@ -219,6 +222,8 @@ export function usePersonFormState({
     setMaritalRegime,
     spouseName,
     setSpouseName,
+    spouseCpf,
+    setSpouseCpf,
     isDependent,
     setIsDependent,
     addressSameAsPrimary,

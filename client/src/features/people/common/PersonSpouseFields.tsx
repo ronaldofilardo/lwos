@@ -56,23 +56,38 @@ export function PersonSpouseFields({ state }: { state: PersonFormState }) {
           ) : null}
         </div>
       ) : null}
+
       {state.married ? (
-        <LabeledField label="Nome do cônjuge">
-          {id => (
-            <Input
-              id={id}
-              value={state.spouseName}
-              onChange={e => state.setSpouseName(e.target.value)}
-              placeholder="Ex.: João da Silva"
-            />
-          )}
-        </LabeledField>
+        <>
+          <LabeledField label="Nome do cônjuge">
+            {id => (
+              <Input
+                id={id}
+                value={state.spouseName}
+                onChange={e => state.setSpouseName(e.target.value)}
+                placeholder="Ex.: João da Silva"
+              />
+            )}
+          </LabeledField>
+
+          {/* CPF do cônjuge — apenas para filhos, netos e bisnetos; opcional */}
+          {!state.isTitular ? (
+            <LabeledField label="CPF do cônjuge (opcional)">
+              {id => (
+                <Input
+                  id={id}
+                  value={state.spouseCpf}
+                  onChange={e => state.setSpouseCpf(e.target.value)}
+                  placeholder="Ex.: 000.000.000-00"
+                  inputMode="numeric"
+                  maxLength={14}
+                />
+              )}
+            </LabeledField>
+          ) : null}
+        </>
       ) : null}
-      {state.menor ? (
-        <p className="text-xs text-lucathi-gray">
-          Menor de 18 anos: estado civil «Solteiro» (automático).
-        </p>
-      ) : null}
+
       {!state.isTitular ? (
         <label className="flex items-center gap-2 text-sm text-lucathi-navy cursor-pointer">
           <input
@@ -84,10 +99,11 @@ export function PersonSpouseFields({ state }: { state: PersonFormState }) {
           Dependente no IRPF do Titular
         </label>
       ) : null}
+
       {state.parentTooClose ? (
         <p className="text-xs text-status-warning-text">
-          A idade do pai/mãe é muito próxima da do filho(a) — confira as datas de
-          nascimento.
+          A idade do pai/mãe é muito próxima da do filho(a) — confira as datas
+          de nascimento.
         </p>
       ) : null}
     </>

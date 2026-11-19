@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { LabeledField } from "@/components/LabeledField";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/trpcError";
@@ -18,9 +17,6 @@ import {
   ASSET_CATEGORY_LABELS,
   ASSET_CATEGORY_VALUES,
   DECLARED_VALUE_LABEL,
-  assetCategoryLabel,
-  declaredValuePlaceholder,
-  formatAssetValue,
   type AssetCategory,
 } from "../assetLabels";
 import {
@@ -28,6 +24,7 @@ import {
   formatarDinheiro,
   parseNumeroPtBR,
 } from "@shared/validation/dinheiro";
+import { useMoneyInput } from "@/shared/hooks/useMoneyInput";
 
 export type AssetRow = {
   id: string;
@@ -45,7 +42,8 @@ function parseDeclaredValue(raw: string): number | null {
   return value !== null && value > 0 && value <= MAX_DINHEIRO ? value : null;
 }
 
-const selectClass = "h-10 rounded-md border border-input bg-background px-3 text-sm";
+const selectClass =
+  "h-10 rounded-md border border-input bg-background px-3 text-sm";
 
 export function AssetFormModal({
   familyId,
@@ -65,6 +63,11 @@ export function AssetFormModal({
   const [ownerPersonId, setOwnerPersonId] = useState("");
   const [notes, setNotes] = useState("");
 
+  const { inputProps: moneyInputProps } = useMoneyInput(
+    declaredValue,
+    setDeclaredValue
+  );
+
   useEffect(() => {
     if (!asset) return;
     setDescription(asset.description);
@@ -80,7 +83,7 @@ export function AssetFormModal({
       toast.success("Ativo atualizado.");
       onClose();
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: error => toast.error(errorMessage(error)),
   });
 
   const handleSubmit = (event: FormEvent) => {
@@ -104,49 +107,103 @@ export function AssetFormModal({
     Boolean(ownerPersonId);
 
   return (
-    <Dialog open={Boolean(asset)} onOpenChange={value => { if (!value) onClose(); }}>
+    <Dialog
+      open={Boolean(asset)}
+      onOpenChange={value => {
+        if (!value) onClose();
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="font-display text-xl text-lucathi-navy">Editar ativo</DialogTitle>
-          <DialogDescription>Campos editáveis do ativo selecionado.</DialogDescription>
+          <DialogTitle className="font-display text-xl text-lucathi-navy">
+            Editar ativo
+          </DialogTitle>
+          <DialogDescription>
+            Campos editáveis do ativo selecionado.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-3">
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-lucathi-gray">Descrição</span>
-            <Input value={description} onChange={e => setDescription(e.target.value)} className="h-9" />
+            <span className="text-xs font-medium text-lucathi-gray">
+              Descrição
+            </span>
+            <Input
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              className="h-9"
+            />
           </label>
+
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-lucathi-gray">Categoria</span>
-            <select value={category} onChange={e => setCategory(e.target.value)} className={selectClass}>
+            <span className="text-xs font-medium text-lucathi-gray">
+              Categoria
+            </span>
+            <select
+              value={category}
+              onChange={e => setCategory(e.target.value)}
+              className={selectClass}
+            >
               <option value="">Selecione…</option>
               {ASSET_CATEGORY_VALUES.map(value => (
-                <option key={value} value={value}>{ASSET_CATEGORY_LABELS[value]}</option>
+                <option key={value} value={value}>
+                  {ASSET_CATEGORY_LABELS[value]}
+                </option>
               ))}
             </select>
           </label>
+
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-lucathi-gray">{DECLARED_VALUE_LABEL}</span>
-            <Input inputMode="decimal" value={declaredValue} onChange={e => setDeclaredValue(e.target.value)} placeholder={declaredValuePlaceholder(category)} className="h-9" />
-            {declaredValue.trim() && parseDeclaredValue(declaredValue) === null ? (
-              <span className="text-xs text-status-danger-text">Valor inválido. Use o formato 100.000,00 (maior que zero).</span>
+            <span className="text-xs font-medium text-lucathi-gray">
+              {DECLARED_VALUE_LABEL}
+            </span>
+            <Input className="h-9" {...moneyInputProps} />
+            {declaredValue.trim() &&
+            parseDeclaredValue(declaredValue) === null ? (
+              <span className="text-xs text-status-danger-text">
+                Valor inválido. Use o formato 100.000,00 (maior que zero).
+              </span>
             ) : null}
           </label>
+
+          {/* Responsável → Titular */}
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-lucathi-gray">Responsável</span>
-            <select value={ownerPersonId} onChange={e => setOwnerPersonId(e.target.value)} className={selectClass}>
+            <span className="text-xs font-medium text-lucathi-gray">
+              Titular
+            </span>
+            <select
+              value={ownerPersonId}
+              onChange={e => setOwnerPersonId(e.target.value)}
+              className={selectClass}
+            >
               <option value="">Selecione…</option>
               {(people ?? []).map(person => (
-                <option key={person.id} value={person.id}>{person.fullName}</option>
+                <option key={person.id} value={person.id}>
+                  {person.fullName}
+                </option>
               ))}
             </select>
           </label>
+
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-lucathi-gray">Observações</span>
-            <Textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} maxLength={8000} className="min-h-20 resize-y" />
+            <span className="text-xs font-medium text-lucathi-gray">
+              Observações
+            </span>
+            <Textarea
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              rows={3}
+              maxLength={8000}
+              className="min-h-20 resize-y"
+            />
           </label>
+
           <DialogFooter className="gap-2 border-t border-lucathi-line pt-3">
-            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={!valid || update.isPending}>{update.isPending ? "Salvando…" : "Salvar"}</Button>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={!valid || update.isPending}>
+              {update.isPending ? "Salvando…" : "Salvar"}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

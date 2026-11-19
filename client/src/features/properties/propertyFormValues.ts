@@ -4,6 +4,9 @@ export type PropertyFormValues = {
   kind: "URBANO" | "RURAL" | "";
   cep: string;
   uf: string;
+  street: string;
+  neighborhood: string;
+  streetNumber: string;
   hasRegistration: boolean;
   registrationNumber: string;
   alternativeDocType: "ESCRITURA_PUBLICA" | "CONTRATO_COMPRA_VENDA";
@@ -36,6 +39,9 @@ export const emptyPropertyValues: PropertyFormValues = {
   kind: "",
   cep: "",
   uf: "",
+  street: "",
+  neighborhood: "",
+  streetNumber: "",
   hasRegistration: true,
   registrationNumber: "",
   alternativeDocType: "ESCRITURA_PUBLICA",
@@ -81,6 +87,9 @@ export function toPropertyFormValues(
     kind: (str(property.kind) as PropertyFormValues["kind"]) || "",
     cep: str(property.cep),
     uf: str(property.uf),
+    street: str(property.street),
+    neighborhood: str(property.neighborhood),
+    streetNumber: str(property.streetNumber),
     hasRegistration: property.hasRegistration !== false,
     registrationNumber: str(property.registrationNumber),
     alternativeDocType:

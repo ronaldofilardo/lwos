@@ -38,6 +38,7 @@ export type PersonRuleData = {
   civilStatus?: string | null;
   maritalRegime?: string | null;
   spouseName?: string | null;
+  spouseCpf?: string | null;
   addressSameAsPrimary?: boolean | null;
   city?: string | null;
   uf?: string | null;
@@ -183,6 +184,13 @@ const personBaseSchema = z.object({
   vinculo: vinculoSchema,
   parentPersonId: z.string().min(1).optional(),
   spouseName: z.string().max(160).optional(),
+  spouseCpf: z
+    .string()
+    .max(20)
+    .optional()
+    .or(z.literal(""))
+    .transform(value => (value ? normalizarCpf(value) : ""))
+    .refine(value => !value || isCpfValido(value), "CPF do cônjuge inválido."),
   civilStatus: civilStatusSchema.optional(),
   maritalRegime: maritalRegimeSchema.optional(),
   exSpouseNote: z.string().max(1000).optional(),

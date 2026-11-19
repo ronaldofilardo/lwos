@@ -30,6 +30,8 @@ export function PropertyLocationFields({
           />
         )}
       </LabeledField>
+
+      {/* CEP / UF / Cidade */}
       <div className="grid grid-cols-[110px_90px_1fr] gap-2">
         <LabeledField label={copy.cep.label}>
           {id => (
@@ -47,6 +49,8 @@ export function PropertyLocationFields({
                       if (addr.uf && UFS.includes(addr.uf as Uf))
                         patch.uf = addr.uf;
                       if (addr.city) patch.propertyCity = addr.city;
+                      if (addr.street) patch.street = addr.street;
+                      if (addr.district) patch.neighborhood = addr.district;
                       if (!values.description && addr.street) {
                         patch.description = [
                           addr.street,
@@ -69,6 +73,7 @@ export function PropertyLocationFields({
             </div>
           )}
         </LabeledField>
+
         <LabeledField label={copy.uf.label}>
           {id => (
             <select
@@ -86,6 +91,7 @@ export function PropertyLocationFields({
             </select>
           )}
         </LabeledField>
+
         <LabeledField label={copy.city.label}>
           {id => (
             <Input
@@ -98,6 +104,44 @@ export function PropertyLocationFields({
           )}
         </LabeledField>
       </div>
+
+      {/* Logradouro / Bairro / Número — preenchidos pelo CEP, editáveis */}
+      <div className="grid grid-cols-[1fr_1fr_80px] gap-2">
+        <LabeledField label={copy.street.label}>
+          {id => (
+            <Input
+              id={id}
+              className={inputClass}
+              value={values.street ?? ""}
+              onChange={e => set({ street: e.target.value })}
+              placeholder={copy.street.placeholder}
+            />
+          )}
+        </LabeledField>
+        <LabeledField label={copy.neighborhood.label}>
+          {id => (
+            <Input
+              id={id}
+              className={inputClass}
+              value={values.neighborhood ?? ""}
+              onChange={e => set({ neighborhood: e.target.value })}
+              placeholder={copy.neighborhood.placeholder}
+            />
+          )}
+        </LabeledField>
+        <LabeledField label={copy.streetNumber.label}>
+          {id => (
+            <Input
+              id={id}
+              className={inputClass}
+              value={values.streetNumber ?? ""}
+              onChange={e => set({ streetNumber: e.target.value })}
+              placeholder={copy.streetNumber.placeholder}
+            />
+          )}
+        </LabeledField>
+      </div>
+
       <LabeledField label={copy.kind.label}>
         {id => (
           <select

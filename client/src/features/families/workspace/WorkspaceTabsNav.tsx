@@ -2,7 +2,6 @@ import { useLocation } from "wouter";
 import {
   Calculator,
   FileStack,
-  Landmark,
   Layers,
   Presentation,
   ShieldCheck,
@@ -12,7 +11,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const TABS = [
   { value: "due-diligence", label: "Due Diligence", icon: Layers },
   { value: "documentos", label: "Documentos e Certidões", icon: FileStack },
-  { value: "patrimonio", label: "Patrimônio", icon: Landmark },
   { value: "calculos", label: "Cálculos", icon: Calculator },
   { value: "lwr-proposta", label: "LWR & Proposta Financeira", icon: Presentation },
   { value: "portal-auditoria", label: "Portal & Governança", icon: ShieldCheck },

@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { PropertyFormFields } from "./PropertyFormFields";
 import {
@@ -56,14 +65,10 @@ export function PropertyFormModal({
 
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const handleBackdropClick = () => {
-    setConfirmOpen(true);
-  };
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={handleBackdropClick}
+      onClick={() => setConfirmOpen(true)}
     >
       <div
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-lucathi-line bg-card p-6 shadow-xl"
@@ -76,8 +81,14 @@ export function PropertyFormModal({
             onChange={patch => setValues(prev => ({ ...prev, ...patch }))}
           />
         </div>
-        {error ? <p className="mt-2 text-xs text-status-danger-text">{error}</p> : null}
-        <div className="mt-4 flex justify-end gap-2">
+        {error ? (
+          <p className="mt-2 text-xs text-status-danger-text">{error}</p>
+        ) : null}
+
+        {/* Legenda de campos obrigatórios */}
+        <p className="mt-3 text-xs text-lucathi-gray">* campo obrigatório</p>
+
+        <div className="mt-2 flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={isPending}>
             Cancelar
           </Button>
@@ -86,6 +97,7 @@ export function PropertyFormModal({
           </Button>
         </div>
       </div>
+
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
