@@ -342,6 +342,8 @@ export const people = pgTable(
     // Nome do cônjuge quando FILHO/NETO/BISNETO casado ou em união estável
     // (agregado representado na linha, sem pessoa própria).
     spouseName: varchar("spouseName", { length: 160 }),
+    // CPF do cônjuge de FILHO/NETO/BISNETO — opcional, sem criar Person separada.
+    spouseCpf: varchar("spouseCpf", { length: 20 }),
     // Fase 3: marca a pessoa titular/responsável da família — usada para
     // nomear a pasta de storage local (CPF do titular). Só uma pessoa por
     // família pode ser true — garantido pelo unique index parcial
