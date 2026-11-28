@@ -1,5 +1,6 @@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useMoneyInput } from "@/shared/hooks/useMoneyInput";
 
 export function Section({
   title,
@@ -74,5 +75,30 @@ export function ReadonlyField({ label, value }: { label: string; value: string }
         {value || "—"}
       </p>
     </div>
+  );
+}
+
+export function MoneyCompanyField({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const { inputProps } = useMoneyInput(value, onChange);
+  return (
+    <label className="block space-y-1">
+      <span className="text-xs font-medium text-lucathi-gray">{label}</span>
+      <Input
+        {...inputProps}
+        disabled={disabled}
+        className="h-9"
+        placeholder="R$ 0,00"
+      />
+    </label>
   );
 }

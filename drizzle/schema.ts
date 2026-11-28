@@ -485,10 +485,6 @@ export const properties = pgTable(
       "properties_rent_value_ck",
       sql`${table.utility} <> 'LOCACAO_ARRENDAMENTO' OR (${table.rentValue} IS NOT NULL AND ${table.rentValue} > 0)`
     ),
-    check(
-      "properties_rural_docs_ck",
-      sql`${table.kind} IS DISTINCT FROM 'RURAL' OR (${table.ccir} IS NOT NULL AND ${table.nirf} IS NOT NULL)`
-    ),
   ]
 );
 

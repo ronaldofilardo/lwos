@@ -54,7 +54,7 @@ export function CalculationsTab({ familyId }: { familyId: string }) {
       <MemberWealthTable rows={view.members} />
 
       {/* ZONA 4 — Painel de imóveis */}
-      <PropertyTaxComparisonTable rows={view.properties} />
+      <PropertyTaxComparisonTable rows={view.comparisonRows} />
 
       {/* Totais por proprietário — contexto para due diligence */}
       <PropertyOwnerTotalsTable rows={view.ownerTotals} />

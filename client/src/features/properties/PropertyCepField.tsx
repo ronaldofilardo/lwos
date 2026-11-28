@@ -1,0 +1,81 @@
+import { useCallback } from "react";
+import { Loader2, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { LabeledField } from "@/components/LabeledField";
+import { UFS, type Uf } from "@shared/validation";
+import { useCepLookup } from "@/shared/hooks/useCepLookup";
+import { toast } from "sonner";
+import { inputClass } from "./propertyFormRules";
+import { propertyFieldCopy as copy } from "./propertyFieldCopy";
+import type { PropertyFormValues } from "./propertyFormValues";
+
+export function formatCep(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
+}
+
+export function PropertyCepField({
+  values,
+  onChange,
+}: {
+  values: PropertyFormValues;
+  onChange: (patch: Partial<PropertyFormValues>) => void;
+}) {
+  const { lookupCep, loading: loadingCep } = useCepLookup();
+
+  const executeLookup = useCallback(async (rawCep: string) => {
+    const clean = rawCep.replace(/\D/g, "");
+    if (clean.length !== 8) return;
+
+    await lookupCep(clean, addr => {
+      const patch: Partial<PropertyFormValues> = {};
+      if (addr.uf && UFS.includes(addr.uf as Uf)) {
+        patch.uf = addr.uf;
+        if (!values.registryUf) patch.registryUf = addr.uf;
+      }
+      if (addr.city) {
+        patch.propertyCity = addr.city;
+        if (!values.registryCity) patch.registryCity = addr.city;
+      }
+      if (addr.street) patch.street = addr.street;
+      if (addr.district) patch.neighborhood = addr.district;
+      if (!values.description && addr.street) {
+        patch.description = [addr.street, addr.district, `${addr.city}/${addr.uf}`].filter(Boolean).join(", ");
+      }
+      onChange(patch);
+      toast.success(`Endereço localizado: ${addr.city}/${addr.uf}`);
+    });
+  }, [lookupCep, values.registryUf, values.registryCity, values.description, onChange]);
+
+  return (
+    <LabeledField label={copy.cep.label}>
+      {id => (
+        <div className="relative">
+          <Input
+            id={id}
+            className={`${inputClass} pr-7`}
+            value={formatCep(values.cep)}
+            onChange={e => {
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+              onChange({ cep: digits });
+              if (digits.length === 8) executeLookup(digits);
+            }}
+            onBlur={() => executeLookup(values.cep)}
+            onKeyDown={e => e.key === "Enter" && (e.preventDefault(), executeLookup(values.cep))}
+            placeholder={loadingCep ? "..." : "00000-000"}
+            inputMode="numeric"
+          />
+          <button
+            type="button"
+            title="Buscar CEP"
+            onClick={() => executeLookup(values.cep)}
+            disabled={loadingCep || values.cep.replace(/\D/g, "").length !== 8}
+            className="absolute right-1.5 top-2 flex size-5 items-center justify-center rounded text-lucathi-gray hover:text-lucathi-navy disabled:opacity-30"
+          >
+            {loadingCep ? <Loader2 className="size-3.5 animate-spin text-lucathi-navy" /> : <Search className="size-3.5" />}
+          </button>
+        </div>
+      )}
+    </LabeledField>
+  );
+}

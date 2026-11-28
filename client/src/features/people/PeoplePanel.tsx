@@ -51,7 +51,7 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
         <div className="flex items-center gap-3">
           <UsersRound className="size-5 text-lucathi-navy" />
           <div>
-            <h2 className="font-display text-2xl text-lucathi-navy">Pessoas</h2>
+            <h2 className="font-display text-2xl text-lucathi-navy">Família</h2>
           </div>
         </div>
         {canEditFlag ? (

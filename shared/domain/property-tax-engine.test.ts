@@ -164,6 +164,7 @@ describe("property-tax-engine — as 14 métricas de um imóvel", () => {
     expect(metrics.integralizationCost).toBe(30_000);
     expect(metrics.saleIrpjCsll).toBe(67_300);
     expect(metrics.saleIrDifference).toBe(17_300);
+    expect(metrics.adjustedSaleDifference).toBe(47_300);
     expect(metrics.recommendation).toBe("VENDER_PF");
     // Faixa de 27,5%: 10.000 × 27,5% − 908,73.
     expect(metrics.monthlyIrpf).toBe(1_841.27);

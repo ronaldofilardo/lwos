@@ -65,10 +65,13 @@ describe("PropertyTaxComparisonTable", () => {
       createElement(PropertyTaxComparisonTable, { rows })
     );
 
-    expect(markup).toContain("Comparativo tributário por imóvel");
+    expect(markup).toContain("Comparativo Por Imóvel - PF");
     expect(markup).toContain("Imóvel");
+    expect(markup).toContain("Proprietário(a)");
     expect(markup).toContain("Valor de mercado");
     expect(markup).toContain("Desinvestir");
+    expect(markup).toContain("Receita de locação");
+    expect(markup).toContain("Custo de integralização");
     expect(markup).toContain("Economia PJ/ano");
     expect(markup).toContain("Payback");
   });

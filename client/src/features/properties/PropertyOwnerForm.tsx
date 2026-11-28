@@ -107,7 +107,7 @@ export function PropertyOwnerForm({
   return (
     <div className="mt-3 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-lucathi-navy">Titularidades do imóvel</span>
+        <span className="font-semibold text-lucathi-navy">Propriedade do Imóvel</span>
         <span
           className={
             remaining > 0
@@ -146,7 +146,7 @@ export function PropertyOwnerForm({
 
       {isFull ? (
         <p className="text-xs font-semibold text-status-success-text">
-          Titularidade completa (100%) — não é possível adicionar novas linhas.
+          Propriedade completa (100%) – não é possível adicionar novos proprietários.
         </p>
       ) : (
         <AddOwnerForm

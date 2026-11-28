@@ -79,16 +79,19 @@ export function useMoneyInput(
  */
 export function usePercentInput(
   raw: string,
-  onChange: (formatted: string) => void
+  onChange: (formatted: string) => void,
+  options?: { showPercentSign?: boolean; placeholder?: string }
 ) {
+  const showPercent = options?.showPercentSign ?? true;
+  const placeholder = options?.placeholder ?? (showPercent ? "0,00%" : "0,00");
+
   const format = (digits: string): string => {
     if (!digits) return "";
-    // Máximo 4 dígitos: 2 inteiros + 2 decimais
-    const d = digits.slice(0, 4).padStart(3, "0");
+    // Até 5 dígitos: até 3 inteiros + 2 decimais (máximo 100,00)
+    const d = digits.slice(0, 5);
     const intPart = d.slice(0, -2).replace(/^0+/, "") || "0";
-    const decPart = d.slice(-2);
+    const decPart = d.slice(-2).padStart(2, "0");
     const result = `${intPart},${decPart}`;
-    // Bloqueia > 100,00
     const numeric = parseFloat(result.replace(",", "."));
     if (numeric > 100) return raw;
     return result;
@@ -118,11 +121,11 @@ export function usePercentInput(
   return {
     value: raw,
     inputProps: {
-      value: raw ? `${raw}%` : "",
+      value: raw ? (showPercent ? `${raw}%` : raw) : "",
       onChange: handleChange,
       onKeyDown: handleKeyDown,
       inputMode: "numeric" as const,
-      placeholder: "0,00%",
+      placeholder,
     },
   };
 }

@@ -16,6 +16,7 @@ import type { MultiStateSuccessionResult } from "@shared/domain/itcmd-types";
 export type PropertyTaxRow = PropertyTaxMetrics & {
   propertyId: string;
   description: string;
+  ownerName: string;
   marketValue: number;
   isRental: boolean;
   itbiRate: number | null;
@@ -29,6 +30,19 @@ export type PropertyTaxRow = PropertyTaxMetrics & {
   itcmdRate: number;
 };
 
+export type CompanyTaxRow = {
+  companyId: string;
+  legalName: string;
+  ownersLabel: string;
+  marketValue: number;
+  totalRentalRevenue: number;
+  propertyCount: number;
+};
+
+export type ComparisonRow =
+  | { kind: "property"; data: PropertyTaxRow }
+  | { kind: "company"; data: CompanyTaxRow };
+
 export type CalculationsView = {
   /** Visão dos Patriarcas (titular + cônjuge). */
   patriarch: WealthBreakdown;
@@ -38,6 +52,8 @@ export type CalculationsView = {
   members: MemberWealthRow[];
   /** As 14 métricas tributárias por imóvel + ITCMD individual. */
   properties: PropertyTaxRow[];
+  /** Linhas da tabela comparativa unificadas (imóveis PF + empresas titulares). */
+  comparisonRows: ComparisonRow[];
   /** Quadro «Totais por Proprietário». */
   ownerTotals: OwnerTotalsRow[];
   /** Portfólio de locação que decide o gatilho do IBS/CBS. */

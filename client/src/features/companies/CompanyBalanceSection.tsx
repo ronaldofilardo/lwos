@@ -1,6 +1,6 @@
 import type { HoldingFormState } from "./holdingDetails";
 import { formatarDinheiro } from "@shared/validation/dinheiro";
-import { Field, ReadonlyField } from "./common/CompanyFormField";
+import { MoneyCompanyField, ReadonlyField } from "./common/CompanyFormField";
 
 type UpdateField = (key: keyof HoldingFormState, value: string) => void;
 
@@ -36,12 +36,11 @@ export function CompanyBalanceSection({
     <>
       <div className="grid gap-3 sm:grid-cols-2">
         {BALANCE_FIELDS.map(field => (
-          <Field
+          <MoneyCompanyField
             key={field.key}
             label={`${field.label} (${currency})`}
             value={form[field.key]}
             onChange={value => update(field.key, value)}
-            placeholder="0,00"
           />
         ))}
         <ReadonlyField

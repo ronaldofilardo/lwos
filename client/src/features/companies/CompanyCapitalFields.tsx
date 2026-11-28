@@ -1,5 +1,5 @@
 import { administratorLabel, type HoldingFormState } from "./holdingDetails";
-import { Field } from "./common/CompanyFormField";
+import { Field, MoneyCompanyField } from "./common/CompanyFormField";
 import { CompanyAdministratorSelect } from "./CompanyAdministratorSelect";
 
 type PersonOption = {
@@ -27,17 +27,15 @@ export function CompanyCapitalFields({
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field
+      <MoneyCompanyField
         label={`Capital Social (${currency})`}
         value={form.capitalSocial}
         onChange={value => update("capitalSocial", value)}
-        placeholder="0,00"
       />
-      <Field
+      <MoneyCompanyField
         label="Quantidade de quotas/ações"
         value={form.shareQuantity}
         onChange={value => update("shareQuantity", value)}
-        placeholder="0"
       />
       <CompanyAdministratorSelect
         label={adminLabel1}

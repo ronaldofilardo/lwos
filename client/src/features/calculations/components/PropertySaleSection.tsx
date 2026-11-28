@@ -3,8 +3,9 @@ import type { PropertyTaxRow } from "../types";
 import { PropertyTaxBadge } from "./PropertyTaxBadge";
 
 export function PropertySaleSection({ property }: { property: PropertyTaxRow }) {
-  const isPjMoreExpensive = property.saleIrDifference > 0;
-  const isPfMoreExpensive = property.saleIrDifference < 0;
+  const diff = property.adjustedSaleDifference ?? property.saleIrDifference;
+  const isPjMoreExpensive = diff > 0;
+  const isPfMoreExpensive = diff < 0;
 
   return (
     <div className="rounded-xl border border-lucathi-line/70 bg-lucathi-mist/40 p-4">
@@ -17,12 +18,12 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
-          <p className="text-xs text-lucathi-gray">Venda pela PJ (6,73%)</p>
+          <p className="text-xs text-lucathi-gray">Venda PJ + Integralização</p>
           <p className="mt-1 font-semibold text-sm text-lucathi-navy tabular-nums">
-            {formatBRL(property.saleIrpjCsll) ?? "—"}
+            {formatBRL(property.saleIrpjCsll + property.integralizationCost) ?? "—"}
           </p>
           <p className="mt-0.5 text-[11px] text-lucathi-gray">
-            IRPJ/CSLL Lucro Presumido
+            IRPJ/CSLL + Custos de transferência
           </p>
         </div>
 
@@ -37,7 +38,7 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
         </div>
 
         <div className="rounded-lg bg-card p-3 border border-lucathi-line/60">
-          <p className="text-xs text-lucathi-gray">Diferença (PJ − PF)</p>
+          <p className="text-xs text-lucathi-gray">Diferença Total (PJ − PF)</p>
           <p
             className={`mt-1 font-semibold text-sm tabular-nums ${
               isPjMoreExpensive
@@ -47,7 +48,7 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
                   : "text-lucathi-navy"
             }`}
           >
-            {formatBRL(property.saleIrDifference) ?? "—"}
+            {formatBRL(diff) ?? "—"}
           </p>
           <p className="mt-0.5 text-[11px] text-lucathi-gray">
             {isPjMoreExpensive

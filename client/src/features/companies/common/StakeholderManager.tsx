@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { LabeledField } from "@/components/LabeledField";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
+import { parseNumeroPtBR } from "@shared/validation";
+import { usePercentInput } from "@/shared/hooks/useMoneyInput";
 import { StakeholderValues } from "../StakeholderValues";
 import {
   computeStakeholderValues,
@@ -39,6 +41,12 @@ export function StakeholderManager({
   const [externalCpf, setExternalCpf] = useState("");
   const [percentage, setPercentage] = useState("");
 
+  const { inputProps: percentInputProps } = usePercentInput(
+    percentage,
+    setPercentage,
+    { showPercentSign: false, placeholder: "0,00" }
+  );
+
   const onError = (error: unknown) => toast.error(errorMessage(error));
   const add = trpc.companies.addStakeholder.useMutation({
     onSuccess: () => {
@@ -68,7 +76,9 @@ export function StakeholderManager({
   const requestExternalDoc = trpc.documents.create.useMutation({
     onSuccess: () => {
       utils.documents.list.invalidate({ familyId });
-      toast.success("Requisito de documento pessoal criado para o não-membro.");
+      toast.success(
+        "Requisito de documento pessoal criado para o sócio não-membro da família."
+      );
     },
     onError,
   });
@@ -102,7 +112,7 @@ export function StakeholderManager({
                   <p className="text-sm font-medium text-lucathi-navy">
                     {person ? person.fullName : row.externalName ?? "Não-membro"}
                   </p>
-                  {person ? (
+                  {!person ? (
                     <button
                       type="button"
                       aria-label="Doc pessoal"
@@ -110,8 +120,8 @@ export function StakeholderManager({
                       onClick={() =>
                         requestExternalDoc.mutate({
                           familyId,
-                          entityType: "PESSOA",
-                          entityId: person.id,
+                          entityType: "SOCIEDADE",
+                          entityId: companyId,
                           category: "DOCUMENTO_PESSOAL",
                         })
                       }
@@ -206,25 +216,21 @@ export function StakeholderManager({
               {id => (
                 <Input
                   id={id}
-                  value={percentage}
-                  onChange={e => setPercentage(e.target.value)}
-                  inputMode="decimal"
-                  placeholder="Ex.: 50"
+                  {...percentInputProps}
                   className="h-9 text-xs"
-                  disabled={Boolean(externalName)}
                 />
               )}
             </LabeledField>
             <Button
               size="sm"
-              disabled={!personId && !externalName || !percentage || add.isPending}
+              disabled={(!personId && !externalName) || !percentage || add.isPending}
               onClick={() =>
                 add.mutate({
                   companyId,
                   personId: personId || undefined,
                   externalName: externalName || undefined,
                   externalCpf: externalCpf || undefined,
-                  percentage: Number(percentage),
+                  percentage: parseNumeroPtBR(percentage) ?? Number(percentage),
                 })
               }
               className="h-9"

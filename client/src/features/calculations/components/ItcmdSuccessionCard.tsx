@@ -41,11 +41,8 @@ export function ItcmdSuccessionCard({
           </div>
           <div>
             <h3 className="text-sm font-semibold text-lucathi-navy">
-              Diagnóstico Sucessório — ITCMD por Competência (CF Art. 155)
+              Custo Sucessório Estimado
             </h3>
-            <p className="text-xs text-lucathi-gray">
-              Tributação individual por situação do imóvel e domicílio das sociedades.
-            </p>
           </div>
         </div>
 
@@ -58,7 +55,7 @@ export function ItcmdSuccessionCard({
           >
             {UFS.map(uf => (
               <option key={uf} value={uf}>
-                {uf} {uf === patriarchUf ? "(Domicílio Real)" : ""}
+                {uf}
               </option>
             ))}
           </select>

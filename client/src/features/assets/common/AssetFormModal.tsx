@@ -197,6 +197,8 @@ export function AssetFormModal({
             />
           </label>
 
+          <p className="text-xs text-lucathi-gray">* - campo obrigatório</p>
+
           <DialogFooter className="gap-2 border-t border-lucathi-line pt-3">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancelar

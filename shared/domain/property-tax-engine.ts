@@ -178,6 +178,8 @@ export type PropertyTaxMetrics = {
   /** 3 */ integralizationCost: number;
   /** 4 */ saleIrpjCsll: number;
   /** 5 */ saleIrDifference: number;
+  /** Diferença ajustada: (IRPJ/CSLL + Custo Integralização) − IR/GCAP */
+  adjustedSaleDifference: number;
   /** 6 */ recommendation: SaleRecommendation;
   /** 7 */ monthlyIrpf: number;
   /** 8 */ monthlyIbsCbs: number;
@@ -214,10 +216,13 @@ export function computePropertyTaxMetrics(
     saleIrpjCsll,
     property.irGcapValue
   );
+  const adjustedSaleDifference = round2(
+    num(saleIrpjCsll) + num(integralizationCost) - num(property.irGcapValue)
+  );
   const recommendation = resolveSaleRecommendation({
     marketValue: property.marketValue,
     irGcapValue: property.irGcapValue,
-    difference: saleIrDifference,
+    difference: adjustedSaleDifference,
   });
 
   const monthlyIrpf = isRental ? computeMonthlyIrpf(rent) : 0;
@@ -245,6 +250,7 @@ export function computePropertyTaxMetrics(
     integralizationCost,
     saleIrpjCsll,
     saleIrDifference,
+    adjustedSaleDifference,
     recommendation,
     monthlyIrpf,
     monthlyIbsCbs,

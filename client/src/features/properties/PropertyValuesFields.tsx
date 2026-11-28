@@ -9,12 +9,29 @@ import {
 } from "@/shared/hooks/useMoneyInput";
 import type { PropertyFormValues } from "./propertyFormValues";
 
-type MoneyKey =
-  | "declaredValue"
-  | "marketValue"
-  | "venalValue"
-  | "irGcapValue"
-  | "emolumentsValue";
+function MoneyField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (val: string) => void;
+}) {
+  const { inputProps } = useMoneyInput(value, onChange);
+  return (
+    <LabeledField label={label}>
+      {id => (
+        <Input
+          id={id}
+          className={inputClass}
+          {...inputProps}
+          placeholder="R$ 0,00"
+        />
+      )}
+    </LabeledField>
+  );
+}
 
 export function PropertyValuesFields({
   values,
@@ -25,25 +42,6 @@ export function PropertyValuesFields({
 }) {
   const set = (patch: Partial<PropertyFormValues>) => onChange(patch);
 
-  const moneyField = (key: MoneyKey) => {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const { inputProps } = useMoneyInput(values[key], val =>
-      set({ [key]: val } as Partial<PropertyFormValues>)
-    );
-    return (
-      <LabeledField label={copy[key].label}>
-        {id => (
-          <Input
-            id={id}
-            className={inputClass}
-            {...inputProps}
-            placeholder={copy[key].placeholder}
-          />
-        )}
-      </LabeledField>
-    );
-  };
-
   const { inputProps: itbiProps } = usePercentInput(values.itbiRate, val =>
     set({ itbiRate: val })
   );
@@ -51,6 +49,9 @@ export function PropertyValuesFields({
     values.laudemioRate,
     val => set({ laudemioRate: val })
   );
+
+  const venalLabel =
+    values.kind === "RURAL" ? "Valor da Terra Nua – VTN" : copy.venalValue.label;
 
   return (
     <>
@@ -68,11 +69,31 @@ export function PropertyValuesFields({
         )}
       </LabeledField>
 
-      {moneyField("declaredValue")}
-      {moneyField("marketValue")}
-      {moneyField("venalValue")}
-      {moneyField("irGcapValue")}
-      {moneyField("emolumentsValue")}
+      <MoneyField
+        label={copy.declaredValue.label}
+        value={values.declaredValue}
+        onChange={val => set({ declaredValue: val })}
+      />
+      <MoneyField
+        label={copy.marketValue.label}
+        value={values.marketValue}
+        onChange={val => set({ marketValue: val })}
+      />
+      <MoneyField
+        label={venalLabel}
+        value={values.venalValue}
+        onChange={val => set({ venalValue: val })}
+      />
+      <MoneyField
+        label={copy.irGcapValue.label}
+        value={values.irGcapValue}
+        onChange={val => set({ irGcapValue: val })}
+      />
+      <MoneyField
+        label={copy.emolumentsValue.label}
+        value={values.emolumentsValue}
+        onChange={val => set({ emolumentsValue: val })}
+      />
 
       <div className="grid grid-cols-[1fr_1fr] items-end gap-2">
         <LabeledField label={copy.itbiRate.label}>

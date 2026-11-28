@@ -3,6 +3,7 @@ import { LabeledField } from "@/components/LabeledField";
 import { propertyUtilityLabels } from "./types";
 import { inputClass, selectClass } from "./propertyFormRules";
 import { propertyFieldCopy as copy } from "./propertyFieldCopy";
+import { useMoneyInput } from "@/shared/hooks/useMoneyInput";
 import type { PropertyFormValues } from "./propertyFormValues";
 
 export function PropertyUtilityFields({
@@ -13,6 +14,11 @@ export function PropertyUtilityFields({
   onChange: (next: Partial<PropertyFormValues>) => void;
 }) {
   const set = (patch: Partial<PropertyFormValues>) => onChange(patch);
+  const { inputProps: rentInputProps } = useMoneyInput(
+    values.rentValue,
+    val => set({ rentValue: val })
+  );
+
   return (
     <>
       {/* O valor inicial é «Pendente» (enum sem vazio): não há opção «Selecione». */}
@@ -38,10 +44,8 @@ export function PropertyUtilityFields({
             <Input
               id={id}
               className={inputClass}
-              inputMode="decimal"
-              value={values.rentValue}
-              onChange={e => set({ rentValue: e.target.value })}
-              placeholder={copy.rentValue.placeholder}
+              {...rentInputProps}
+              placeholder="R$ 0,00"
             />
           )}
         </LabeledField>

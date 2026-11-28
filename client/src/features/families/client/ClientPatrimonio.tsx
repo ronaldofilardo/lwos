@@ -72,7 +72,7 @@ export function ClientPatrimonio({ familyId }: { familyId: string }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Section
-        title="Pessoas"
+        title="Família"
         icon={UsersRound}
         count={people.data?.length ?? 0}
         emptyLabel="Nenhuma pessoa cadastrada."

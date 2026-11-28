@@ -12,6 +12,7 @@ export function usePeople(familyId: string) {
       utils.people.list.invalidate({ familyId });
       utils.documents.list.invalidate({ familyId });
       utils.certidoes.list.invalidate({ familyId });
+      utils.certidoes.summary.invalidate({ familyId });
       toast.success("Pessoa cadastrada e requisitos documentais criados.");
     },
     onError: error => toast.error(errorMessage(error)),

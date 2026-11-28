@@ -89,7 +89,12 @@ export function PropertyFormModal({
         <p className="mt-3 text-xs text-lucathi-gray">* campo obrigatório</p>
 
         <div className="mt-2 flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={isPending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={isPending}
+          >
             Cancelar
           </Button>
           <Button onClick={submit} disabled={isPending}>
@@ -107,8 +112,17 @@ export function PropertyFormModal({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={onClose}>Encerrar</AlertDialogAction>
+            <AlertDialogCancel onClick={() => setConfirmOpen(false)}>
+              Voltar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmOpen(false);
+                onClose();
+              }}
+            >
+              Encerrar
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -77,6 +77,19 @@ export function CompanyPanel({ familyId }: { familyId: string }) {
                 <div>
                   <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                     {item.legalName}
+                    {item.taxRegime === "SIMPLES_NACIONAL" ? (
+                      <span className="inline-flex items-center rounded-full border border-status-danger-text/40 bg-status-danger-bg px-2 py-0.5 text-[11px] font-semibold text-status-danger-text">
+                        Simples Nacional
+                      </span>
+                    ) : item.taxRegime === "LUCRO_PRESUMIDO" ? (
+                      <span className="inline-flex items-center rounded-full border border-lucathi-line bg-card px-2 py-0.5 text-[11px] font-semibold text-lucathi-navy">
+                        Lucro Presumido
+                      </span>
+                    ) : item.taxRegime === "LUCRO_REAL" ? (
+                      <span className="inline-flex items-center rounded-full border border-lucathi-line bg-card px-2 py-0.5 text-[11px] font-semibold text-lucathi-navy">
+                        Lucro Real
+                      </span>
+                    ) : null}
                     {!alertsLoading ? (
                       <AlertIndicator
                         level={levelFor(bySubject, item.id)}
