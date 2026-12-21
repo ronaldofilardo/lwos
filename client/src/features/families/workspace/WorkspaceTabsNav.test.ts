@@ -18,7 +18,7 @@ function renderTabsNav(pathname: string) {
     createElement(WorkspaceTabsNav, {
       tabs: [
         { value: "due-diligence", content: createElement("div", null, "Conteúdo Due Diligence") },
-        { value: "patrimonio", content: createElement("div", null, "Conteúdo Patrimônio") },
+        { value: "documentos", content: createElement("div", null, "Conteúdo Documentos") },
       ],
     })
   );
@@ -33,7 +33,6 @@ describe("WorkspaceTabsNav", () => {
     const markup = renderTabsNav("/familias/f1");
     expect(markup).toContain("Due Diligence");
     expect(markup).toContain("Documentos e Certidões");
-    expect(markup).toContain("Patrimônio");
     expect(markup).toContain("Cálculos");
     expect(markup).toContain("LWR &amp; Proposta Financeira");
     expect(markup).toContain("Portal &amp; Governança");

@@ -11,15 +11,14 @@ import { computePatriarchWealth } from "@shared/domain/family-wealth-calculator"
  * mercado da sociedade (computePatriarchWealth), evitando dupla contagem.
  */
 export function PatrimonySummary({ familyId }: { familyId: string }) {
-  const calc = trpc.calculations.getData.useQuery({ familyId });
-  const data = calc.data;
+  const { data: calcInput, isLoading } = trpc.calculations.getData.useQuery({ familyId });
   const wealth = useMemo(() => {
-    if (!data) return null;
-    return computePatriarchWealth(data);
-  }, [data]);
+    if (!calcInput) return null;
+    return computePatriarchWealth(calcInput);
+  }, [calcInput]);
 
   const money = (value: number | undefined) =>
-    calc.isLoading ? "—" : (formatBRL(value ?? 0) ?? "—");
+    isLoading ? "—" : (formatBRL(value ?? 0) ?? "—");
 
   return (
     <div className="space-y-3">

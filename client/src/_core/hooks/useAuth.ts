@@ -2,8 +2,28 @@ import { trpc } from "@/lib/trpc";
 import { TRPCClientError } from "@trpc/client";
 import { useCallback, useMemo, useState } from "react";
 
+async function postAuthRequest(
+  url: string,
+  body: Record<string, string>,
+  fallbackError: string,
+): Promise<{ ok: boolean; error: string | null }> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) return { ok: false, error: payload.error ?? fallbackError };
+    return { ok: true, error: null };
+  } catch {
+    return { ok: false, error: "Erro de conexão. Tente novamente." };
+  }
+}
+
 export function useAuth() {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const [authError, setAuthError] = useState<string | null>(null);
   const [authPending, setAuthPending] = useState(false);
 
@@ -14,7 +34,7 @@ export function useAuth() {
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
-      utils.auth.me.setData(undefined, null);
+      trpcUtils.auth.me.setData(undefined, null);
     },
   });
 
@@ -25,59 +45,40 @@ export function useAuth() {
       if (error instanceof TRPCClientError && error.data?.code === "UNAUTHORIZED") return;
       throw error;
     } finally {
-      utils.auth.me.setData(undefined, null);
-      await utils.auth.me.invalidate();
+      trpcUtils.auth.me.setData(undefined, null);
+      await trpcUtils.auth.me.invalidate();
     }
-  }, [logoutMutation, utils]);
+  }, [logoutMutation, trpcUtils]);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
+  const authenticate = useCallback(
+    async (url: string, body: Record<string, string>, fallbackError: string) => {
       setAuthError(null);
       setAuthPending(true);
       try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ email, password }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setAuthError(data.error ?? "Falha no login.");
+        const result = await postAuthRequest(url, body, fallbackError);
+        if (!result.ok) {
+          setAuthError(result.error);
           return false;
         }
-        await utils.auth.me.invalidate();
+        await trpcUtils.auth.me.invalidate();
         return true;
       } finally {
         setAuthPending(false);
       }
     },
-    [utils],
+    [trpcUtils],
+  );
+
+  const login = useCallback(
+    (email: string, password: string) =>
+      authenticate("/api/auth/login", { email, password }, "Falha no login."),
+    [authenticate],
   );
 
   const register = useCallback(
-    async (name: string, email: string, password: string) => {
-      setAuthError(null);
-      setAuthPending(true);
-      try {
-        const res = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ name, email, password }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setAuthError(data.error ?? "Falha no cadastro.");
-          return false;
-        }
-        await utils.auth.me.invalidate();
-        return true;
-      } finally {
-        setAuthPending(false);
-      }
-    },
-    [utils],
+    (name: string, email: string, password: string) =>
+      authenticate("/api/auth/register", { name, email, password }, "Falha no cadastro."),
+    [authenticate],
   );
 
   const state = useMemo(
@@ -93,10 +94,6 @@ export function useAuth() {
   return {
     ...state,
     refresh: () => meQuery.refetch(),
-    logout,
-    login,
-    register,
-    authError,
-    authPending,
+    logout, login, register, authError, authPending,
   };
 }

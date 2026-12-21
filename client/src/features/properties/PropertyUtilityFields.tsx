@@ -27,7 +27,7 @@ export function PropertyUtilityFields({
           <select
             id={id}
             value={values.utility}
-            onChange={e => set({ utility: e.target.value })}
+            onChange={event => set({ utility: event.target.value })}
             className={selectClass}
           >
             {Object.entries(propertyUtilityLabels).map(([value, label]) => (

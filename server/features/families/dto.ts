@@ -1,4 +1,3 @@
-import type { FamilyRow, FamilyListItem } from "./types";
 import type { ProjectObjective, ProjectStatus } from "./family-types";
 
 export interface FamilyDTO {

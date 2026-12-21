@@ -24,7 +24,7 @@ export const itcmdRouter = router({
     const list = await Promise.all(
       UFS.map(async uf => {
         const brackets = await getBracketsByUf(uf);
-        const rates = brackets.map(b => b.rate);
+        const rates = brackets.map(bracket => bracket.rate);
         return {
           uf,
           bracketCount: brackets.length,

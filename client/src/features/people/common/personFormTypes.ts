@@ -11,6 +11,7 @@ export type PersonFormSubmit = {
   vinculo: Vinculo;
   parentPersonId?: string;
   spouseName?: string;
+  spouseCpf?: string;
   civilStatus?: CivilStatus;
   maritalRegime?: MaritalRegime;
   isDependent?: boolean;

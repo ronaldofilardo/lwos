@@ -2,16 +2,16 @@
 
 ## Decisão de execução
 
-O projeto avançará com os requisitos confirmados. Regras jurídicas, tributárias, operacionais ou de infraestrutura que ainda não possuam decisão explícita serão registradas como **TBD** e não serão inferidas pela aplicação.
+O projeto avança com os requisitos confirmados. Regras jurídicas, tributárias, operacionais ou de infraestrutura sem decisão explícita são registradas como **TBD** e não são inferidas pela aplicação.
 
-## Primeiro incremento
+## Incremento atual
 
-O primeiro incremento contempla autenticação, perfis SOCIO/ANALISTA/ADMIN/CLIENTE, Família, Pessoas, documentos versionados com fluxo de dispensa justificada e aprovada pelo SOCIO, imóveis com suporte a imóvel sem matrícula (Escritura/Contrato C&V), alerta de gravame, destaque visual de usufruto/nua-propriedade, sociedade nacional, integralização com estados de operação, portal do cliente, Due Diligence organizada em 4 pilares (Família, Imóveis, Sociedades, Demais Ativos), LWR executivo (Canva/apresentação sob medida) e Proposta Financeira autônoma com aceite e contraproposta analisada pelo SOCIO.
+O incremento atual contempla autenticação local com sessões ativas revogáveis (fail-closed), perfis `SOCIO`, `ANALISTA`, `ADMIN` e `CLIENTE` regidos pela matriz única `shared/domain/permissions.ts`, Família/Projetos, Pessoas, documentos versionados com dispensa justificada pelo `SOCIO`, imóveis (incluindo sem matrícula), alertas de gravame, destaque de usufruto/nua-propriedade, sociedades nacionais e offshore, integralização, portal do cliente, Due Diligence em 4 pilares, LWR executivo, Proposta Financeira autônoma (aceite, recusa e contraproposta) e módulo de cálculos/ITCMD multiestado.
 
 ## Banco de dados
 
-O scaffold disponível utiliza MySQL/TiDB com Drizzle. Ele será usado para a fundação do incremento atual, sem alterar o contrato de domínio. A migração ou a portabilidade para PostgreSQL/Neon permanece registrada como TBD de infraestrutura e não bloqueará os módulos confirmados.
+O banco de dados oficial do projeto é **PostgreSQL** (Neon em produção / PostgreSQL local em desenvolvimento) gerenciado via **Drizzle ORM** com migrações em `drizzle/` (atualmente `0000`–`0024`).
 
-## Fora do primeiro incremento
+## Fora do escopo atual
 
-Permanecem fora do incremento: scheduler/cron/background worker, MFA, backup e restauração de produção, relações sucessórias detalhadas, efeitos patrimoniais automáticos dos regimes de bens, procuradores, cálculo avançado de payback, comparação PF/PJ, recomendação Melhor Vender, CRI completo, offshore e recorrência Lucathi Black.
+Permanecem fora do incremento: scheduler/cron/background worker, MFA, relações sucessórias detalhadas automatizadas, procuradores, cálculo avançado de payback, recomendação Melhor Vender automatizada e recorrência Lucathi Black.

@@ -14,7 +14,6 @@ interface PropertyOwnershipProps {
 }
 
 export function PropertyOwnership({
-  property: _property,
   people,
   owners,
 }: PropertyOwnershipProps) {
@@ -26,7 +25,7 @@ export function PropertyOwnership({
       {owners.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {owners.map(owner => {
-            const person = people.find(p => p.id === owner.personId);
+            const person = people.find(entry => entry.id === owner.personId);
             const rightLabel =
               owner.rightType === "USUFRUTO"
                 ? "Usufrutuário(a)"

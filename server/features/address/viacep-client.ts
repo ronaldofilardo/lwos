@@ -28,16 +28,16 @@ async function fetchFromViaCep(cleanCep: string): Promise<AddressLookupResult | 
     const response = await fetchWithTimeout(url, TIMEOUT_MS);
     if (!response.ok) return null;
 
-    const data = (await response.json()) as ViaCepResponse;
-    if (data.erro === true || data.erro === "true") return null;
+    const payload = (await response.json()) as ViaCepResponse;
+    if (payload.erro === true || payload.erro === "true") return null;
 
     return {
       cep: cleanCep,
-      street: (data.logradouro ?? "").trim(),
-      complement: (data.complemento ?? "").trim(),
-      district: (data.bairro ?? "").trim(),
-      city: (data.localidade ?? "").trim(),
-      uf: (data.uf ?? "").trim().toUpperCase(),
+      street: (payload.logradouro ?? "").trim(),
+      complement: (payload.complemento ?? "").trim(),
+      district: (payload.bairro ?? "").trim(),
+      city: (payload.localidade ?? "").trim(),
+      uf: (payload.uf ?? "").trim().toUpperCase(),
       source: "VIACEP",
     };
   } catch {
@@ -51,14 +51,14 @@ async function fetchFromBrasilApi(cleanCep: string): Promise<AddressLookupResult
     const response = await fetchWithTimeout(url, TIMEOUT_MS, { "User-Agent": USER_AGENT });
     if (!response.ok) return null;
 
-    const data = (await response.json()) as BrasilApiCepResponse;
+    const payload = (await response.json()) as BrasilApiCepResponse;
     return {
       cep: cleanCep,
-      street: (data.street ?? "").trim(),
+      street: (payload.street ?? "").trim(),
       complement: "",
-      district: (data.neighborhood ?? "").trim(),
-      city: (data.city ?? "").trim(),
-      uf: (data.state ?? "").trim().toUpperCase(),
+      district: (payload.neighborhood ?? "").trim(),
+      city: (payload.city ?? "").trim(),
+      uf: (payload.state ?? "").trim().toUpperCase(),
       source: "BRASILAPI",
     };
   } catch {

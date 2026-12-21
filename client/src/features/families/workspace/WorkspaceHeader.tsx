@@ -1,9 +1,4 @@
-import { trpc } from "@/lib/trpc";
-import {
-  FolderKanban,
-  Layers,
-  ShieldCheck,
-} from "lucide-react";
+import { FolderKanban, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useProjectAlerts } from "@/features/alerts/useProjectAlerts";
 import { AlertIndicator } from "@/features/alerts/AlertIndicator";
@@ -28,9 +23,7 @@ export function WorkspaceHeader({
   onConclude,
   concludeOpen,
 }: Props) {
-  const { counts: alertCounts, blockers, redCertidoes } = useProjectAlerts(
-    familyId
-  );
+  const { counts: alertCounts } = useProjectAlerts(familyId);
   const effectiveCounts = counts ?? alertCounts;
   const level =
     (effectiveCounts?.vermelho ?? 0) > 0

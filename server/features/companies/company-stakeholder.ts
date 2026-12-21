@@ -4,8 +4,8 @@ import { isCpfValido, normalizarCpf } from "../../../shared/validation";
 const optionalCpf = z
   .string()
   .nullish()
-  .transform(v => (v === undefined ? undefined : v ? normalizarCpf(v) : null))
-  .refine(v => v === undefined || v === null || isCpfValido(v), "CPF inválido.")
+  .transform(raw => (raw === undefined ? undefined : raw ? normalizarCpf(raw) : null))
+  .refine(raw => raw === undefined || raw === null || isCpfValido(raw), "CPF inválido.")
   .optional();
 
 export const stakeholderInputSchema = z
@@ -17,7 +17,7 @@ export const stakeholderInputSchema = z
     externalCpf: optionalCpf,
     percentage: z.number().min(0).max(100),
   })
-  .refine(data => Boolean(data.personId || data.externalName?.trim()), {
+  .refine(input => Boolean(input.personId || input.externalName?.trim()), {
     message: "Informe um membro da família ou o nome do não-membro.",
     path: ["personId"],
   });
@@ -32,11 +32,11 @@ export const stakeholderUpdateSchema = z
     percentage: z.number().min(0).max(100).optional(),
   })
   .refine(
-    data =>
-      data.percentage !== undefined ||
-      data.personId !== undefined ||
-      data.externalName !== undefined ||
-      data.externalCpf !== undefined,
+    input =>
+      input.percentage !== undefined ||
+      input.personId !== undefined ||
+      input.externalName !== undefined ||
+      input.externalCpf !== undefined,
     { message: "Nada para atualizar.", path: ["percentage"] }
   );
 

@@ -11,7 +11,7 @@ const PESOS_DV2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] as const;
 function digitoVerificador(base: string, pesos: readonly number[]): number {
   const soma = base
     .split("")
-    .reduce((acc, digito, i) => acc + Number(digito) * (pesos[i] ?? 0), 0);
+    .reduce((acc, digito, index) => acc + Number(digito) * (pesos[index] ?? 0), 0);
   const resto = soma % 11;
   return resto < 2 ? 0 : 11 - resto;
 }

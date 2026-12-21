@@ -20,7 +20,7 @@ export function AlertIndicator({
         </TooltipTrigger>
         <TooltipContent>
           {reasons && reasons.length
-            ? reasons.map((r, i) => <div key={i}>{r}</div>)
+            ? reasons.map((reason, index) => <div key={index}>{reason}</div>)
             : title ?? "Certidão positiva ou somente física"}
         </TooltipContent>
       </Tooltip>
@@ -36,7 +36,7 @@ export function AlertIndicator({
         </TooltipTrigger>
         <TooltipContent>
           {reasons && reasons.length
-            ? reasons.map((r, i) => <div key={i}>{r}</div>)
+            ? reasons.map((reason, index) => <div key={index}>{reason}</div>)
             : title ?? "Certidão pendente ou vencida"}
         </TooltipContent>
       </Tooltip>

@@ -29,7 +29,7 @@ notepad .env.local     # DATABASE_URL, TEST_DATABASE_URL, JWT_SECRET, STORAGE_RO
 psql -U postgres -h localhost -c "CREATE DATABASE lwos_db;"
 psql -U postgres -h localhost -c "CREATE DATABASE lwos_db_test;"
 
-# 5. Migrations (18, na ordem do journal — ver seção 3)
+# 5. Migrations (na ordem do journal — 0000 até 0024; ver scripts/audit-fk-orphans.ts e scripts/validate-fks.sql)
 $env:DATABASE_URL = "<url do lwos_db>"
 pnpm exec drizzle-kit migrate
 
@@ -38,6 +38,7 @@ psql -U postgres -d lwos_db -h localhost -f seed-dev-users.sql
 
 # 7. Verificações
 pnpm check
+pnpm lint
 pnpm test
 
 # 8. Subir
@@ -65,20 +66,27 @@ pendentes.
 | 10 | `0010_certidoes_secoes_anexos` | Seções/anexos de certidões, escopo PESSOA/SOCIEDADE |
 | 11 | `0011_company_details` | Ficha de detalhes da sociedade (holding) |
 | 12 | `0012_file_blobs` | Tabela `fileBlobs` (armazenamento de arquivos) |
-| 13 | `20261009143825_fase2_schema_adjustments` | Ajustes da Fase 2: `families` enxuta, gravame em `properties`, `otherAssets.marketValue` removido, checks de valores |
-| 14 | `0014_plain_green_goblin` | ... |
+| 13 | `0012_fase2_schema_adjustments` (snapshot `0012_snapshot.json`) | Ajustes da Fase 2: `families` enxuta, gravame em `properties`, `otherAssets.marketValue` removido, checks de valores |
+| 14 | `0014_plain_green_goblin` | Ajustes incrementais |
 | 15 | `0015_address_and_cep_fields` | Campos de endereço e CEP em imóveis |
 | 16 | `0016_asset_offshore_categories` | Categorias de ativos offshore |
 | 17 | `0017_company_administrators_and_stakeholder_cpf` | Administradores de sociedade e CPF de stakeholder |
 | 18 | `0018_titular_primary_contact_default` | Titular de contato com valor padrão |
+| 19 | `0019_...` / `0021_people_spouse_cpf` | CPF do cônjuge em `people` |
+| 20 | `0022_relax_rural_ccir_nirf` | Flexibilização de CCIR/NIRF rural |
+| 21 | `0023_active_sessions` | Tabela `sessions` para revogação fail-closed |
+| 22 | `0024_foreign_keys_not_valid` | 18 FKs em modo expand/contract (`NOT VALID`) |
 
-## 4. Verificações (regressão da Fase 10)
+> **Operação em staging/produção:** após aplicar `0024_foreign_keys_not_valid.sql`, execute `pnpm exec tsx scripts/audit-fk-orphans.ts` antes de rodar `scripts/validate-fks.sql`.
+
+## 4. Verificações (gates atuais)
 
 ```powershell
-pnpm check                        # TypeScript sem erros
-pnpm test                         # todos os testes (unitários por feature)
+pnpm check                        # TypeScript sem erros (também executado em pnpm build)
+pnpm lint                         # ESLint STE-DEV v3.4.1 global
+pnpm test                         # todos os testes unitários e de contrato
 pnpm test:coverage                # gates: lines/stmts >= 81, branches >= 92, functions >= 80
-pnpm build                        # bundle do cliente + da API
+pnpm build                        # typecheck + bundle do cliente + da API
 
 # E2E de ponta a ponta (usa o banco dev e REMOVE os dados no final):
 pnpm exec tsx scripts/e2e-full-project.ts
@@ -145,8 +153,8 @@ Ver `docs/tbd-registry.md` para a tabela completa de decisões fechadas e
 O formulário público `/interesse` (link «Tenho interesse em conhecer a
 Lucathi» no login) grava um lead em `server/features/leads/` (tipos,
 repositório e roteador), com upload em `STORAGE_ROOT/leads/{leadId}/`.
-A tela `/interessados` (SOCIO/ADMIN) aceita ou recusa o lead; ao aceitar,
+A tela `/interessados` (exclusiva de `SOCIO`, conforme `shared/domain/permissions.ts`) aceita ou recusa o lead; ao aceitar,
 cria a família e cadastra o interessado como titular (o botão «Gerar link de
 primeiro acesso» passa a funcionar direto). Não há e-mail/notificação
 automática por design. O proxy `/local-storage/*` libera o arquivo do lead
-somente para SOCIO/ADMIN.
+somente para `SOCIO`.

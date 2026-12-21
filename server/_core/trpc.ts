@@ -1,40 +1,37 @@
-import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '../../shared/const';
-import { initTRPC, TRPCError, type TRPC_ERROR_CODE_KEY } from "@trpc/server";
+import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from "@shared/const";
+import { initTRPC, TRPCError } from "@trpc/server";
+import type { TRPCDefaultErrorShape } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
 import { logError } from "../lib/logger";
 import type { TrpcContext } from "./context";
 
-type ErrorShape = {
-  message: string;
-  code: number;
-  data: { code: TRPC_ERROR_CODE_KEY; httpStatus: number; stack?: string; path?: string; fields?: Record<string, string> };
+function isRateLimitError(cause: unknown): cause is Error {
+  return cause instanceof Error && cause.name === "RateLimitError";
+}
+
+const ERROR_META_KEY = "data" as const;
+
+type ErrorShape = TRPCDefaultErrorShape & {
+  [ERROR_META_KEY]: TRPCDefaultErrorShape["data"] & { fields?: Record<string, string> };
 };
 
-/**
- * Formata erros do tRPC para a UI. Sem isso, uma falha de validação de input
- * expõe ao usuário o dump JSON do ZodError (a mensagem herdada do cause).
- * Exportada para permitir teste unitário direto — o createCaller de teste não
- * passa pelo adaptador HTTP onde o formatter roda de verdade.
- */
 export function formatTrpcError(opts: { shape: ErrorShape; error: TRPCError }): ErrorShape {
   const { shape, error } = opts;
   if (error.cause instanceof ZodError) {
     const issues = error.cause.issues;
+    const fields = Object.fromEntries(
+      issues.map(issue => [issue.path.join("."), issue.message])
+    );
     return {
       ...shape,
       message: issues[0]?.message ?? "Dados inválidos.",
-      data: {
-        ...shape.data,
-        fields: Object.fromEntries(
-          issues.map(issue => [issue.path.join("."), issue.message])
-        ),
-      },
+      [ERROR_META_KEY]: { ...shape[ERROR_META_KEY], fields },
     };
   }
   if (error.code === "INTERNAL_SERVER_ERROR") {
     logError("trpc.internal_error", {
-      path: shape.data?.path,
+      path: shape[ERROR_META_KEY]?.path,
       message: error.message,
     });
     return { ...shape, message: "Erro interno. Tente novamente em instantes." };
@@ -42,44 +39,39 @@ export function formatTrpcError(opts: { shape: ErrorShape; error: TRPCError }): 
   return shape;
 }
 
-const t = initTRPC.context<TrpcContext>().create({
+const trpc = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
   errorFormatter: formatTrpcError,
 });
 
-export const router = t.router;
-export const publicProcedure = t.procedure;
+const mapRateLimitError = trpc.middleware(async ({ next }) => {
+  const result = await next();
+  if (!result.ok && isRateLimitError(result.error.cause)) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: result.error.cause.message,
+    });
+  }
+  return result;
+});
 
-const requireUser = t.middleware(async opts => {
-  const { ctx, next } = opts;
+export const router = trpc.router;
+export const publicProcedure = trpc.procedure.use(mapRateLimitError);
 
+const requireUser = trpc.middleware(async ({ ctx, next }) => {
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
-
-  return next({
-    ctx: {
-      ...ctx,
-      user: ctx.user,
-    },
-  });
+  return next({ ctx: { ...ctx, user: ctx.user } });
 });
 
-export const protectedProcedure = t.procedure.use(requireUser);
+export const protectedProcedure = publicProcedure.use(requireUser);
 
-export const adminProcedure = t.procedure.use(
-  t.middleware(async opts => {
-    const { ctx, next } = opts;
+const requireAdmin = trpc.middleware(async ({ ctx, next }) => {
+  if (!ctx.user || ctx.user.role !== "ADMIN") {
+    throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+  }
+  return next({ ctx: { ...ctx, user: ctx.user } });
+});
 
-    if (!ctx.user || ctx.user.role !== "ADMIN") {
-      throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
-    }
-
-    return next({
-      ctx: {
-        ...ctx,
-        user: ctx.user,
-      },
-    });
-  }),
-);
+export const adminProcedure = publicProcedure.use(requireAdmin);

@@ -8,7 +8,7 @@ import { PropertyRow } from "./PropertyRow";
 import { PropertyFormModal } from "./PropertyFormModal";
 
 export function PropertyPanel({ familyId }: { familyId: string }) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const [creating, setCreating] = useState(false);
 
   const list = trpc.properties.list.useQuery({ familyId });
@@ -18,14 +18,16 @@ export function PropertyPanel({ familyId }: { familyId: string }) {
   );
   const create = trpc.properties.create.useMutation({
     onSuccess: () => {
-      utils.properties.list.invalidate({ familyId });
-      utils.companies.list.invalidate({ familyId });
-      utils.families.getManagedWealth.invalidate();
+      trpcUtils.properties.list.invalidate({ familyId });
+      trpcUtils.companies.list.invalidate({ familyId });
+      trpcUtils.families.getManagedWealth.invalidate();
       setCreating(false);
       toast.success("Imóvel cadastrado na Due Diligence.");
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: error => toast.error(errorMessage(error)),
   });
+
+  const propertyRows = list.data ?? [];
 
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
@@ -54,17 +56,22 @@ export function PropertyPanel({ familyId }: { familyId: string }) {
       ) : null}
 
       <div className="mt-5 space-y-3">
-        {list.data?.map(item => (
-          <PropertyRow
-            key={item.id}
-            familyId={familyId}
-            property={item}
-            documents={documents.data ?? []}
-          />
-        ))}
-        {!list.data?.length ? (
+        {list.isLoading ? (
+          <p className="text-sm text-lucathi-gray">Carregando imóveis…</p>
+        ) : list.isError ? (
+          <p className="text-sm text-destructive">{errorMessage(list.error)}</p>
+        ) : propertyRows.length === 0 ? (
           <p className="text-sm text-lucathi-gray">Nenhum imóvel cadastrado.</p>
-        ) : null}
+        ) : (
+          propertyRows.map(property => (
+            <PropertyRow
+              key={property.id}
+              familyId={familyId}
+              property={property}
+              documents={documents.data ?? []}
+            />
+          ))
+        )}
       </div>
     </section>
   );

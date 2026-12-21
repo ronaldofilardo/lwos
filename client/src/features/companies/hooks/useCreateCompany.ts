@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
@@ -11,13 +11,24 @@ interface UseCreateCompanyParams {
 }
 
 export function useCreateCompany({ familyId, onSuccess, onClose }: UseCreateCompanyParams) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
+  const lookupSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const [legalName, setLegalName] = useState("");
   const [taxNumber, setTaxNumber] = useState("");
   const [isOffshore, setIsOffshore] = useState(false);
   const [isSearchingCnpj, setIsSearchingCnpj] = useState(false);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      lookupSeqRef.current += 1;
+    };
+  }, []);
+
   const reset = () => {
+    lookupSeqRef.current += 1;
     setLegalName("");
     setTaxNumber("");
     setIsOffshore(false);
@@ -31,14 +42,12 @@ export function useCreateCompany({ familyId, onSuccess, onClose }: UseCreateComp
 
   const create = trpc.companies.create.useMutation({
     onSuccess: result => {
-      utils.companies.list.invalidate({ familyId });
-      utils.certidoes.list.invalidate({ familyId });
-      utils.documents.list.invalidate({ familyId });
-      utils.families.getManagedWealth.invalidate();
+      trpcUtils.companies.list.invalidate({ familyId });
+      trpcUtils.certidoes.list.invalidate({ familyId });
+      trpcUtils.documents.list.invalidate({ familyId });
+      trpcUtils.families.getManagedWealth.invalidate();
       toast.success(
-        result.fromApi
-          ? "Sociedade criada com dados oficiais da Receita Federal."
-          : "Sociedade criada."
+        result.fromApi ? "Sociedade criada com dados oficiais da Receita Federal." : "Sociedade criada."
       );
       reset();
       onSuccess(result.companyId);
@@ -48,26 +57,34 @@ export function useCreateCompany({ familyId, onSuccess, onClose }: UseCreateComp
 
   const atualizarCnpj = (raw: string) => {
     const digits = normalizarCnpj(raw);
-    const masked = mascaraCnpj(digits);
-    setTaxNumber(masked);
-
-    if (digits.length === 14 && isCnpjValido(digits)) {
-      setIsSearchingCnpj(true);
-      utils.companies.lookupCnpj
-        .fetch({ cnpj: digits })
-        .then(res => {
-          if (res?.legalName && !legalName.trim()) {
-            setLegalName(res.legalName);
-          }
-        })
-        .catch(() => {})
-        .finally(() => setIsSearchingCnpj(false));
+    setTaxNumber(mascaraCnpj(digits));
+    const seq = lookupSeqRef.current + 1;
+    lookupSeqRef.current = seq;
+    if (digits.length !== 14 || !isCnpjValido(digits)) {
+      setIsSearchingCnpj(false);
+      return;
     }
+    setIsSearchingCnpj(true);
+    trpcUtils.companies.lookupCnpj
+      .fetch({ cnpj: digits })
+      .then(res => {
+        if (!mountedRef.current || lookupSeqRef.current !== seq) return;
+        const fetchedName = res?.legalName;
+        if (fetchedName) setLegalName(prev => (prev.trim() ? prev : fetchedName));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mountedRef.current && lookupSeqRef.current === seq) setIsSearchingCnpj(false);
+      });
   };
 
   const alternarOffshore = (checked: boolean) => {
     setIsOffshore(checked);
-    if (checked) setTaxNumber("");
+    if (checked) {
+      lookupSeqRef.current += 1;
+      setIsSearchingCnpj(false);
+      setTaxNumber("");
+    }
   };
 
   const canSubmit =
@@ -86,16 +103,7 @@ export function useCreateCompany({ familyId, onSuccess, onClose }: UseCreateComp
   };
 
   return {
-    legalName,
-    setLegalName,
-    taxNumber,
-    isOffshore,
-    isSearchingCnpj,
-    canSubmit,
-    isPending: create.isPending,
-    atualizarCnpj,
-    alternarOffshore,
-    submeter,
-    close,
+    legalName, setLegalName, taxNumber, isOffshore, isSearchingCnpj,
+    canSubmit, isPending: create.isPending, atualizarCnpj, alternarOffshore, submeter, close,
   };
 }

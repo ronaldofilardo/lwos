@@ -1,11 +1,12 @@
-// @ts-nocheck
-import type { Express } from "express";
 import path from "node:path";
-import { authenticateRequest } from "./auth";
-import { readStoredFile, storedFileExists } from "../storage";
+import type { Express, Request } from "express";
+import type { User } from "../../drizzle/schema";
+import { userHasFamilyAccess } from "../features/access/family-access";
 import { getDocumentVersionByStorageKey } from "../features/documents/document-repository";
 import { getLeadRecordByStorageKey } from "../features/leads/lead-repository";
-import { userHasFamilyAccess } from "../features/access/family-access";
+import { logError } from "../lib/logger";
+import { readStoredFile, storedFileExists } from "../storage";
+import { authenticateRequest } from "./auth";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".pdf": "application/pdf",
@@ -16,44 +17,41 @@ const MIME_BY_EXT: Record<string, string> = {
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
-/**
- * Serve arquivos do storage local em /local-storage/*.
- * Exige sessão autenticada E acesso à família dona do documento: a storageKey
- * é resolvida de volta pra (documentId, familyId) via documentVersions, e a
- * mesma regra de acesso do tRPC (userHasFamilyAccess) é aplicada aqui.
- */
-export function registerStorageProxy(app: Express) {
+function extractStorageKey(req: Request): string | undefined {
+  const params = req.params as Record<string, string | undefined>;
+  return params["0"];
+}
+
+export function registerStorageProxy(app: Express): void {
   app.get(["/api/local-storage/*", "/local-storage/*"], async (req, res) => {
-    let user: { id: number; role: string } | null = null;
+    let authenticatedUser: User;
     try {
       const session = await authenticateRequest(req);
-      user = session.user as { id: number; role: string };
+      authenticatedUser = session.user;
     } catch {
       res.status(401).send("Não autenticado.");
       return;
     }
 
-    const key = (req.params as Record<string, string>)[0];
-    if (!key) {
+    const storageKey = extractStorageKey(req);
+    if (!storageKey) {
       res.status(400).send("Chave de storage ausente.");
       return;
     }
 
-    const versionInfo = await getDocumentVersionByStorageKey(key);
-    if (!versionInfo) {
-      // Não é uma versão de documento — pode ser o arquivo de identificação
-      // anexado por um interessado (leads/*), visível só pro time.
-      const lead = await getLeadRecordByStorageKey(key);
+    const versionRow = await getDocumentVersionByStorageKey(storageKey);
+    if (!versionRow) {
+      const lead = await getLeadRecordByStorageKey(storageKey);
       if (!lead) {
         res.status(404).send("Arquivo não encontrado.");
         return;
       }
-      if (user.role !== "SOCIO" && user.role !== "ADMIN") {
+      if (authenticatedUser.role !== "SOCIO" && authenticatedUser.role !== "ADMIN") {
         res.status(403).send("Acesso não autorizado a este arquivo.");
         return;
       }
     } else {
-      const allowed = await userHasFamilyAccess(user as never, versionInfo.familyId);
+      const allowed = await userHasFamilyAccess(authenticatedUser, versionRow.familyId);
       if (!allowed) {
         res.status(403).send("Acesso não autorizado a este documento.");
         return;
@@ -61,19 +59,18 @@ export function registerStorageProxy(app: Express) {
     }
 
     try {
-      const exists = await storedFileExists(key);
+      const exists = await storedFileExists(storageKey);
       if (!exists) {
         res.status(404).send("Arquivo não encontrado.");
         return;
       }
-
-      const buffer = await readStoredFile(key);
-      const ext = path.extname(key).toLowerCase();
+      const buffer = await readStoredFile(storageKey);
+      const ext = path.extname(storageKey).toLowerCase();
       res.set("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
       res.set("Cache-Control", "no-store");
       res.send(buffer);
-    } catch (err) {
-      console.error("[StorageProxy] failed:", err);
+    } catch (error) {
+      logError("storage_proxy.read_failed", { reason: String(error) });
       res.status(500).send("Erro ao ler arquivo.");
     }
   });

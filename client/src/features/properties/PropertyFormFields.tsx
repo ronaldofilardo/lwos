@@ -30,7 +30,7 @@ export function PropertyFormFields({
             id={id}
             className="min-h-16 rounded-md border border-input bg-background px-2 py-1.5 text-xs"
             value={values.notes}
-            onChange={e => set({ notes: e.target.value })}
+            onChange={event => set({ notes: event.target.value })}
             placeholder={copy.notes.placeholder}
           />
         )}

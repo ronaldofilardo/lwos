@@ -1,26 +1,17 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "../../_core/trpc";
-import { assertFamilyAccess } from "../access/family-access";
-import { requirePermission } from "../access/authorization";
 import { Permission } from "../../../shared/domain/permissions";
+import { protectedProcedure, router } from "../../_core/trpc";
+import { notFound } from "../_shared/errors";
+import { requirePermission } from "../access/authorization";
+import { assertFamilyAccess } from "../access/family-access";
 import { recordAudit } from "../audit/audit-repository";
+import { proposalClientProcedures } from "./proposal-client-procedures";
 import {
-  acceptProposalRecord,
-  createProposalRecord,
-  getProposalRecord,
-  listProposalRecords,
-  removeProposalRecord,
-  reviewCounterProposalRecord,
-  submitCounterProposalRecord,
-  updateProposalRecord,
+  createProposalRecord, getProposalRecord, listProposalRecords,
+  removeProposalRecord, reopenProposalRecord, reviewCounterProposalRecord, updateProposalRecord,
 } from "./proposal-repository";
 import {
-  acceptProposalSchema,
-  counterProposalSchema,
-  createProposalSchema,
-  removeProposalSchema,
-  reviewCounterProposalSchema,
-  updateProposalSchema,
+  createProposalSchema, removeProposalSchema, reopenProposalSchema, reviewCounterProposalSchema, updateProposalSchema,
 } from "./proposal-types";
 
 export const proposalRouter = router({
@@ -33,63 +24,25 @@ export const proposalRouter = router({
     await assertFamilyAccess(ctx, input.familyId);
     const proposalId = await createProposalRecord(input);
     await recordAudit({
-      action: "PROPOSTA_FINANCEIRA_CRIADA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: proposalId,
-      actorUserId: user.id,
-      familyId: input.familyId,
+      action: "PROPOSTA_FINANCEIRA_CRIADA", entityType: "PROPOSTA_FINANCEIRA",
+      entityId: proposalId, actorUserId: user.id, familyId: input.familyId,
       metadata: { proposedValue: input.proposedValue },
     });
     return { proposalId };
   }),
-  accept: protectedProcedure.input(acceptProposalSchema).mutation(async ({ ctx, input }) => {
-    const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira não encontrada.");
-    const user = await assertFamilyAccess(ctx, proposal.familyId);
-    await acceptProposalRecord(input.proposalId, input.clientNotes);
-    await recordAudit({
-      action: "PROPOSTA_FINANCEIRA_ACEITA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId,
-    });
-    return { success: true };
-  }),
-  counterProposal: protectedProcedure.input(counterProposalSchema).mutation(async ({ ctx, input }) => {
-    const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira não encontrada.");
-    const user = await assertFamilyAccess(ctx, proposal.familyId);
-    await submitCounterProposalRecord(input);
-    await recordAudit({
-      action: "CONTRAPROPOSTA_ENVIADA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId,
-      metadata: {
-        counterProposalValue: input.counterProposalValue,
-        notes: input.counterProposalNotes,
-      },
-    });
-    return { success: true };
-  }),
+  ...proposalClientProcedures,
   reviewCounterProposal: protectedProcedure.input(reviewCounterProposalSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPOSAL_REVIEW_COUNTER);
     const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira não encontrada.");
+    if (!proposal) throw notFound("Proposta financeira não encontrada.");
+    await assertFamilyAccess(ctx, proposal.familyId);
     await reviewCounterProposalRecord({
-      proposalId: input.proposalId,
-      decision: input.decision,
-      socioUserId: user.id,
-      notes: input.notes,
+      proposalId: input.proposalId, decision: input.decision, socioUserId: user.id, notes: input.notes,
     });
+    const action = input.decision === "ACEITAR" ? "CONTRAPROPOSTA_ACEITA_PELO_SOCIO" : "CONTRAPROPOSTA_RECUSADA_PELO_SOCIO";
     await recordAudit({
-      action: input.decision === "ACEITAR" ? "CONTRAPROPOSTA_ACEITA_PELO_SOCIO" : "CONTRAPROPOSTA_RECUSADA_PELO_SOCIO",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId,
+      action, entityType: "PROPOSTA_FINANCEIRA", entityId: input.proposalId,
+      actorUserId: user.id, familyId: proposal.familyId,
       metadata: { decision: input.decision, notes: input.notes || "" },
     });
     return { success: true };
@@ -97,31 +50,36 @@ export const proposalRouter = router({
   update: protectedProcedure.input(updateProposalSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPOSAL_UPDATE);
     const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira não encontrada.");
+    if (!proposal) throw notFound("Proposta financeira não encontrada.");
     await assertFamilyAccess(ctx, proposal.familyId);
     await updateProposalRecord(input);
     await recordAudit({
-      action: "PROPOSTA_FINANCEIRA_ATUALIZADA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId,
-      metadata: input,
+      action: "PROPOSTA_FINANCEIRA_ATUALIZADA", entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId, actorUserId: user.id, familyId: proposal.familyId, metadata: input,
+    });
+    return { success: true };
+  }),
+  reopen: protectedProcedure.input(reopenProposalSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPOSAL_UPDATE);
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw notFound("Proposta financeira não encontrada.");
+    await assertFamilyAccess(ctx, proposal.familyId);
+    await reopenProposalRecord(input.proposalId);
+    await recordAudit({
+      action: "PROPOSTA_FINANCEIRA_REABERTA", entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId, actorUserId: user.id, familyId: proposal.familyId,
     });
     return { success: true };
   }),
   remove: protectedProcedure.input(removeProposalSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPOSAL_REMOVE);
     const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira não encontrada.");
+    if (!proposal) throw notFound("Proposta financeira não encontrada.");
     await assertFamilyAccess(ctx, proposal.familyId);
     await removeProposalRecord(input.proposalId);
     await recordAudit({
-      action: "PROPOSTA_FINANCEIRA_EXCLUIDA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId,
+      action: "PROPOSTA_FINANCEIRA_EXCLUIDA", entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId, actorUserId: user.id, familyId: proposal.familyId,
     });
     return { success: true };
   }),

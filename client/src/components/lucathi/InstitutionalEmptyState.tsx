@@ -1,4 +1,4 @@
-import { CircleHelp, Info, RefreshCw } from "lucide-react";
+import { CircleHelp } from "lucide-react";
 
 interface Props {
   icon?: React.ReactNode;

@@ -1,26 +1,8 @@
-import { ShieldAlert, Circle, TriangleAlert, OctagonAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { EncumbranceBadge } from "./EncumbranceBadge";
 import { buildEncumbranceView } from "../propertyCardView";
-import { encumbranceSeverity, type EncumbranceSeverity } from "../types";
+import { encumbranceSeverity } from "../types";
 import type { Property } from "../PropertyRow";
-
-const severityStyles: Record<
-  EncumbranceSeverity,
-  { badge: string; Icon: typeof ShieldAlert }
-> = {
-  verde: {
-    badge: "bg-status-success-bg text-status-success-text border-status-success-border",
-    Icon: Circle,
-  },
-  amarelo: {
-    badge: "bg-status-warning-bg text-status-warning-text border-status-warning-border",
-    Icon: TriangleAlert,
-  },
-  vermelho: {
-    badge: "bg-status-danger-bg text-status-danger-text border-status-danger-border",
-    Icon: OctagonAlert,
-  },
-};
 
 interface PropertyEncumbrancesProps {
   property: Property;

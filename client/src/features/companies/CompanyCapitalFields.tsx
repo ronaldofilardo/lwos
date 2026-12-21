@@ -1,5 +1,5 @@
 import { administratorLabel, type HoldingFormState } from "./holdingDetails";
-import { Field, MoneyCompanyField } from "./common/CompanyFormField";
+import { MoneyCompanyField } from "./common/CompanyFormField";
 import { CompanyAdministratorSelect } from "./CompanyAdministratorSelect";
 
 type PersonOption = {

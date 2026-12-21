@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { parseNumeroPtBR } from "@shared/validation/dinheiro";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/trpcError";
@@ -12,13 +13,13 @@ interface ProposalFormProps {
 }
 
 export function ProposalForm({ familyId, onCreated }: ProposalFormProps) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const [scopeDescription, setScopeDescription] = useState("");
   const [proposedValue, setProposedValue] = useState("");
 
   const create = trpc.proposals.create.useMutation({
     onSuccess: () => {
-      utils.proposals.list.invalidate({ familyId });
+      trpcUtils.proposals.list.invalidate({ familyId });
       toast.success("Proposta registrada.");
       setScopeDescription("");
       setProposedValue("");
@@ -27,8 +28,15 @@ export function ProposalForm({ familyId, onCreated }: ProposalFormProps) {
     onError: error => toast.error(errorMessage(error)),
   });
 
-  const handleCreate = () => {
-    create.mutate({ familyId, scopeDescription, proposedValue: Number(proposedValue) });
+  const parsedValue = parseNumeroPtBR(proposedValue);
+  const canSubmit = scopeDescription.trim().length > 0 && parsedValue !== null && parsedValue > 0 && !create.isPending;
+
+  const submitProposal = () => {
+    if (parsedValue === null || parsedValue <= 0) {
+      toast.error("Informe um valor válido maior que zero.");
+      return;
+    }
+    create.mutate({ familyId, scopeDescription: scopeDescription.trim(), proposedValue: parsedValue });
   };
 
   return (
@@ -39,7 +47,7 @@ export function ProposalForm({ familyId, onCreated }: ProposalFormProps) {
       <div className="mt-3 space-y-3">
         <Textarea
           value={scopeDescription}
-          onChange={e => setScopeDescription(e.target.value)}
+          onChange={event => setScopeDescription(event.target.value)}
           placeholder="Descrição do escopo de trabalho (ex: Planejamento sucessório completo, estruturação de Holding Familiar, elaboração de acordo de sócios e doações com reserva de usufruto)..."
           className="text-sm"
           rows={3}
@@ -48,11 +56,11 @@ export function ProposalForm({ familyId, onCreated }: ProposalFormProps) {
           <Input
             inputMode="decimal"
             value={proposedValue}
-            onChange={e => setProposedValue(e.target.value)}
+            onChange={event => setProposedValue(event.target.value)}
             placeholder="Valor dos honorários (R$)"
             className="max-w-xs"
           />
-          <Button disabled={!scopeDescription.trim() || !proposedValue || create.isPending} onClick={handleCreate}>
+          <Button disabled={!canSubmit} onClick={submitProposal}>
             Registrar Proposta
           </Button>
         </div>

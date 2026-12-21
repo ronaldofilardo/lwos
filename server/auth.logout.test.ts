@@ -1,61 +1,58 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { appRouter } from "./routers";
 import { COOKIE_NAME } from "../shared/const";
 import type { TrpcContext } from "./_core/context";
 
-type CookieCall = {
-  name: string;
-  options: Record<string, unknown>;
-};
+const sessionRepoMocks = vi.hoisted(() => ({ revokeSessionByJti: vi.fn() }));
+vi.mock("./_core/session-repository", () => sessionRepoMocks);
 
+import { appRouter } from "./routers";
+
+type CookieCall = { name: string; options: Record<string, unknown> };
 type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
 
-const dbMocks = vi.hoisted(() => ({ revokeSession: vi.fn() }));
-vi.mock("./db", () => dbMocks);
-
-function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] } {
+function createAuthContext(): {
+  ctx: TrpcContext;
+  clearedCookies: CookieCall[];
+  clearCookieSpy: ReturnType<typeof vi.fn>;
+} {
   const clearedCookies: CookieCall[] = [];
-
+  const clearCookieSpy = vi.fn((name: string, options: Record<string, unknown>) => {
+    clearedCookies.push({ name, options });
+  });
   const user: AuthenticatedUser = {
     id: 1,
     name: "Sample User",
     email: "sample@example.com",
-    passwordHash: "x",
+    passwordHash: "secret-hash",
     role: "CLIENTE",
     createdAt: new Date(),
     updatedAt: new Date(),
     lastSignedIn: new Date(),
   };
-
   const ctx: TrpcContext = {
     user,
     sessionJti: "jti-teste-123",
-    req: {
-      protocol: "https",
-      headers: {},
-    } as TrpcContext["req"],
-    res: {
-      clearCookie: (name: string, options: Record<string, unknown>) => {
-        clearedCookies.push({ name, options });
-      },
-    } as TrpcContext["res"],
+    req: { protocol: "https", headers: {} } as TrpcContext["req"],
+    res: { clearCookie: clearCookieSpy } as TrpcContext["res"],
   };
-
-  return { ctx, clearedCookies };
+  return { ctx, clearedCookies, clearCookieSpy };
 }
 
 describe("auth.logout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionRepoMocks.revokeSessionByJti.mockResolvedValue(undefined);
   });
 
-  it("clears the session cookie, revoga o jti e relata sucesso", async () => {
-    const { ctx, clearedCookies } = createAuthContext();
-    const caller = appRouter.createCaller(ctx);
-
-    const result = await caller.auth.logout();
+  it("revoga o jti antes de limpar o cookie e retorna sucesso", async () => {
+    const { ctx, clearedCookies, clearCookieSpy } = createAuthContext();
+    const result = await appRouter.createCaller(ctx).auth.logout();
 
     expect(result).toEqual({ success: true });
+    expect(sessionRepoMocks.revokeSessionByJti).toHaveBeenCalledWith("jti-teste-123", "LOGOUT");
+    expect(sessionRepoMocks.revokeSessionByJti.mock.invocationCallOrder[0]).toBeLessThan(
+      clearCookieSpy.mock.invocationCallOrder[0]
+    );
     expect(clearedCookies).toHaveLength(1);
     expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
     expect(clearedCookies[0]?.options).toMatchObject({
@@ -65,7 +62,14 @@ describe("auth.logout", () => {
       httpOnly: true,
       path: "/",
     });
-    expect(dbMocks.revokeSession).toHaveBeenCalledWith("jti-teste-123", 1, "LOGOUT");
+  });
+
+  it("propaga erro do banco e não limpa o cookie quando a revogação falha", async () => {
+    sessionRepoMocks.revokeSessionByJti.mockRejectedValue(new Error("Falha ao revogar."));
+    const { ctx, clearCookieSpy } = createAuthContext();
+
+    await expect(appRouter.createCaller(ctx).auth.logout()).rejects.toThrow("Falha ao revogar.");
+    expect(clearCookieSpy).not.toHaveBeenCalled();
   });
 
   it("não tenta revogar quando não há sessão ativa", async () => {
@@ -73,15 +77,10 @@ describe("auth.logout", () => {
       user: null,
       sessionJti: null,
       req: { protocol: "https", headers: {} } as TrpcContext["req"],
-      res: {
-        clearCookie: vi.fn(),
-      } as TrpcContext["res"],
+      res: { clearCookie: vi.fn() } as TrpcContext["res"],
     };
-    const caller = appRouter.createCaller(ctx);
 
-    const result = await caller.auth.logout();
-
-    expect(result).toEqual({ success: true });
-    expect(dbMocks.revokeSession).not.toHaveBeenCalled();
+    await expect(appRouter.createCaller(ctx).auth.logout()).resolves.toEqual({ success: true });
+    expect(sessionRepoMocks.revokeSessionByJti).not.toHaveBeenCalled();
   });
 });

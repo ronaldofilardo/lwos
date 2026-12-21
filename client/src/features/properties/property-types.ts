@@ -5,6 +5,10 @@ export type Property = {
   uf?: string | null;
   cep?: string | null;
   kind?: string | null;
+  utility?: string | null;
+  hasLaudemio?: boolean | null;
+  laudemioRate?: string | null;
+  notes?: string | null;
   hasRegistration?: boolean;
   registrationNumber: string | null;
   alternativeDocType?: string | null;

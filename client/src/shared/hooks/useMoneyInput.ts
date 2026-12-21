@@ -21,34 +21,34 @@ export function useMoneyInput(
   const format = (digits: string): string => {
     if (!digits) return "";
     // Limita a 15 dígitos (teto de numeric(15,2): 13 inteiros + 2 decimais)
-    const d = digits.slice(0, 15);
-    const intPart = d.slice(0, -2).replace(/^0+/, "") || "0";
-    const decPart = d.slice(-2).padStart(2, "0");
+    const clamped = digits.slice(0, 15);
+    const intPart = clamped.slice(0, -2).replace(/^0+/, "") || "0";
+    const decPart = clamped.slice(-2).padStart(2, "0");
     const withThousands = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     return `${withThousands},${decPart}`;
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value.replace(/\D/g, "");
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = event.target.value.replace(/\D/g, "");
     onChange(format(digits));
   };
 
   // Converte o valor já formatado de volta para dígitos para manter o cursor
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     // Permite teclas de controle sem interferir
     if (
-      e.key === "Backspace" ||
-      e.key === "Delete" ||
-      e.key === "Tab" ||
-      e.key === "Escape" ||
-      e.key === "Enter" ||
-      e.key.startsWith("Arrow") ||
-      (e.ctrlKey || e.metaKey)
+      event.key === "Backspace" ||
+      event.key === "Delete" ||
+      event.key === "Tab" ||
+      event.key === "Escape" ||
+      event.key === "Enter" ||
+      event.key.startsWith("Arrow") ||
+      (event.ctrlKey || event.metaKey)
     )
       return;
     // Bloqueia teclas não numéricas
-    if (!/^\d$/.test(e.key)) {
-      e.preventDefault();
+    if (!/^\d$/.test(event.key)) {
+      event.preventDefault();
     }
   };
 
@@ -88,33 +88,33 @@ export function usePercentInput(
   const format = (digits: string): string => {
     if (!digits) return "";
     // Até 5 dígitos: até 3 inteiros + 2 decimais (máximo 100,00)
-    const d = digits.slice(0, 5);
-    const intPart = d.slice(0, -2).replace(/^0+/, "") || "0";
-    const decPart = d.slice(-2).padStart(2, "0");
+    const clamped = digits.slice(0, 5);
+    const intPart = clamped.slice(0, -2).replace(/^0+/, "") || "0";
+    const decPart = clamped.slice(-2).padStart(2, "0");
     const result = `${intPart},${decPart}`;
     const numeric = parseFloat(result.replace(",", "."));
     if (numeric > 100) return raw;
     return result;
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value.replace(/\D/g, "");
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = event.target.value.replace(/\D/g, "");
     onChange(format(digits));
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (
-      e.key === "Backspace" ||
-      e.key === "Delete" ||
-      e.key === "Tab" ||
-      e.key === "Escape" ||
-      e.key === "Enter" ||
-      e.key.startsWith("Arrow") ||
-      (e.ctrlKey || e.metaKey)
+      event.key === "Backspace" ||
+      event.key === "Delete" ||
+      event.key === "Tab" ||
+      event.key === "Escape" ||
+      event.key === "Enter" ||
+      event.key.startsWith("Arrow") ||
+      (event.ctrlKey || event.metaKey)
     )
       return;
-    if (!/^\d$/.test(e.key)) {
-      e.preventDefault();
+    if (!/^\d$/.test(event.key)) {
+      event.preventDefault();
     }
   };
 

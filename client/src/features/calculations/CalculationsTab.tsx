@@ -63,11 +63,11 @@ export function CalculationsTab({ familyId }: { familyId: string }) {
       <ItcmdSuccessionCard
         multiState={view.multiStateItcmd}
         patriarchUf={view.patriarchUf}
-        properties={view.properties.map(p => ({
-          id: p.propertyId,
-          description: p.description,
-          marketValue: p.marketValue,
-          uf: p.uf,
+        properties={view.properties.map(property => ({
+          id: property.propertyId,
+          description: property.description,
+          marketValue: property.marketValue,
+          uf: property.uf,
         }))}
         mobileBase={view.patriarch.companies + view.patriarch.otherAssets}
       />

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { calculateItcmdForUf, convertIndexedLimits } from "./itcmd-engine";
-import { ItcmdBracketRule } from "./itcmd-types";
 import { getBaselineBracketsForUf } from "./itcmd-seed-data";
 
 describe("itcmd-engine", () => {

@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { ufSchema, isoDateSchema } from "../../../shared/validation";
-import {
-  encumbranceTypeValues,
-  propertyKindValues,
-  propertyUtilityValues,
-} from "../../../drizzle/schema";
+import { isoDateSchema, ufSchema } from "../../../shared/validation";
+import { encumbranceTypeValues, propertyKindValues, propertyUtilityValues } from "../../../drizzle/schema";
+
+export {
+  isEncumbranceRed, propertyOwnerDeleteSchema, propertyOwnerInputSchema,
+  propertyOwnerUpdateSchema, removePropertySchema,
+} from "./property-owner-schemas";
 
 export const propertyKindSchema = z.enum(propertyKindValues);
 export const propertyUtilitySchema = z.enum(propertyUtilityValues);
@@ -25,9 +26,7 @@ export const propertyInputSchema = z
     cep: z.string().max(8).optional().or(z.literal("")),
     hasRegistration: z.boolean().default(true),
     registrationNumber: z.string().max(120).optional(),
-    alternativeDocType: z
-      .enum(["ESCRITURA_PUBLICA", "CONTRATO_COMPRA_VENDA"])
-      .optional(),
+    alternativeDocType: z.enum(["ESCRITURA_PUBLICA", "CONTRATO_COMPRA_VENDA"]).optional(),
     noRegistrationReason: z.string().max(1000).optional(),
     registryOfficeNumber: z.number().int().min(1).max(55).optional(),
     registryUf: ufSchema.optional(),
@@ -38,10 +37,8 @@ export const propertyInputSchema = z
     nirf: z.string().max(40).optional(),
     notes: z.string().max(4000).optional(),
     acquisitionDate: isoDateSchema("Data de aquisição inválida (use AAAA-MM-DD).").optional(),
-    declaredValue: moneySchema.optional(),
-    marketValue: moneySchema.optional(),
-    venalValue: moneySchema.optional(),
-    irGcapValue: moneySchema.optional(),
+    declaredValue: moneySchema.optional(), marketValue: moneySchema.optional(),
+    venalValue: moneySchema.optional(), irGcapValue: moneySchema.optional(),
     emolumentsValue: moneySchema.optional(),
     itbiRate: z.number().min(0, "Alíquota de ITBI não pode ser negativa.").max(100, "Alíquota de ITBI deve estar entre 0 e 100.").optional(),
     hasLaudemio: z.boolean().default(false),
@@ -52,116 +49,20 @@ export const propertyInputSchema = z
     encumbranceNote: z.string().max(1000).optional(),
   })
   .refine(
-    data => {
-      if (!data.hasRegistration) {
-        return Boolean(
-          data.alternativeDocType &&
-            data.noRegistrationReason &&
-            data.noRegistrationReason.trim().length >= 3
-        );
-      }
-      return true;
-    },
-    {
-      message:
-        "Imóveis sem matrícula exigem documento alternativo (Escritura Pública ou Contrato de Compra e Venda) e justificativa.",
-      path: ["alternativeDocType"],
-    }
+    input => input.hasRegistration || Boolean(input.alternativeDocType && input.noRegistrationReason && input.noRegistrationReason.trim().length >= 3),
+    { message: "Imóveis sem matrícula exigem documento alternativo (Escritura Pública ou Contrato de Compra e Venda) e justificativa.", path: ["alternativeDocType"] }
   )
   .refine(
-    data => {
-      if (data.kind === "RURAL") {
-        return Boolean(data.ccir?.trim() && data.nirf?.trim());
-      }
-      return true;
-    },
-    {
-      message: "Imóvel rural exige CCIR e NIRF.",
-      path: ["ccir"],
-    }
+    input => input.kind !== "RURAL" || Boolean(input.ccir?.trim() && input.nirf?.trim()),
+    { message: "Imóvel rural exige CCIR e NIRF.", path: ["ccir"] }
   )
   .refine(
-    data => {
-      if (data.hasLaudemio) {
-        return data.laudemioRate !== undefined && data.laudemioRate > 0;
-      }
-      return true;
-    },
-    {
-      message: "Laudêmio confirmado exige alíquota maior que zero.",
-      path: ["laudemioRate"],
-    }
+    input => !input.hasLaudemio || (input.laudemioRate !== undefined && input.laudemioRate > 0),
+    { message: "Laudêmio confirmado exige alíquota maior que zero.", path: ["laudemioRate"] }
   )
   .refine(
-    data => {
-      if (data.utility === "LOCACAO_ARRENDAMENTO") {
-        return data.rentValue !== undefined && data.rentValue > 0;
-      }
-      return true;
-    },
-    {
-      message: "Locação/Arrendamento exige valor de locação maior que zero.",
-      path: ["rentValue"],
-    }
+    input => input.utility !== "LOCACAO_ARRENDAMENTO" || (input.rentValue !== undefined && input.rentValue > 0),
+    { message: "Locação/Arrendamento exige valor de locação maior que zero.", path: ["rentValue"] }
   );
 
-export const propertyUpdateSchema = propertyInputSchema
-  .omit({ familyId: true })
-  .extend({ propertyId: z.string().min(1) });
-
-export const propertyOwnerInputSchema = z
-  .object({
-    propertyId: z.string().min(1),
-    personId: z.string().min(1).optional(),
-    companyId: z.string().min(1).optional(),
-    ownershipPercentage: z.number().positive("Percentual deve ser maior que zero.").max(100, "Percentual deve estar entre 0 e 100."),
-    rightType: z.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"]),
-  })
-  .refine(data => Boolean(data.personId) !== Boolean(data.companyId), {
-    message: "A titularidade exige exatamente um dono: pessoa ou sociedade.",
-    path: ["personId"],
-  });
-
-export const propertyOwnerUpdateSchema = z
-  .object({
-    propertyId: z.string().min(1),
-    ownerId: z.string().min(1),
-    personId: z.string().min(1).optional(),
-    companyId: z.string().min(1).optional(),
-    ownershipPercentage: z.number().positive().max(100).optional(),
-    rightType: z
-      .enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"])
-      .optional(),
-  })
-  .refine(
-    data => {
-      if (data.personId === undefined && data.companyId === undefined) {
-        return true;
-      }
-      return Boolean(data.personId) !== Boolean(data.companyId);
-    },
-    {
-      message: "A titularidade exige exatamente um dono: pessoa ou sociedade.",
-      path: ["personId"],
-    }
-  );
-
-export const propertyOwnerDeleteSchema = z.object({
-  propertyId: z.string().min(1),
-  ownerId: z.string().min(1),
-});
-
-export const removePropertySchema = z.object({
-  familyId: z.string().min(1),
-  propertyId: z.string().min(1),
-});
-
-/** Semáforo vermelho: gravames distintos de PENDENTE, NA e NAO_HA. */
-export function isEncumbranceRed(value: string | null | undefined): boolean {
-  return (
-    Boolean(value) &&
-    value !== "PENDENTE" &&
-    value !== "NA" &&
-    value !== "NAO_HA"
-  );
-}
+export const propertyUpdateSchema = propertyInputSchema.omit({ familyId: true }).extend({ propertyId: z.string().min(1) });

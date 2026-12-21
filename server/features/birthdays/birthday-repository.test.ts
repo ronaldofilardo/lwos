@@ -70,20 +70,9 @@ describe("birthday-repository", () => {
     const databaseError = new Error("database unavailable");
     repositoryMocks.requireDatabase.mockRejectedValue(databaseError);
 
-    let receivedError: unknown;
-    try {
-      await listProjectBirthdays();
-    } catch (error) {
-      receivedError = error;
-    }
-
-    expect(receivedError).toBeInstanceOf(Error);
-    if (!(receivedError instanceof Error)) {
-      throw new Error("A consulta deveria propagar um erro contextualizado.");
-    }
-    expect(receivedError.message).toBe(
-      "Não foi possível consultar os aniversários dos projetos."
-    );
-    expect(receivedError.cause).toBe(databaseError);
+    await expect(listProjectBirthdays()).rejects.toMatchObject({
+      message: "Não foi possível consultar os aniversários dos projetos.",
+      cause: databaseError,
+    });
   });
 });

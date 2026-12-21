@@ -31,13 +31,13 @@ export function ItcmdPanel() {
     }
   }, [serverBrackets, initialUnitName, initialUnitValue]);
 
-  const handleSaveModal = (data: UfBracketFormData) => {
+  const handleSaveModal = (bracket: UfBracketFormData) => {
     if (editIndex !== null) {
       setBrackets(prev =>
-        prev.map((b, i) => (i === editIndex ? { ...b, ...data } : b))
+        prev.map((existing, idx) => (idx === editIndex ? { ...existing, ...bracket } : existing))
       );
     } else {
-      setBrackets(prev => [...prev, { ...data, bracketOrder: prev.length + 1 }]);
+      setBrackets(prev => [...prev, { ...bracket, bracketOrder: prev.length + 1 }]);
     }
   };
 
@@ -57,7 +57,7 @@ export function ItcmdPanel() {
         brackets={brackets}
         onAdd={() => { setEditIndex(null); setModalOpen(true); }}
         onEdit={idx => { setEditIndex(idx); setModalOpen(true); }}
-        onRemove={idx => setBrackets(prev => prev.filter((_, i) => i !== idx))}
+        onRemove={idx => setBrackets(prev => prev.filter((_, rowIndex) => rowIndex !== idx))}
         indexedUnitName={unitName}
         indexedUnitValue={unitValue}
         onIndexedUnitChange={(name, val) => {

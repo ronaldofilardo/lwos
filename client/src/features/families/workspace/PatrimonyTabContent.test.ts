@@ -1,22 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/lib/trpc", () => {
-  const query = vi.fn().mockReturnValue({ data: [], isLoading: false });
+  const emptyWealthInput = {
+    people: [],
+    properties: [],
+    owners: [],
+    companies: [],
+    shares: [],
+    assets: [],
+  };
+  const listQuery = vi.fn().mockReturnValue(Object.fromEntries([["data", []], ["isLoading", false]]));
+  const wealthQuery = vi.fn().mockReturnValue(Object.fromEntries([["data", emptyWealthInput], ["isLoading", false]]));
+  const queryByPath: Record<string, typeof listQuery> = {
+    "calculations.getData.useQuery": wealthQuery,
+  };
   const mutation = vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false });
-  const utils = vi.fn().mockReturnValue({});
-  const deepMock = new Proxy({}, {
-    get: (target, prop) => {
-      if (prop === "useQuery") return query;
-      if (prop === "useMutation") return mutation;
-      if (prop === "useUtils") return utils;
-      return deepMock;
-    },
-  });
-  return { trpc: deepMock, useUtils: utils };
+  const trpcUtils = vi.fn().mockReturnValue({});
+  const makeProxy = (path: string): object =>
+    new Proxy({}, {
+      get: (_target, prop) => {
+        const nextPath = [path, String(prop)].filter(Boolean).join(".");
+        const queryMap: Record<string, unknown> = {
+          useQuery: queryByPath[nextPath] ?? listQuery,
+          useMutation: mutation,
+          useUtils: trpcUtils,
+        };
+        return queryMap[String(prop)] ?? makeProxy(nextPath);
+      },
+    });
+  return { trpc: makeProxy(""), useUtils: trpcUtils };
 });
 
-import { renderToStaticMarkup } from "react-dom/server";
 import { PatrimonyTabContent } from "./PatrimonyTabContent";
 
 beforeEach(() => {

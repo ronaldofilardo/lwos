@@ -16,13 +16,13 @@ export function isCpfValido(value: string): boolean {
   if (/^(\d)\1{10}$/.test(cpf)) return false;
 
   let soma = 0;
-  for (let i = 0; i < 9; i += 1) soma += Number(cpf[i]) * (10 - i);
+  for (let index = 0; index < 9; index += 1) soma += Number(cpf[index]) * (10 - index);
   let resto = (soma * 10) % 11;
   if (resto === 10) resto = 0;
   if (resto !== Number(cpf[9])) return false;
 
   soma = 0;
-  for (let i = 0; i < 10; i += 1) soma += Number(cpf[i]) * (11 - i);
+  for (let index = 0; index < 10; index += 1) soma += Number(cpf[index]) * (11 - index);
   resto = (soma * 10) % 11;
   if (resto === 10) resto = 0;
   return resto === Number(cpf[10]);

@@ -20,8 +20,8 @@ function mockDb(existing: Record<string, unknown>[] = []) {
       where: vi.fn(() => ({ limit: vi.fn(async () => existing.slice(0, 1)) })),
     })),
   }));
-  const onConflictDoUpdate = vi.fn(async (_config: { set: Record<string, unknown> }) => undefined);
-  const values = vi.fn((_input: Record<string, unknown>) => ({ onConflictDoUpdate }));
+  const onConflictDoUpdate = vi.fn(async () => undefined) as ReturnType<typeof vi.fn>;
+  const values = vi.fn(() => ({ onConflictDoUpdate }));
   const db = { select, insert: vi.fn(() => ({ values })) };
   return { db, values, onConflictDoUpdate };
 }

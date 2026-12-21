@@ -3,42 +3,29 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LabeledField } from "@/components/LabeledField";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  projectObjectiveLabels,
-  projectObjectiveOrder,
-  type FamilyFormData,
-  type ProjectObjective,
-} from "../types";
+import { projectObjectiveLabels, projectObjectiveOrder, type FamilyFormData, type ProjectObjective } from "../types";
 
 type Props = {
-  data: FamilyFormData;
-  disabled: boolean;
-  existingNames?: string[];
-  onChange: (data: FamilyFormData) => void;
-  onSubmit: () => void;
+  values: FamilyFormData; disabled: boolean; existingNames?: string[];
+  onChange: (nextValues: FamilyFormData) => void; onSubmit: () => void;
 };
 
-export function FamilyForm({ data, disabled, existingNames, onChange, onSubmit }: Props) {
-  const trimmedName = data.name.trim();
+export function FamilyForm({ values: formValues, disabled, existingNames, onChange, onSubmit }: Props) {
+  const trimmedName = formValues.name.trim();
   const duplicateName =
     trimmedName.length >= 3 &&
     (existingNames ?? []).some(name => name.trim().toLowerCase() === trimmedName.toLowerCase());
   const toggleObjective = (objective: ProjectObjective) => {
-    const objectives = data.objectives.includes(objective)
-      ? data.objectives.filter(item => item !== objective)
-      : [...data.objectives, objective];
-    onChange({ ...data, objectives });
+    const objectives = formValues.objectives.includes(objective)
+      ? formValues.objectives.filter(entry => entry !== objective)
+      : [...formValues.objectives, objective];
+    onChange({ ...formValues, objectives });
   };
   return (
     <div className="space-y-4">
       <LabeledField label="Projeto">
-        {id => (
-          <Input
-            id={id}
-            value={data.name}
-            onChange={e => onChange({ ...data, name: e.target.value })}
-            placeholder="Ex.: Família Silva"
-          />
+        {fieldId => (
+          <Input id={fieldId} value={formValues.name} onChange={event => onChange({ ...formValues, name: event.target.value })} placeholder="Ex.: Família Silva" />
         )}
       </LabeledField>
       {duplicateName ? (
@@ -53,36 +40,19 @@ export function FamilyForm({ data, disabled, existingNames, onChange, onSubmit }
         </legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {projectObjectiveOrder.map(objective => (
-            <label
-              key={objective}
-              className="flex items-start gap-2 rounded-lg border border-lucathi-line px-3 py-2 text-sm text-lucathi-navy"
-            >
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 accent-lucathi-deep"
-                checked={data.objectives.includes(objective)}
-                onChange={() => toggleObjective(objective)}
-              />
+            <label key={objective} className="flex items-start gap-2 rounded-lg border border-lucathi-line px-3 py-2 text-sm text-lucathi-navy">
+              <input type="checkbox" className="mt-0.5 size-4 accent-lucathi-deep" checked={formValues.objectives.includes(objective)} onChange={() => toggleObjective(objective)} />
               {projectObjectiveLabels[objective]}
             </label>
           ))}
         </div>
       </fieldset>
       <LabeledField label="Observação (opcional)">
-        {id => (
-          <Textarea
-            id={id}
-            value={data.notes}
-            onChange={e => onChange({ ...data, notes: e.target.value })}
-            placeholder="Ex.: Informações adicionais"
-          />
+        {fieldId => (
+          <Textarea id={fieldId} value={formValues.notes} onChange={event => onChange({ ...formValues, notes: event.target.value })} placeholder="Ex.: Informações adicionais" />
         )}
       </LabeledField>
-      <Button
-        disabled={disabled || trimmedName.length < 3 || data.objectives.length === 0}
-        onClick={onSubmit}
-        className="w-full bg-lucathi-deep hover:bg-primary"
-      >
+      <Button disabled={disabled || trimmedName.length < 3 || formValues.objectives.length === 0} onClick={onSubmit} className="w-full bg-lucathi-deep hover:bg-primary">
         Criar Projeto
       </Button>
     </div>

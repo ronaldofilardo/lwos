@@ -55,13 +55,13 @@ export function PropertyCepField({
             id={id}
             className={`${inputClass} pr-7`}
             value={formatCep(values.cep)}
-            onChange={e => {
-              const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+            onChange={event => {
+              const digits = event.target.value.replace(/\D/g, "").slice(0, 8);
               onChange({ cep: digits });
               if (digits.length === 8) executeLookup(digits);
             }}
             onBlur={() => executeLookup(values.cep)}
-            onKeyDown={e => e.key === "Enter" && (e.preventDefault(), executeLookup(values.cep))}
+            onKeyDown={event => event.key === "Enter" && (event.preventDefault(), executeLookup(values.cep))}
             placeholder={loadingCep ? "..." : "00000-000"}
             inputMode="numeric"
           />

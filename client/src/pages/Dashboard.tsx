@@ -21,7 +21,7 @@ function TeamDashboard() {
 
   const { totalFamilies, totalPeople, totalDocuments, families } = dashboard.data ?? { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
 
-  const storageBytes = storage.data ? storage.data.reduce((acc: number, f: { isDirectory: boolean; size: number }) => acc + (f.isDirectory ? 0 : f.size), 0) : 0;
+  const storageBytes = storage.data ? storage.data.reduce((acc: number, file: { isDirectory: boolean; size: number }) => acc + (file.isDirectory ? 0 : file.size), 0) : 0;
   const storageLabel = storage.data && storage.data.length ? `${(storageBytes / 1024).toFixed(1)} KB` : "—";
 
   return <section className="space-y-8">
@@ -42,7 +42,7 @@ function FamiliesList({ families }: { families: { id: string; name: string; peop
   return <div className="rounded-2xl border border-lucathi-line bg-card p-6">
     <h2 className="font-display text-2xl text-lucathi-navy">Famílias</h2>
     <div className="mt-4 space-y-3">
-      {families.length ? families.map(f => <FamilyRow key={f.id} family={f} />) : <p className="text-sm text-lucathi-gray">Nenhuma família cadastrada</p>}
+      {families.length ? families.map(family => <FamilyRow key={family.id} family={family} />) : <p className="text-sm text-lucathi-gray">Nenhuma família cadastrada</p>}
     </div>
   </div>;
 }
@@ -63,7 +63,7 @@ function StorageList({ files }: { files: { path: string; size: number; isDirecto
   return <div className="rounded-2xl border border-lucathi-line bg-card p-6">
     <h2 className="font-display text-2xl text-lucathi-navy">Armazenamento Local</h2>
     <div className="mt-4 space-y-3">
-      {files.length ? files.map((f, i) => <StorageRow key={i} file={f} />) : <p className="text-sm text-lucathi-gray">Nenhum arquivo no storage.</p>}
+      {files.length ? files.map((file, idx) => <StorageRow key={idx} file={file} />) : <p className="text-sm text-lucathi-gray">Nenhum arquivo no storage.</p>}
     </div>
   </div>;
 }

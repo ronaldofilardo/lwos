@@ -1,9 +1,8 @@
-// @ts-nocheck
 import { COOKIE_NAME } from "../shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { revokeSessionByJti } from "./_core/session-repository";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
-import { revokeSession } from "./db";
 import { companyRouter } from "./features/companies/company-router";
 import { documentRouter } from "./features/documents/document-router";
 import { familyRouter } from "./features/families/family-router";
@@ -25,23 +24,28 @@ import { setupRouter } from "./features/setup/setup-router";
 import { alertsRouter } from "./features/alerts/alerts-router";
 
 export const appRouter = router({
-  // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   alerts: alertsRouter,
   address: addressRouter,
   birthdays: birthdayRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query(({ ctx }) => {
+      if (!ctx.user) return null;
+      return {
+        id: ctx.user.id,
+        name: ctx.user.name,
+        email: ctx.user.email,
+        role: ctx.user.role,
+        lastSignedIn: ctx.user.lastSignedIn,
+      };
+    }),
     logout: publicProcedure.mutation(async ({ ctx }) => {
+      if (ctx.sessionJti && ctx.user) {
+        await revokeSessionByJti(ctx.sessionJti, "LOGOUT");
+      }
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      // Revoga o jti da sessão atual para que tokens capturados não sejam reutilizados.
-      if (ctx.sessionJti && ctx.user) {
-        await revokeSession(ctx.sessionJti, ctx.user.id, "LOGOUT");
-      }
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
   families: familyRouter,

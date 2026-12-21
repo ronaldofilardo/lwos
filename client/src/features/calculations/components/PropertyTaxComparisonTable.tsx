@@ -19,12 +19,12 @@ export function PropertyTaxComparisonTable({
 }) {
   const [selected, setSelected] = useState<PropertyTaxRow | null>(null);
 
-  const comparisonRows: ComparisonRow[] = rows.map(r =>
-    "kind" in r ? r : { kind: "property" as const, data: r }
+  const comparisonRows: ComparisonRow[] = rows.map(row =>
+    "kind" in row ? row : { kind: "property" as const, entry: row }
   );
 
   const totalMarket = comparisonRows.reduce(
-    (sum, r) => sum + r.data.marketValue,
+    (sum, row) => sum + row.entry.marketValue,
     0
   );
 
@@ -77,14 +77,14 @@ export function PropertyTaxComparisonTable({
             {comparisonRows.map((row, idx) =>
               row.kind === "property" ? (
                 <PropertyTaxItemRow
-                  key={row.data.propertyId}
-                  row={row.data}
+                  key={row.entry.propertyId}
+                  row={row.entry}
                   onSelect={setSelected}
                 />
               ) : (
                 <CompanyTaxItemRow
-                  key={`comp-${row.data.companyId}-${idx}`}
-                  row={row.data}
+                  key={`comp-${row.entry.companyId}-${idx}`}
+                  row={row.entry}
                 />
               )
             )}

@@ -11,7 +11,7 @@ interface AssetRowProps {
 }
 
 export function AssetRow({ asset, people, onEdit, onRemove }: AssetRowProps) {
-  const owner = people.find(p => p.id === asset.ownerPersonId);
+  const owner = people.find(person => person.id === asset.ownerPersonId);
 
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-lucathi-mist px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

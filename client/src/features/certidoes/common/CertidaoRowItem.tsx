@@ -1,17 +1,12 @@
-import { useRef, useState, useEffect } from "react";
-import { BadgeCheck, FileUp } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { readAsBase64 } from "@/lib/file";
-import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 import {
-  certidaoScopeLabels,
   certidaoStatusLabels,
   certidaoStatusStyles,
-  certidaoStatusValues,
   certidaoTypeLabels,
-  type CertidaoStatus,
   type CertidaoScope,
+  type CertidaoStatus,
 } from "../types";
+import { CertidaoRowControls } from "./CertidaoRowControls";
 
 function isExpired(validUntil: string | null) {
   if (!validUntil) return false;
@@ -49,14 +44,22 @@ export function CertidaoRowItem({
 }: CertidaoRowItemProps) {
   const [status, setStatus] = useState<CertidaoStatus>(row.status);
   const [validUntil, setValidUntil] = useState(row.validUntil ?? "");
-  const inputRef = useRef<HTMLInputElement>(null);
+  const isDirtyRef = useRef(false);
 
   useEffect(() => {
+    isDirtyRef.current = false;
+    setStatus(row.status);
+    setValidUntil(row.validUntil ?? "");
+  }, [row.id]);
+
+  useEffect(() => {
+    if (isDirtyRef.current) return;
     setStatus(row.status);
     setValidUntil(row.validUntil ?? "");
   }, [row.status, row.validUntil]);
 
   const commit = (nextStatus: CertidaoStatus, nextValidUntil: string) => {
+    isDirtyRef.current = false;
     if (nextStatus === row.status && nextValidUntil === (row.validUntil ?? "")) return;
     onStatusChange(row.id, nextStatus, nextValidUntil);
   };
@@ -68,76 +71,33 @@ export function CertidaoRowItem({
           {certidaoTypeLabels[row.type as keyof typeof certidaoTypeLabels] ?? row.type}
         </p>
       </div>
-
       <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${certidaoStatusStyles[row.status]}`}>
         {certidaoStatusLabels[row.status]}
       </span>
-
       {isExpired(row.validUntil) ? (
         <span className="rounded-full border border-status-danger-border bg-status-danger-bg px-2.5 py-1 text-xs font-semibold text-status-danger-text">
           Vencida
         </span>
       ) : null}
-
-      {canEdit ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={status}
-            onChange={e => {
-              const next = e.target.value as CertidaoStatus;
-              setStatus(next);
-              commit(next, validUntil);
-            }}
-            disabled={busy}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-            aria-label="Status da certidão"
-          >
-            {certidaoStatusValues.map(value => (
-              <option key={value} value={value}>
-                {certidaoStatusLabels[value]}
-              </option>
-            ))}
-          </select>
-          <input
-            type="date"
-            value={validUntil}
-            onChange={e => setValidUntil(e.target.value)}
-            onBlur={() => commit(status, validUntil)}
-            disabled={busy}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-            aria-label="Validade da certidão"
-          />
-        </div>
-      ) : null}
-
-      <div className="ml-auto flex items-center gap-2">
-        <span className="text-xs text-lucathi-gray">
-          {row.documentCurrentVersion ? `v${row.documentCurrentVersion}` : "sem arquivo"}
-        </span>
-        {canUpload && row.documentId ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 px-2 text-xs"
-            disabled={busy}
-            onClick={() => inputRef.current?.click()}
-          >
-            <FileUp className="mr-1 size-3.5" />
-            {row.documentCurrentVersion ? "Substituir" : "Anexar"}
-          </Button>
-        ) : null}
-        <input
-          ref={inputRef}
-          type="file"
-          className="hidden"
-          accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx"
-          onChange={e => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file && row.documentId) onUpload(row.documentId, file);
-          }}
-        />
-      </div>
+      <CertidaoRowControls
+        status={status}
+        validUntil={validUntil}
+        canEdit={canEdit}
+        canUpload={canUpload}
+        documentId={row.documentId}
+        documentCurrentVersion={row.documentCurrentVersion}
+        busy={busy}
+        onSelectStatus={next => {
+          setStatus(next);
+          commit(next, validUntil);
+        }}
+        onChangeValidUntil={next => {
+          isDirtyRef.current = true;
+          setValidUntil(next);
+        }}
+        onBlurValidUntil={() => commit(status, validUntil)}
+        onUpload={onUpload}
+      />
     </div>
   );
 }

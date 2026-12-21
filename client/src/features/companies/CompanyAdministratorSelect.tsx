@@ -80,7 +80,7 @@ export function CompanyAdministratorSelect({
       <select
         id={selectId}
         value={mode}
-        onChange={e => selecionarAdministrador(e.target.value)}
+        onChange={event => selecionarAdministrador(event.target.value)}
         className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-lucathi-navy focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <option value="">Não informado</option>
@@ -97,7 +97,7 @@ export function CompanyAdministratorSelect({
         <Input
           id={inputId}
           value={thirdPartyNameValue}
-          onChange={e => onChangeThirdPartyName(e.target.value)}
+          onChange={event => onChangeThirdPartyName(event.target.value)}
           placeholder="Nome completo do terceiro"
           className="text-sm"
         />

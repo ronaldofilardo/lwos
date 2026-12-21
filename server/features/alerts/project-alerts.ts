@@ -1,12 +1,6 @@
 import { CERTIDAO_TYPE_LABELS } from "../certidoes/certidao-types";
 
-/**
- * Alertas do projeto (Fase 9): vermelho para certidão positiva ou somente
- * física (não emitida pela internet), amarelo para pendente ou vencida e o
- * gate de conclusão do projeto. Cálculo puro — a consulta vive no
- * project-alerts-repository e o resultado é reaproveitado por todas as
- * telas e pela lista de projetos.
- */
+export { computeSubjectReasons } from "./project-alert-reasons";
 
 export type AlertLevel = "VERMELHO" | "AMARELO" | "NENHUM";
 
@@ -28,10 +22,9 @@ export type PropertyAlertRow = {
 const RED_CERTIDAO_STATUSES = new Set(["POSITIVA", "SOMENTE_FISICA"]);
 
 function todayIso(today: Date): string {
-  return today.toISOString().slice(0, 10);
+  return today.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 }
 
-/** Vermelho: positiva ou somente física. Amarelo: pendente ou vencida. */
 export function certidaoAlertLevel(
   status: string,
   validUntil?: string | null,
@@ -39,10 +32,7 @@ export function certidaoAlertLevel(
 ): AlertLevel {
   if (RED_CERTIDAO_STATUSES.has(status)) return "VERMELHO";
   if (status === "PENDENTE") return "AMARELO";
-  if (validUntil) {
-    const expiry = String(validUntil).slice(0, 10);
-    if (expiry < todayIso(today)) return "AMARELO";
-  }
+  if (validUntil && String(validUntil).slice(0, 10) < todayIso(today)) return "AMARELO";
   return "NENHUM";
 }
 
@@ -59,7 +49,6 @@ export function maxAlertLevel(
   return "NENHUM";
 }
 
-/** Nível máximo por assunto («PESSOA:id» / «SOCIEDADE:id»). */
 export function computeSubjectAlerts(
   rows: CertidaoAlertRow[],
   today = new Date()
@@ -74,45 +63,6 @@ export function computeSubjectAlerts(
   return bySubject;
 }
 
-export function computeSubjectReasons(
-  rows: CertidaoAlertRow[],
-  today = new Date()
-): Record<string, string[]> {
-  const grouped: Record<string, { level: AlertLevel; reason: string }[]> = {};
-  for (const row of rows) {
-    const level = certidaoAlertLevel(row.status, row.validUntil, today);
-    if (level === "NENHUM") continue;
-    const key = subjectAlertKey(row.scope, row.subjectId);
-    const typeLabel = row.type
-      ? (CERTIDAO_TYPE_LABELS[
-          row.type as keyof typeof CERTIDAO_TYPE_LABELS
-        ] ?? row.type)
-      : "Certidão";
-    let situation = "";
-    if (row.status === "POSITIVA") situation = "positiva";
-    else if (row.status === "SOMENTE_FISICA") situation = "somente física";
-    else if (row.status === "PENDENTE") situation = "pendente";
-    else if (row.validUntil) {
-      const iso = String(row.validUntil).slice(0, 10);
-      if (iso < todayIso(today)) {
-        const [y, m, d] = iso.split("-");
-        situation = `vencida em ${d}/${m}/${y}`;
-      }
-    }
-    if (!situation) continue;
-    const reason = `${typeLabel} — ${situation}`;
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push({ level, reason });
-  }
-  const result: Record<string, string[]> = {};
-  for (const [key, items] of Object.entries(grouped)) {
-    items.sort((a, b) =>
-      a.level === "VERMELHO" && b.level !== "VERMELHO" ? -1 : b.level === "VERMELHO" && a.level !== "VERMELHO" ? 1 : 0
-    );
-    result[key] = items.map(i => i.reason);
-  }
-  return result;
-}
 export function computeAlertCounts(
   rows: CertidaoAlertRow[],
   today = new Date()
@@ -128,17 +78,11 @@ export function computeAlertCounts(
 
 function certidaoLabel(row: CertidaoAlertRow): string {
   const typeLabel = row.type
-    ? (CERTIDAO_TYPE_LABELS[
-        row.type as keyof typeof CERTIDAO_TYPE_LABELS
-      ] ?? row.type)
+    ? (CERTIDAO_TYPE_LABELS[row.type as keyof typeof CERTIDAO_TYPE_LABELS] ?? row.type)
     : "Certidão";
   return `${typeLabel} de ${row.subjectName ?? row.subjectId}`;
 }
 
-/**
- * Gate de conclusão: gravame «Pendente» bloqueia sempre; certidão em
- * vermelho bloqueia sem justificativa registrada.
- */
 export function computeConclusionBlockers(input: {
   certidoes: CertidaoAlertRow[];
   properties: PropertyAlertRow[];
@@ -153,15 +97,11 @@ export function computeConclusionBlockers(input: {
         `Imóvel «${property.description}» com gravame Pendente — resolva o gravame antes de concluir o projeto.`
     );
   const redCertidoes = input.certidoes
-    .filter(
-      row => certidaoAlertLevel(row.status, row.validUntil, today) === "VERMELHO"
-    )
+    .filter(row => certidaoAlertLevel(row.status, row.validUntil, today) === "VERMELHO")
     .map(certidaoLabel);
   const blockers = [...hardBlockers];
   if (redCertidoes.length && !input.justification?.trim()) {
-    blockers.push(
-      `Certidão em vermelho sem justificativa registrada: ${redCertidoes.join(", ")}.`
-    );
+    blockers.push(`Certidão em vermelho sem justificativa registrada: ${redCertidoes.join(", ")}.`);
   }
   return { blockers, hardBlockers, redCertidoes };
 }

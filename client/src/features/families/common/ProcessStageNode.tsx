@@ -1,0 +1,46 @@
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Loader2 } from "lucide-react";
+import { formatTimestampDateBR } from "@shared/validation/datas";
+import type { ProcessStage, ProcessStageStatus } from "../../../../../server/features/families/family-timeline";
+
+const statusMeta: Record<ProcessStageStatus, {
+  label: string; icon: typeof CheckCircle2; iconClass: string; chipClass: string;
+}> = {
+  CONCLUIDO: { label: "Concluído", icon: CheckCircle2, iconClass: "text-status-success-text", chipClass: "bg-status-success-bg text-status-success-text border-status-success-border" },
+  EM_ANDAMENTO: { label: "Em andamento", icon: Loader2, iconClass: "text-status-info-text animate-spin", chipClass: "bg-status-info-bg text-status-info-text border-status-info-border" },
+  PENDENTE: { label: "Pendente", icon: CircleDashed, iconClass: "text-status-warning-text", chipClass: "bg-status-warning-bg text-status-warning-text border-status-warning-border" },
+  BLOQUEADO: { label: "Bloqueado", icon: AlertTriangle, iconClass: "text-status-danger-text", chipClass: "bg-status-danger-bg text-status-danger-text border-status-danger-border" },
+};
+
+export function ProcessStageNode({ stage }: { stage: ProcessStage }) {
+  const meta = statusMeta[stage.status];
+  const Icon = meta.icon;
+  const dateLabel = stage.at ? formatTimestampDateBR(stage.at) : null;
+
+  return (
+    <li className="relative flex gap-4 pb-8 last:pb-0">
+      <div className="flex flex-col items-center">
+        <span className={`flex size-9 shrink-0 items-center justify-center rounded-full border border-lucathi-line bg-card ${meta.iconClass}`} aria-hidden>
+          <Icon className="size-4.5" />
+        </span>
+        <span className="mt-1 w-px flex-1 bg-lucathi-line/80 last:hidden" />
+      </div>
+      <div className="min-w-0 flex-1 rounded-xl border border-lucathi-line/70 bg-card px-4 py-3 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-lucathi-navy">{stage.title}</p>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${meta.chipClass}`}>{meta.label}</span>
+        </div>
+        <p className="mt-1 text-xs text-lucathi-gray">{stage.description}</p>
+        {stage.detail ? <p className="mt-1.5 text-xs text-lucathi-navy/80">{stage.detail}</p> : null}
+        {stage.progress && stage.progress.total > 0 ? (
+          <div className="mt-2">
+            <div className="h-1.5 overflow-hidden rounded-full bg-lucathi-mist">
+              <div className="h-full rounded-full bg-lucathi-navy transition-all" style={{ width: `${Math.round(Math.min(1, stage.progress.current / stage.progress.total) * 100)}%` }} />
+            </div>
+            <p className="mt-1 text-[11px] text-lucathi-gray">{stage.progress.current}/{stage.progress.total}</p>
+          </div>
+        ) : null}
+        {dateLabel ? <p className="mt-1.5 flex items-center gap-1 text-[11px] text-lucathi-gray"><Clock className="size-3" /> {dateLabel}</p> : null}
+      </div>
+    </li>
+  );
+}

@@ -40,8 +40,8 @@ export type CompanyTaxRow = {
 };
 
 export type ComparisonRow =
-  | { kind: "property"; data: PropertyTaxRow }
-  | { kind: "company"; data: CompanyTaxRow };
+  | { kind: "property"; entry: PropertyTaxRow }
+  | { kind: "company"; entry: CompanyTaxRow };
 
 export type CalculationsView = {
   /** Visão dos Patriarcas (titular + cônjuge). */

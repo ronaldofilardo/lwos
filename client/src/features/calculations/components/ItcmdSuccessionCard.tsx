@@ -47,10 +47,11 @@ export function ItcmdSuccessionCard({
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="text-xs text-lucathi-gray">Domicílio Fiscal:</label>
+          <label htmlFor="itcmd-domicile" className="text-xs text-lucathi-gray">Domicílio Fiscal:</label>
           <select
+            id="itcmd-domicile"
             value={selectedDomicile}
-            onChange={e => setSelectedDomicile(e.target.value)}
+            onChange={event => setSelectedDomicile(event.target.value)}
             className="h-8 rounded-lg border border-lucathi-line bg-card px-2.5 text-xs font-semibold text-lucathi-navy shadow-xs focus:outline-none"
           >
             {UFS.map(uf => (

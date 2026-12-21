@@ -134,6 +134,34 @@
       "when": 1793987026336,
       "tag": "0019_itcmd_brackets",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794000000000,
+      "tag": "0021_people_spouse_cpf",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0022_relax_rural_ccir_nirf",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797808760761,
+      "tag": "0023_active_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0024_foreign_keys_not_valid",
+      "breakpoints": true
     }
   ]
 }

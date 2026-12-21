@@ -34,8 +34,11 @@ describe("applyThemeClass", () => {
     return {
       classList: {
         toggle: (name: string, force?: boolean) => {
-          if (force) classes.add(name);
-          else classes.delete(name);
+          const toggleOps = new Map<boolean, () => void>([
+            [true, () => classes.add(name)],
+            [false, () => classes.delete(name)],
+          ]);
+          toggleOps.get(Boolean(force))?.();
         },
       },
       has: (name: string) => classes.has(name),

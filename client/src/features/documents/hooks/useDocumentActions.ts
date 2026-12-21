@@ -4,11 +4,11 @@ import { readAsBase64 } from "@/lib/file";
 import { errorMessage } from "@/lib/trpcError";
 
 export function useDocumentActions(familyId: string) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const refresh = () => {
-    utils.documents.list.invalidate({ familyId });
+    trpcUtils.documents.list.invalidate({ familyId });
     // Dispensa / "Não possui" de certidão muda os alertas (!) de Pessoas e Sociedades.
-    utils.certidoes.summary.invalidate({ familyId });
+    trpcUtils.certidoes.summary.invalidate({ familyId });
   };
   const uploadMutation = trpc.documents.uploadVersion.useMutation({
     onSuccess: () => {

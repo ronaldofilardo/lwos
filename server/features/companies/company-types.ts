@@ -13,9 +13,9 @@ export const companyInputSchema = z
     taxNumber: z.string().max(20).optional(),
     isOffshore: z.boolean().default(false),
   })
-  .superRefine((data, ctx) => {
-    const taxNumber = data.taxNumber?.trim() || null;
-    if (data.isOffshore) {
+  .superRefine((input, ctx) => {
+    const taxNumber = input.taxNumber?.trim() || null;
+    if (input.isOffshore) {
       if (taxNumber) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

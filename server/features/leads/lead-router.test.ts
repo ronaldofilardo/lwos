@@ -34,6 +34,12 @@ function caller(ip: string) {
   return leadRouter.createCaller({ req: { ip } as never, res: {} as never, user: { role: "SOCIO" } });
 }
 
+const repeatAsync = async (count: number, action: () => Promise<unknown>) =>
+  Array.from({ length: count }).reduce<Promise<void>>(
+    (chain) => chain.then(() => action().then(() => undefined)),
+    Promise.resolve()
+  );
+
 describe("leads.create rate limit", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -44,9 +50,7 @@ describe("leads.create rate limit", () => {
   it("permite 10 criações por IP e bloqueia a 11ª", async () => {
     const ctx = caller("1.1.1.1");
 
-    for (let i = 0; i < 10; i++) {
-      await expect(ctx.create(leadInput)).resolves.toEqual({ id: "lead-1" });
-    }
+    await repeatAsync(10, () => expect(ctx.create(leadInput)).resolves.toEqual({ id: "lead-1" }));
 
     await expect(ctx.create(leadInput)).rejects.toThrow("Muitas tentativas. Tente novamente mais tarde.");
     expect(leadMocks.createLeadRecord).toHaveBeenCalledTimes(10);
@@ -54,7 +58,7 @@ describe("leads.create rate limit", () => {
 
   it("não bloqueia outro IP no mesmo intervalo", async () => {
     const first = caller("2.2.2.2");
-    for (let i = 0; i < 10; i++) await first.create(leadInput);
+    await repeatAsync(10, () => first.create(leadInput));
     await expect(first.create(leadInput)).rejects.toThrow("Muitas tentativas. Tente novamente mais tarde.");
 
     const other = caller("3.3.3.3");
@@ -63,8 +67,9 @@ describe("leads.create rate limit", () => {
 
   it("permite criação pública de interessado sem autenticação (user: null e sem familyId)", async () => {
     const publicCaller = leadRouter.createCaller({ req: { ip: "4.4.4.4" } as never, res: {} as never, user: null });
-    const { familyId, ...publicInput } = leadInput;
-    await expect(publicCaller.create(publicInput)).resolves.toEqual({ id: "lead-1" });
+    const publicInput = { ...leadInput } as Partial<typeof leadInput>;
+    delete publicInput.familyId;
+    await expect(publicCaller.create(publicInput as typeof leadInput)).resolves.toEqual({ id: "lead-1" });
     expect(leadMocks.createLeadRecord).toHaveBeenCalledWith(publicInput);
   });
 });

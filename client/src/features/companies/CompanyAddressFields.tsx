@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useCepLookup } from "@/shared/hooks/useCepLookup";
@@ -21,15 +22,17 @@ export function CompanyAddressFields({
   lookupCep: LookupCep;
   loadingCep: boolean;
 }) {
+  const cepId = useId();
   return (
     <div className="grid gap-2 sm:grid-cols-3">
       <div className="relative">
-        <label className="block space-y-1">
+        <label htmlFor={cepId} className="block space-y-1">
           <span className="text-xs font-medium text-lucathi-gray">CEP da sede</span>
           <Input
+            id={cepId}
             value={form.cep}
-            onChange={e => {
-              const val = e.target.value.replace(/\D/g, "").slice(0, 8);
+            onChange={event => {
+              const val = event.target.value.replace(/\D/g, "").slice(0, 8);
               update("cep", val);
               if (val.length === 8) {
                 lookupCep(val, addr => {

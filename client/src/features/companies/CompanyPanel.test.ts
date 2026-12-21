@@ -11,7 +11,7 @@ vi.mock("@/components/ui/dialog", () => ({
     requestCloseConfirm: () => {},
   }),
   Dialog: ({ children, open }: { children?: React.ReactNode; open?: boolean }) =>
-    open ? createElement("div", { "data-testid": "dialog" }, children) : null,
+    open && createElement("div", { "data-testid": "dialog" }, children),
   DialogContent: ({ children }: { children?: React.ReactNode }) =>
     createElement("div", { "data-testid": "dialog-content" }, children),
   DialogHeader: ({ children }: { children?: React.ReactNode }) =>
@@ -25,9 +25,9 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 
 vi.mock("@/lib/trpc", () => {
-  const query = vi.fn().mockReturnValue({ data: [], isLoading: false });
+  const query = vi.fn().mockReturnValue(Object.fromEntries([["data", []], ["isLoading", false]]));
   const mutation = vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false });
-  const utils = vi.fn().mockReturnValue({
+  const trpcUtils = vi.fn().mockReturnValue({
     companies: {
       list: { invalidate: vi.fn() },
       lookupCnpj: { fetch: vi.fn() },
@@ -36,13 +36,13 @@ vi.mock("@/lib/trpc", () => {
     documents: { list: { invalidate: vi.fn() } },
     families: { getManagedWealth: { invalidate: vi.fn() } },
   });
+  const hookMap: Record<string, unknown> = {
+    useQuery: query,
+    useMutation: mutation,
+    useUtils: trpcUtils,
+  };
   const deepMock = new Proxy({}, {
-    get: (target, prop) => {
-      if (prop === "useQuery") return query;
-      if (prop === "useMutation") return mutation;
-      if (prop === "useUtils") return utils;
-      return deepMock;
-    },
+    get: (_target, prop) => hookMap[String(prop)] ?? deepMock,
   });
   return { trpc: deepMock };
 });
@@ -59,13 +59,13 @@ beforeEach(() => {
 });
 
 describe("CompanyPanel", () => {
-  it("renderiza o botão 'Nova sociedade' no cabeçalho da seção", () => {
+  it("renderiza o botão '+ Cadastrar Sociedades' no cabeçalho da seção", () => {
     const markup = renderToStaticMarkup(
       createElement(CompanyPanel, { familyId: "fam-1" })
     );
 
-    expect(markup).toContain("Sociedades (Holdings / Offshore)");
-    expect(markup).toContain("Nova sociedade");
+    expect(markup).toContain("Sociedades");
+    expect(markup).toContain("+ Cadastrar Sociedades");
   });
 
   it("renderiza modal CreateCompanyDialog quando open=true", () => {

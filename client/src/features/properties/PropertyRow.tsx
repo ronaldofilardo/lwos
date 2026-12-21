@@ -23,7 +23,7 @@ export function PropertyRow({
   property: Property;
   documents?: readonly { entityType: string; entityId: string; category: string; status: string }[];
 }) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -31,13 +31,13 @@ export function PropertyRow({
   const people = trpc.people.list.useQuery({ familyId });
 
   const refreshWealth = () => {
-    utils.companies.list.invalidate({ familyId });
-    utils.families.getManagedWealth.invalidate();
+    trpcUtils.companies.list.invalidate({ familyId });
+    trpcUtils.families.getManagedWealth.invalidate();
   };
 
   const update = trpc.properties.update.useMutation({
     onSuccess: () => {
-      utils.properties.list.invalidate({ familyId });
+      trpcUtils.properties.list.invalidate({ familyId });
       refreshWealth();
       setEditing(false);
       toast.success("Imóvel atualizado.");
@@ -47,7 +47,7 @@ export function PropertyRow({
 
   const remove = trpc.properties.remove.useMutation({
     onSuccess: () => {
-      utils.properties.list.invalidate({ familyId });
+      trpcUtils.properties.list.invalidate({ familyId });
       refreshWealth();
       setConfirmDelete(false);
       toast.success("Imóvel excluído.");
@@ -55,8 +55,8 @@ export function PropertyRow({
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  const hasUsufruto = Boolean(owners.data?.some(o => o.rightType === "USUFRUTO"));
-  const hasNuaPropriedade = Boolean(owners.data?.some(o => o.rightType === "NUA_PROPRIEDADE"));
+  const hasUsufruto = Boolean(owners.data?.some(owner => owner.rightType === "USUFRUTO"));
+  const hasNuaPropriedade = Boolean(owners.data?.some(owner => owner.rightType === "NUA_PROPRIEDADE"));
   const registrationAlert = matriculaAlert(documents, property.id);
 
   return (
@@ -92,7 +92,8 @@ export function PropertyRow({
           isPending={update.isPending}
           onClose={() => setEditing(false)}
           onSubmit={payload => {
-            const { familyId: _ignored, ...rest } = payload;
+            const rest = { ...payload };
+            delete (rest as { familyId?: string }).familyId;
             update.mutate({ ...rest, propertyId: property.id });
           }}
         />

@@ -9,15 +9,15 @@ export const alertsRouter = router({
     .query(async ({ ctx, input }) => {
       await assertFamilyAccess(ctx, input.familyId);
       const summary = await getProjectAlertSummary(input.familyId);
-      const vermelhos = summary.redCertidoes.map((message, i) => ({
-        id: `red-${i}`,
+      const vermelhos = summary.redCertidoes.map((message, index) => ({
+        id: `red-${index}`,
         message,
         action: "Renovar ou justificar em Documentos e Certidões",
       }));
       const amarelos = summary.blockers
-        .filter(b => !summary.redCertidoes.includes(b))
-        .map((message, i) => ({
-          id: `yellow-${i}`,
+        .filter(blocker => !summary.redCertidoes.includes(blocker))
+        .map((message, index) => ({
+          id: `yellow-${index}`,
           message,
           action: "Verificar e resolver",
         }));

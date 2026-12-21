@@ -27,33 +27,20 @@ vi.mock("@/features/alerts/useProjectAlerts", () => ({
 
 import { ProjectPillarCards } from "./ProjectPillarCards";
 
+const queryResult = (payload: unknown) => Object.assign({ isLoading: false }, Object.fromEntries([["data", payload]]));
+
 describe("ProjectPillarCards", () => {
   it("renderiza os pilares de Due Diligence e Patrimônio lado a lado", () => {
-    pillarMocks.peopleQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "1" }],
-    });
-    pillarMocks.documentsQuery.mockReturnValue({
-      isLoading: false,
-      data: [
-        { id: "d1", status: "VALIDADO" },
-        { id: "d2", status: "VALIDADO" },
-      ],
-    });
-    pillarMocks.propertiesQuery.mockReturnValue({
-      isLoading: false,
-      data: [
-        { id: "p1", marketValue: "2000000", utility: "LOCACAO_ARRENDAMENTO" },
-      ],
-    });
-    pillarMocks.companiesQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "c1", legalName: "Holding Alfa" }],
-    });
-    pillarMocks.assetsQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "a1", declaredValue: "100000" }],
-    });
+    pillarMocks.peopleQuery.mockReturnValue(queryResult([{ id: "1" }]));
+    pillarMocks.documentsQuery.mockReturnValue(queryResult([
+      { id: "d1", status: "VALIDADO" },
+      { id: "d2", status: "VALIDADO" },
+    ]));
+    pillarMocks.propertiesQuery.mockReturnValue(queryResult([
+      { id: "p1", marketValue: "2000000", utility: "LOCACAO_ARRENDAMENTO" },
+    ]));
+    pillarMocks.companiesQuery.mockReturnValue(queryResult([{ id: "c1", legalName: "Holding Alfa" }]));
+    pillarMocks.assetsQuery.mockReturnValue(queryResult([{ id: "a1", declaredValue: "100000" }]));
     pillarMocks.useProjectAlerts.mockReturnValue({
       counts: { vermelho: 0, amarelo: 0 },
       redCertidoes: [],

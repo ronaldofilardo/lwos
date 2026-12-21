@@ -18,10 +18,13 @@ vi.mock("../features/leads/lead-repository", () => leadMocks);
 
 import { registerStorageProxy } from "./storageProxy";
 
+type MockReq = { params: Record<string, string | undefined> };
+type MockRes = ReturnType<typeof response>;
+
 function handler() {
   const app = { get: vi.fn() };
   registerStorageProxy(app as never);
-  return app.get.mock.calls[0][1] as (req: any, res: any) => Promise<void>;
+  return app.get.mock.calls[0][1] as (req: MockReq, res: MockRes) => Promise<void>;
 }
 
 function response() {

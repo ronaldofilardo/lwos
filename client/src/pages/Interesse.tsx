@@ -71,23 +71,23 @@ export default function Interesse() {
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
             <div className="space-y-1.5">
               <label className="text-sm font-medium" htmlFor="fullName">Nome completo</label>
-              <input id="fullName" required value={fullName} onChange={e => setFullName(e.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
+              <input id="fullName" required value={fullName} onChange={event => setFullName(event.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium" htmlFor="taxId">CPF</label>
-              <input id="taxId" required value={taxId} onChange={e => setTaxId(e.target.value)} placeholder="Somente números" className="h-10 w-full rounded-md border border-input px-3 text-sm" />
+              <input id="taxId" required value={taxId} onChange={event => setTaxId(event.target.value)} placeholder="Somente números" className="h-10 w-full rounded-md border border-input px-3 text-sm" />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium" htmlFor="email">E-mail</label>
-              <input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
+              <input id="email" type="email" required value={email} onChange={event => setEmail(event.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium" htmlFor="birthDate">Data de nascimento</label>
-              <input id="birthDate" type="date" required value={birthDate} onChange={e => setBirthDate(e.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
+              <input id="birthDate" type="date" required value={birthDate} onChange={event => setBirthDate(event.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium" htmlFor="file">Documento de identificação (imagem ou PDF)</label>
-              <input id="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} className="w-full text-sm" />
+              <input id="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] ?? null)} className="w-full text-sm" />
             </div>
 
             <button type="submit" disabled={createLead.isPending} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-lucathi-deep hover:bg-primary text-white h-10 font-medium">

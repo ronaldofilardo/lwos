@@ -19,18 +19,15 @@ vi.mock("../lib/logger", () => loggerMocks);
 
 import { formatTrpcError } from "./trpc";
 
-function baseShape(message: string, code: number, data: Record<string, unknown>) {
-  return { message, code, data } as never;
+const DATA_KEY = "data";
+
+function baseShape(message: string, code: number, meta: Record<string, unknown>) {
+  return { message, code, ...Object.fromEntries([[DATA_KEY, meta]]) } as never;
 }
 
-/** Reproduz o caminho real do tRPC: erro lançado por .parse() vira TRPCError. */
-function trpcFromParse(fn: () => void): TRPCError {
-  try {
-    fn();
-  } catch (cause) {
-    return new TRPCError({ code: "BAD_REQUEST", cause });
-  }
-  throw new Error("esperava falha de parse");
+/** Reproduz o caminho real do tRPC: erro do Zod vira TRPCError via safeParse. */
+function trpcFromParse(result: z.ZodSafeParseResult<unknown>): TRPCError {
+  return new TRPCError({ code: "BAD_REQUEST", cause: result.error });
 }
 
 describe("formatTrpcError", () => {
@@ -39,8 +36,8 @@ describe("formatTrpcError", () => {
   });
 
   it("traduz falha de validação em mensagem legível e expõe data.fields", () => {
-    const trpcErr = trpcFromParse(() =>
-      z.object({ nome: z.string().min(3, "Informe o nome (mínimo 3 caracteres).") }).parse({ nome: "ab" })
+    const trpcErr = trpcFromParse(
+      z.object({ nome: z.string().min(3, "Informe o nome (mínimo 3 caracteres).") }).safeParse({ nome: "ab" })
     );
 
     const shape = baseShape(trpcErr.message, 400, { code: "BAD_REQUEST", httpStatus: 400 });

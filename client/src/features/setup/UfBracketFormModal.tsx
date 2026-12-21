@@ -9,7 +9,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialData?: UfBracketFormData | null;
-  onSave: (data: UfBracketFormData) => void;
+  onSave: (bracket: UfBracketFormData) => void;
 }
 
 export function UfBracketFormModal({
@@ -40,7 +40,7 @@ export function UfBracketFormModal({
               type="number"
               step="any"
               value={limitValue}
-              onChange={e => setLimitValue(e.target.value)}
+              onChange={event => setLimitValue(event.target.value)}
               required
             />
             <p className="text-[11px] text-lucathi-gray">
@@ -59,7 +59,7 @@ export function UfBracketFormModal({
               min="0"
               max="100"
               value={rate}
-              onChange={e => setRate(e.target.value)}
+              onChange={event => setRate(event.target.value)}
               required
             />
           </div>

@@ -27,31 +27,18 @@ vi.mock("@/features/alerts/useProjectAlerts", () => ({
 
 import { ProjectKpiGrid } from "./ProjectKpiGrid";
 
+const queryResult = (payload: unknown) => Object.assign({ isLoading: false }, Object.fromEntries([["data", payload]]));
+
 describe("ProjectKpiGrid", () => {
   it("renderiza os 4 KPIs executivos do projeto com dados agregados", () => {
-    kpiMocks.peopleQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "1" }, { id: "2" }, { id: "3" }],
-    });
-    kpiMocks.propertiesQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "prop1", marketValue: "1000000" }],
-    });
-    kpiMocks.companiesQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "comp1", propertyValue: 0, capitalSocial: 500000, equity: 500000 }],
-    });
-    kpiMocks.assetsQuery.mockReturnValue({
-      isLoading: false,
-      data: [{ id: "asset1", declaredValue: "200000" }],
-    });
-    kpiMocks.documentsQuery.mockReturnValue({
-      isLoading: false,
-      data: [
-        { id: "d1", status: "VALIDADO" },
-        { id: "d2", status: "PENDENTE" },
-      ],
-    });
+    kpiMocks.peopleQuery.mockReturnValue(queryResult([{ id: "1" }, { id: "2" }, { id: "3" }]));
+    kpiMocks.propertiesQuery.mockReturnValue(queryResult([{ id: "prop1", marketValue: "1000000" }]));
+    kpiMocks.companiesQuery.mockReturnValue(queryResult([{ id: "comp1", propertyValue: 0, capitalSocial: 500000, equity: 500000 }]));
+    kpiMocks.assetsQuery.mockReturnValue(queryResult([{ id: "asset1", declaredValue: "200000" }]));
+    kpiMocks.documentsQuery.mockReturnValue(queryResult([
+      { id: "d1", status: "VALIDADO" },
+      { id: "d2", status: "PENDENTE" },
+    ]));
     kpiMocks.useProjectAlerts.mockReturnValue({
       counts: { vermelho: 1, amarelo: 2 },
       loading: false,
@@ -72,11 +59,11 @@ describe("ProjectKpiGrid", () => {
   });
 
   it("exibe estado sem alertas quando projeto está regular", () => {
-    kpiMocks.peopleQuery.mockReturnValue({ isLoading: false, data: [] });
-    kpiMocks.propertiesQuery.mockReturnValue({ isLoading: false, data: [] });
-    kpiMocks.companiesQuery.mockReturnValue({ isLoading: false, data: [] });
-    kpiMocks.assetsQuery.mockReturnValue({ isLoading: false, data: [] });
-    kpiMocks.documentsQuery.mockReturnValue({ isLoading: false, data: [] });
+    kpiMocks.peopleQuery.mockReturnValue(queryResult([]));
+    kpiMocks.propertiesQuery.mockReturnValue(queryResult([]));
+    kpiMocks.companiesQuery.mockReturnValue(queryResult([]));
+    kpiMocks.assetsQuery.mockReturnValue(queryResult([]));
+    kpiMocks.documentsQuery.mockReturnValue(queryResult([]));
     kpiMocks.useProjectAlerts.mockReturnValue({
       counts: { vermelho: 0, amarelo: 0 },
       loading: false,

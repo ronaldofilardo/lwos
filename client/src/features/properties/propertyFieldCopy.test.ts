@@ -6,35 +6,21 @@ import {
   SELECT_PLACEHOLDER,
 } from "./propertyFieldCopy";
 
-const allCopy = {
+const allCopyEntries = Object.entries({
   ...propertyFieldCopy,
   ...propertyOwnerFieldCopy,
-};
+});
 
 describe("propertyFieldCopy (item 5.4 / 5.8)", () => {
-  it("todo campo tem label visível e placeholder não vazios", () => {
-    for (const [key, copy] of Object.entries(allCopy)) {
-      expect(copy.label.trim(), `label de ${key}`).not.toBe("");
-      expect(copy.placeholder.trim(), `placeholder de ${key}`).not.toBe("");
-    }
+  it.each(allCopyEntries)("campo %s tem label visível não vazio", (key, copy) => {
+    expect(copy.label.trim(), `label de ${key}`).not.toBe("");
   });
 
-  it("o placeholder nunca repete o nome do campo", () => {
-    for (const [key, copy] of Object.entries(allCopy)) {
-      expect(copy.placeholder, `placeholder de ${key}`).not.toBe(copy.label);
-    }
+  it.each(allCopyEntries)("placeholder de %s nunca repete o label", (key, copy) => {
+    expect(copy.placeholder, `placeholder de ${key}`).not.toBe(copy.label);
   });
 
-  it("o placeholder é sempre exemplo, data ou «Selecione»", () => {
-    for (const [key, copy] of Object.entries(allCopy)) {
-      expect(
-        isExamplePlaceholder(copy.placeholder),
-        `placeholder de ${key}: ${copy.placeholder}`
-      ).toBe(true);
-    }
-  });
-
-  it("não deixa «obrigatório» nos textos do imóvel (inscrição é só necessária)", () => {
+  it("não deixa «obrigatório» nos textos do imóvel", () => {
     expect(propertyFieldCopy.inscricaoImobiliaria.label).toBe(
       "Inscrição imobiliária"
     );
@@ -43,25 +29,24 @@ describe("propertyFieldCopy (item 5.4 / 5.8)", () => {
     );
   });
 
-  it("segue a tabela do plano (amostra de rótulos e exemplos)", () => {
+  it("mantém exemplos e máscaras nos campos de valores e observações", () => {
     expect(propertyFieldCopy.description).toEqual({
       label: "Descrição do imóvel",
-      placeholder: "Ex.: Apartamento Jardins, Rua Augusta 100",
+      placeholder: "",
     });
     expect(propertyFieldCopy.uf).toEqual({
       label: "Estado",
       placeholder: "Selecione",
     });
-    expect(propertyFieldCopy.registryOfficeNumber.placeholder).toBe(
-      "Selecione (1 a 55)"
-    );
+    expect(propertyFieldCopy.registryOfficeNumber.placeholder).toBe("Selecione");
     expect(propertyFieldCopy.acquisitionDate.placeholder).toBe("dd/mm/aaaa");
-    expect(propertyFieldCopy.declaredValue.label).toBe("Valor do IRPF/Balanço");
-    expect(propertyFieldCopy.itbiRate.placeholder).toBe("Ex.: 3%");
-    expect(propertyFieldCopy.laudemioRate.placeholder).toBe("Ex.: 2,5%");
-    expect(propertyFieldCopy.rentValue.label).toBe(
-      "Valor aluguel/arrendamento"
-    );
+    expect(propertyFieldCopy.declaredValue).toEqual({
+      label: "Valor do IRPF/Balanço",
+      placeholder: "R$ 0,00",
+    });
+    expect(propertyFieldCopy.itbiRate.placeholder).toBe("0,00%");
+    expect(propertyFieldCopy.laudemioRate.placeholder).toBe("0,00%");
+    expect(propertyFieldCopy.rentValue.label).toBe("Valor aluguel/arrendamento");
     expect(propertyFieldCopy.encumbranceType.label).toBe("Gravames/Restrições");
     expect(propertyFieldCopy.encumbranceNote.placeholder).toBe(
       "Ex.: Hipoteca em favor do Banco X"

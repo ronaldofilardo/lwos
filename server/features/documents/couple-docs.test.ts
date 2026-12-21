@@ -11,16 +11,21 @@ vi.mock("../_shared/database", () => databaseMocks);
 import { releaseSpouseCoupleDocs } from "./couple-docs";
 
 function dbWithSpouse(spouseId: string | null) {
-  const limitSelect = vi
-    .fn()
-    .mockResolvedValue(spouseId ? [{ id: spouseId }] : []);
+  const spouseRows = new Map<boolean, { id: string }[]>([
+    [true, [{ id: spouseId ?? "" }]],
+    [false, []],
+  ]);
+  const updatedRows = new Map<boolean, { id: string }[]>([
+    [true, [{ id: "doc-conj" }]],
+    [false, []],
+  ]);
+  const hasSpouse = Boolean(spouseId);
+  const limitSelect = vi.fn().mockResolvedValue(spouseRows.get(hasSpouse));
   const whereSelect = vi.fn().mockReturnValue({ limit: limitSelect });
   const fromSelect = vi.fn().mockReturnValue({ where: whereSelect });
   const select = vi.fn().mockReturnValue({ from: fromSelect });
 
-  const returning = vi
-    .fn()
-    .mockResolvedValue(spouseId ? [{ id: "doc-conj" }] : []);
+  const returning = vi.fn().mockResolvedValue(updatedRows.get(hasSpouse));
   const whereUpdate = vi.fn().mockReturnValue({ returning });
   const setUpdate = vi.fn().mockReturnValue({ where: whereUpdate });
   const update = vi.fn().mockReturnValue({ set: setUpdate });

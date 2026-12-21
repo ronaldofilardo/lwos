@@ -29,7 +29,7 @@ export const companyDetailsFieldsSchema = z
     nire: text(20),
     uf: z.enum(UFS).nullish(),
     sede: text(160),
-    cep: z.string().max(8).transform(v => v.replace(/\D/g, "") || null).nullish(),
+    cep: z.string().max(8).transform(raw => raw.replace(/\D/g, "") || null).nullish(),
     street: text(160),
     number: text(20),
     complement: text(80),
@@ -62,9 +62,9 @@ export const companyDetailsFieldsSchema = z
     residentAgent: text(120),
     notes: text(8000),
   })
-  .superRefine((data, ctx) => {
+  .superRefine((fields, ctx) => {
     // LC 123/2006, art. 3º, §4º: S.A. não pode optar pelo Simples Nacional.
-    if (data.societaryType === "SA" && data.taxRegime === "SIMPLES_NACIONAL") {
+    if (fields.societaryType === "SA" && fields.taxRegime === "SIMPLES_NACIONAL") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["taxRegime"],

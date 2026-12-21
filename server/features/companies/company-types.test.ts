@@ -26,8 +26,7 @@ describe("companyInputSchema", () => {
       isOffshore: false,
     });
     expect(parsed.success).toBe(false);
-    if (parsed.success) return;
-    expect(parsed.error.issues[0].message).toContain("Informe o CNPJ");
+    expect(parsed.error?.issues[0].message).toContain("Informe o CNPJ");
   });
 
   it("recusa nacional com CNPJ inválido (DV)", () => {
@@ -38,8 +37,7 @@ describe("companyInputSchema", () => {
       isOffshore: false,
     });
     expect(parsed.success).toBe(false);
-    if (parsed.success) return;
-    expect(parsed.error.issues[0].message).toBe("CNPJ inválido.");
+    expect(parsed.error?.issues[0].message).toBe("CNPJ inválido.");
   });
 
   it("aceita offshore sem CNPJ", () => {
@@ -59,8 +57,7 @@ describe("companyInputSchema", () => {
       isOffshore: true,
     });
     expect(parsed.success).toBe(false);
-    if (parsed.success) return;
-    expect(parsed.error.issues[0].message).toContain("offshore não possui CNPJ");
+    expect(parsed.error?.issues[0].message).toContain("offshore não possui CNPJ");
   });
 
   it("recusa denominação curta", () => {

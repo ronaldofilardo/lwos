@@ -29,7 +29,7 @@ export async function migrateFamilyStorageFolder(
   const db = await requireDatabase();
 
   const familyDocs = await db.select({ id: documents.id }).from(documents).where(eq(documents.familyId, familyId));
-  const docIds = familyDocs.map(d => d.id);
+  const docIds = familyDocs.map(doc => doc.id);
   if (docIds.length === 0) return { migratedFiles: 0 };
 
   const versions = await db
@@ -38,7 +38,7 @@ export async function migrateFamilyStorageFolder(
     .where(inArray(documentVersions.documentId, docIds));
 
   const prefix = `${oldFolder}/`;
-  const toMigrate = versions.filter(v => v.storageKey.startsWith(prefix));
+  const toMigrate = versions.filter(version => version.storageKey.startsWith(prefix));
   if (toMigrate.length === 0) return { migratedFiles: 0 };
 
   await moveFolder(oldFolder, newFolder);

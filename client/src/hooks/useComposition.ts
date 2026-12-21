@@ -29,11 +29,11 @@ export function useComposition<
     onCompositionEnd: originalOnCompositionEnd,
   } = options;
 
-  const c = useRef(false);
+  const composingRef = useRef(false);
   const timer = useRef<TimerResponse | null>(null);
   const timer2 = useRef<TimerResponse | null>(null);
 
-  const onCompositionStart = usePersistFn((e: React.CompositionEvent<T>) => {
+  const onCompositionStart = usePersistFn((event: React.CompositionEvent<T>) => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
@@ -42,34 +42,34 @@ export function useComposition<
       clearTimeout(timer2.current);
       timer2.current = null;
     }
-    c.current = true;
-    originalOnCompositionStart?.(e);
+    composingRef.current = true;
+    originalOnCompositionStart?.(event);
   });
 
-  const onCompositionEnd = usePersistFn((e: React.CompositionEvent<T>) => {
+  const onCompositionEnd = usePersistFn((event: React.CompositionEvent<T>) => {
     // 使用两层 setTimeout 来处理 Safari 浏览器中 compositionEnd 先于 onKeyDown 触发的问题
     timer.current = setTimeout(() => {
       timer2.current = setTimeout(() => {
-        c.current = false;
+        composingRef.current = false;
       });
     });
-    originalOnCompositionEnd?.(e);
+    originalOnCompositionEnd?.(event);
   });
 
-  const onKeyDown = usePersistFn((e: React.KeyboardEvent<T>) => {
+  const onKeyDown = usePersistFn((event: React.KeyboardEvent<T>) => {
     // 在 composition 状态下，阻止 ESC 和 Enter（非 shift+Enter）事件的冒泡
     if (
-      c.current &&
-      (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey))
+      composingRef.current &&
+      (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey))
     ) {
-      e.stopPropagation();
+      event.stopPropagation();
       return;
     }
-    originalOnKeyDown?.(e);
+    originalOnKeyDown?.(event);
   });
 
   const isComposing = usePersistFn(() => {
-    return c.current;
+    return composingRef.current;
   });
 
   return {

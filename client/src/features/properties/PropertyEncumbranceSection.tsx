@@ -21,7 +21,7 @@ export function PropertyEncumbranceSection({
           <select
             id={id}
             value={values.encumbranceType}
-            onChange={e => set({ encumbranceType: e.target.value })}
+            onChange={event => set({ encumbranceType: event.target.value })}
             className={selectClass}
           >
             {encumbranceTypeValues.map(value => (
@@ -38,7 +38,7 @@ export function PropertyEncumbranceSection({
             id={id}
             className={inputClass}
             value={values.encumbranceNote}
-            onChange={e => set({ encumbranceNote: e.target.value })}
+            onChange={event => set({ encumbranceNote: event.target.value })}
             placeholder={copy.encumbranceNote.placeholder}
           />
         )}

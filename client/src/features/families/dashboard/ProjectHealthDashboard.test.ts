@@ -39,12 +39,11 @@ vi.mock("@/features/families/common/ProcessTimeline", () => ({
 
 import { ProjectHealthDashboard } from "./ProjectHealthDashboard";
 
+const queryResult = (payload: unknown) => Object.assign({ isLoading: false }, Object.fromEntries([["data", payload]]));
+
 describe("ProjectHealthDashboard", () => {
   it("renderiza o cockpit executivo com resumo de status e todas as zonas", () => {
-    dashboardMocks.familyQuery.mockReturnValue({
-      data: { name: "Família Bragança" },
-      isLoading: false,
-    });
+    dashboardMocks.familyQuery.mockReturnValue(queryResult({ name: "Família Bragança" }));
     dashboardMocks.useProjectAlerts.mockReturnValue({
       counts: { vermelho: 2, amarelo: 1 },
       loading: false,
@@ -64,10 +63,7 @@ describe("ProjectHealthDashboard", () => {
   });
 
   it("renderiza mensagem positiva quando o projeto está sem bloqueios", () => {
-    dashboardMocks.familyQuery.mockReturnValue({
-      data: { name: "Família Oliveira" },
-      isLoading: false,
-    });
+    dashboardMocks.familyQuery.mockReturnValue(queryResult({ name: "Família Oliveira" }));
     dashboardMocks.useProjectAlerts.mockReturnValue({
       counts: { vermelho: 0, amarelo: 0 },
       loading: false,

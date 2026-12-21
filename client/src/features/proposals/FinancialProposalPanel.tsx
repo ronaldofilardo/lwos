@@ -1,36 +1,66 @@
 import { useState } from "react";
 import { DollarSign } from "lucide-react";
 import { toast } from "sonner";
+import { Permission, userHasPermission } from "@shared/domain/permissions";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
-import { useAuth } from "@/_core/hooks/useAuth";
-import { ProposalForm } from "./common/ProposalForm";
+import type { ProposalActionHandlers } from "./common/ProposalActions";
 import { ProposalCard } from "./common/ProposalCard";
-
-const isTeam = (role?: string) => role === "SOCIO" || role === "ANALISTA";
+import { ProposalForm } from "./common/ProposalForm";
 
 export function FinancialProposalPanel({ familyId }: { familyId: string }) {
   const { user } = useAuth();
-  const utils = trpc.useUtils();
-  const isTeamFlag = isTeam(user?.role);
-  const list = trpc.proposals.list.useQuery({ familyId });
+  const trpcUtils = trpc.useUtils();
+  const canCreate = userHasPermission(user, Permission.PROPOSAL_CREATE);
+  const canUpdate = userHasPermission(user, Permission.PROPOSAL_UPDATE);
+  const canRemove = userHasPermission(user, Permission.PROPOSAL_REMOVE);
+  const canReviewCounter = userHasPermission(user, Permission.PROPOSAL_REVIEW_COUNTER);
+  const isClient = user?.role === "CLIENTE";
 
-  const update = trpc.proposals.update.useMutation({
-    onSuccess: () => {
-      utils.proposals.list.invalidate({ familyId });
-    },
-    onError: error => toast.error(errorMessage(error)),
+  const listQuery = trpc.proposals.list.useQuery({ familyId });
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const onMutationError = (error: unknown) => toast.error(errorMessage(error as never));
+  const invalidateList = () => trpcUtils.proposals.list.invalidate({ familyId });
+
+  const acceptMutation = trpc.proposals.accept.useMutation({
+    onSuccess: () => { invalidateList(); toast.success("Proposta aceita."); }, onError: onMutationError,
   });
-  const remove = trpc.proposals.remove.useMutation({
-    onSuccess: () => {
-      utils.proposals.list.invalidate({ familyId });
-      toast.success("Proposta excluída.");
-    },
-    onError: error => toast.error(errorMessage(error)),
+  const declineMutation = trpc.proposals.decline.useMutation({
+    onSuccess: () => { invalidateList(); toast.success("Proposta recusada."); }, onError: onMutationError,
+  });
+  const counterMutation = trpc.proposals.counterProposal.useMutation({
+    onSuccess: () => { invalidateList(); toast.success("Contraproposta enviada."); }, onError: onMutationError,
+  });
+  const reviewMutation = trpc.proposals.reviewCounterProposal.useMutation({
+    onSuccess: () => { invalidateList(); toast.success("Contraproposta avaliada."); }, onError: onMutationError,
+  });
+  const reopenMutation = trpc.proposals.reopen.useMutation({
+    onSuccess: () => { invalidateList(); toast.success("Negociação reaberta."); }, onError: onMutationError,
+  });
+  const updateMutation = trpc.proposals.update.useMutation({
+    onSuccess: () => { invalidateList(); setEditingId(null); toast.success("Proposta atualizada."); }, onError: onMutationError,
+  });
+  const removeMutation = trpc.proposals.remove.useMutation({
+    onSuccess: () => { invalidateList(); toast.success("Proposta excluída."); }, onError: onMutationError,
   });
 
-  const [editing, setEditing] = useState<{ id: string; scope: string; value: string } | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const isBusy =
+    acceptMutation.isPending || declineMutation.isPending || counterMutation.isPending ||
+    reviewMutation.isPending || reopenMutation.isPending || updateMutation.isPending || removeMutation.isPending;
+
+  const actionHandlers: ProposalActionHandlers = {
+    onAccept: proposalId => acceptMutation.mutate({ proposalId }),
+    onDecline: proposalId => declineMutation.mutate({ proposalId }),
+    onCounterProposal: (proposalId, value, notes) =>
+      counterMutation.mutate({ proposalId, counterProposalValue: value, counterProposalNotes: notes }),
+    onReviewCounter: (proposalId, decision) =>
+      reviewMutation.mutate({ proposalId, decision }),
+    onReopen: proposalId => reopenMutation.mutate({ proposalId }),
+  };
+
+  const proposalRows = listQuery.data ?? [];
 
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
@@ -39,34 +69,41 @@ export function FinancialProposalPanel({ familyId }: { familyId: string }) {
           <DollarSign className="size-5" />
         </div>
         <div>
-          <h2 className="font-display text-2xl text-lucathi-navy">Proposta Financeira & Honorários</h2>
-          <p className="text-sm text-lucathi-gray">Módulo autônomo (separado do LWR técnico) com escopo, valores, aceite e contraproposta.</p>
+          <h2 className="font-display text-2xl text-lucathi-navy">Proposta Financeira &amp; Honorários</h2>
+          <p className="text-sm text-lucathi-gray">Escopo, valores, aceite, contraproposta e revisão do sócio.</p>
         </div>
       </div>
 
-      {isTeamFlag ? <ProposalForm familyId={familyId} onCreated={() => {}} /> : null}
+      {canCreate ? <ProposalForm familyId={familyId} onCreated={invalidateList} /> : null}
 
       <div className="mt-5 space-y-4">
-        {list.data?.map(prop => (
-          <ProposalCard
-            key={prop.id}
-            prop={prop}
-            isTeamFlag={isTeamFlag}
-            editing={editing}
-            setEditing={setEditing}
-            deleting={deleting}
-            setDeleting={setDeleting}
-            update={update}
-            remove={remove}
-          />
-        ))}
-        {!list.data?.length ? (
-          <p className="text-sm text-lucathi-gray text-center py-4">
-            {isTeamFlag
-              ? "Nenhuma proposta registrada. Use o formulário acima para criar a primeira."
-              : "Nenhuma proposta registrada. Apenas SOCIO ou ANALISTA podem cadastrar propostas."}
-          </p>
-        ) : null}
+        {listQuery.isLoading ? (
+          <p className="py-4 text-center text-sm text-lucathi-gray">Carregando propostas…</p>
+        ) : listQuery.isError ? (
+          <p className="py-4 text-center text-sm text-destructive">{errorMessage(listQuery.error)}</p>
+        ) : proposalRows.length === 0 ? (
+          <p className="py-4 text-center text-sm text-lucathi-gray">Nenhuma proposta registrada.</p>
+        ) : (
+          proposalRows.map(proposal => (
+            <ProposalCard
+              key={proposal.id}
+              proposal={proposal}
+              isClient={isClient}
+              canUpdate={canUpdate}
+              canRemove={canRemove}
+              canReviewCounter={canReviewCounter}
+              isEditing={editingId === proposal.id}
+              isBusy={isBusy}
+              onStartEdit={() => setEditingId(proposal.id)}
+              onCancelEdit={() => setEditingId(null)}
+              onSaveEdit={(proposalId, scopeDescription, proposedValue) =>
+                updateMutation.mutate({ proposalId, scopeDescription, proposedValue })
+              }
+              onRemove={proposalId => removeMutation.mutate({ proposalId })}
+              actionHandlers={actionHandlers}
+            />
+          ))
+        )}
       </div>
     </section>
   );

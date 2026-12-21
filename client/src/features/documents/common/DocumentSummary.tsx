@@ -78,14 +78,14 @@ export function DocumentSummary({
             {certidaoStatusValues.map(status => ({
               status,
               count: certidoes.filter(row => row.status === status).length,
-            })).filter(item => item.count > 0).map(item => (
+            })).filter(bucket => bucket.count > 0).map(bucket => (
               <span
-                key={item.status}
+                key={bucket.status}
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                  certidaoStatusStyles[item.status as CertidaoStatus]
+                  certidaoStatusStyles[bucket.status as CertidaoStatus]
                 }`}
               >
-                {certidaoStatusLabels[item.status as CertidaoStatus]} · {item.count}
+                {certidaoStatusLabels[bucket.status as CertidaoStatus]} · {bucket.count}
               </span>
             ))}
           </div>

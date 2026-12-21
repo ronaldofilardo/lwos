@@ -34,8 +34,8 @@ export async function fetchCompanyByCnpj(
       return null;
     }
 
-    const data = (await response.json()) as BrasilApiCnpjResponse;
-    return data && data.cnpj ? data : null;
+    const payload = (await response.json()) as BrasilApiCnpjResponse;
+    return payload && payload.cnpj ? payload : null;
   } catch {
     return null;
   } finally {

@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "../../_core/trpc";
-import { assertFamilyAccess } from "../access/family-access";
-import { requirePermission } from "../access/authorization";
 import { Permission } from "../../../shared/domain/permissions";
-import { recordAudit } from "../audit/audit-repository";
+import { protectedProcedure, router } from "../../_core/trpc";
+import { notFound } from "../_shared/errors";
+import { requirePermission } from "../access/authorization";
+import { assertFamilyAccess } from "../access/family-access";
 import { getProjectAlertSummary } from "../alerts/project-alerts-repository";
+import { recordAudit } from "../audit/audit-repository";
 import {
   ensureFamilyCertidoes,
   getCertidaoRecord,
@@ -17,16 +18,12 @@ export const certidaoRouter = router({
   list: protectedProcedure
     .input(z.object({ familyId: z.string() }))
     .query(async ({ ctx, input }) => {
-      // Leitura liberada para o titular (CLIENTE) com vínculo na família;
-      // gerar/atualizar continua restrito à equipe (TEAM_ROLES / SOCIO).
       await assertFamilyAccess(ctx, input.familyId);
       return listCertidaoRecords(input.familyId);
     }),
   summary: protectedProcedure
     .input(z.object({ familyId: z.string() }))
     .query(async ({ ctx, input }) => {
-      // Resumo de alertas (Fase 9): mesmo cálculo usado na lista de projetos
-      // e nas telas de Pessoas/Imóveis/Sociedades/Ativos.
       await assertFamilyAccess(ctx, input.familyId);
       return getProjectAlertSummary(input.familyId);
     }),
@@ -51,7 +48,7 @@ export const certidaoRouter = router({
     .mutation(async ({ ctx, input }) => {
       const user = requirePermission(ctx, Permission.CERTIDAO_UPDATE_STATUS);
       const certidao = await getCertidaoRecord(input.certidaoId);
-      if (!certidao) throw new Error("Certidão não encontrada.");
+      if (!certidao) throw notFound("Certidão não encontrada.");
       await assertFamilyAccess(ctx, certidao.familyId);
       await updateCertidaoRecord(input);
       await recordAudit({

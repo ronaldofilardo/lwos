@@ -1,4 +1,3 @@
-// @ts-nocheck
 import "dotenv/config";
 import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -8,11 +7,11 @@ import { appRouter } from "./routers";
 import { createContext } from "./_core/context";
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
-// Health check para testes rápidos
 app.get(["/health", "/api/health"], (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });

@@ -43,6 +43,16 @@ export function formatarDinheiro(valor: number): string {
   return formatarNumeroPtBR(valor);
 }
 
+/** Arredonda para 2 casas decimais evitando drift binário simples (ex.: 1.005). */
+export function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/** Formata valor monetário em Real brasileiro: 1234.5 → "R$ 1.234,50". */
+export function formatBRL(value: number): string {
+  return `R$ ${formatarNumeroPtBR(value)}`;
+}
+
 /** Faixa de numeric(15,2): não negativo e até 13 dígitos inteiros. */
 export function isDinheiroValido(valor: number): boolean {
   return Number.isFinite(valor) && valor >= 0 && valor <= MAX_DINHEIRO;

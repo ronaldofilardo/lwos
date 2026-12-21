@@ -8,17 +8,17 @@ interface Props {
 }
 
 export function useItcmdPolicySync({ selectedUf }: Props) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const summariesQuery = trpc.setup.itcmd.listUfs.useQuery();
   const ufQuery = trpc.setup.itcmd.getByUf.useQuery({ uf: selectedUf });
 
   const saveMutation = trpc.setup.itcmd.updatePolicy.useMutation({
     onSuccess: () => {
       toast.success(`Políticas de ITCMD para ${selectedUf} salvas com sucesso!`);
-      utils.setup.itcmd.listUfs.invalidate();
-      utils.setup.itcmd.getByUf.invalidate({ uf: selectedUf });
+      trpcUtils.setup.itcmd.listUfs.invalidate();
+      trpcUtils.setup.itcmd.getByUf.invalidate({ uf: selectedUf });
     },
-    onError: (err) => toast.error(`Erro ao salvar: ${err.message}`),
+    onError: (err) => toast.error(`Erro ao salvar: ${errorMessage(err)}`),
   });
 
   const serverBrackets = ufQuery.data?.brackets ?? [];
@@ -32,10 +32,10 @@ export function useItcmdPolicySync({ selectedUf }: Props) {
     unitName: string,
     unitValue: string
   ) => {
-    const payload = brackets.map((b, idx) => ({
+    const payload = brackets.map((bracket, idx) => ({
       bracketOrder: idx + 1,
-      limitValue: b.limitValue,
-      rate: b.rate,
+      limitValue: bracket.limitValue,
+      rate: bracket.rate,
       accumulatedTax: 0,
       deductionValue: 0,
       indexedUnitName: unitName.trim() || null,

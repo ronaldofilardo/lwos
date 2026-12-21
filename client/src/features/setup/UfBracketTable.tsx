@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Edit2 } from "lucide-react";
+import { Trash2, Edit2 } from "lucide-react";
 import { UfBracketFormData } from "./types";
 import { UfIndexedUnitHeader } from "./UfIndexedUnitHeader";
 
@@ -41,15 +41,15 @@ export function UfBracketTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-lucathi-line/60">
-            {brackets.map((b, idx) => (
+            {brackets.map((bracket, idx) => (
               <tr key={idx} className="hover:bg-lucathi-mist/20">
                 <td className="px-4 py-3 font-medium text-lucathi-navy">{idx + 1}ª Faixa</td>
                 <td className="px-4 py-3">
-                  {b.limitValue >= 900000000
+                  {bracket.limitValue >= 900000000
                     ? "Acima da faixa anterior (Sem teto)"
-                    : `${b.limitValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${indexedUnitName ? `(${indexedUnitName})` : "R$"}`}
+                    : `${bracket.limitValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} ${indexedUnitName ? `(${indexedUnitName})` : "R$"}`}
                 </td>
-                <td className="px-4 py-3 font-semibold text-lucathi-ink">{b.rate}%</td>
+                <td className="px-4 py-3 font-semibold text-lucathi-ink">{bracket.rate}%</td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
                     <Button size="icon" variant="ghost" className="size-7" onClick={() => onEdit(idx)}>

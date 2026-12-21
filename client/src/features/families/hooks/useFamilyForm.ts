@@ -3,9 +3,9 @@ import type { FamilyFormData } from "../types";
 
 const initial: FamilyFormData = { name: "", notes: "", objectives: [] };
 
-export function useFamilyForm(onSubmit: (data: FamilyFormData) => Promise<unknown>) {
-  const [data, setData] = useState(initial);
+export function useFamilyForm(onSubmit: (payload: FamilyFormData) => Promise<unknown>) {
+  const [formValues, setFormValues] = useState(initial);
   const [submitting, setSubmitting] = useState(false);
-  const submit = async () => { setSubmitting(true); try { await onSubmit(data); setData(initial); } finally { setSubmitting(false); } };
-  return { data, setData, submitting, submit };
+  const submit = async () => { setSubmitting(true); try { await onSubmit(formValues); setFormValues(initial); } finally { setSubmitting(false); } };
+  return { formValues, setFormValues, submitting, submit };
 }

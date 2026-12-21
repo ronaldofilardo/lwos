@@ -1,6 +1,6 @@
 import { Circle, TriangleAlert, OctagonAlert, ShieldAlert } from "lucide-react";
 import { buildEncumbranceView } from "../propertyCardView";
-import { encumbranceSeverity, type EncumbranceSeverity } from "../types";
+import { type EncumbranceSeverity } from "../types";
 
 const severityStyles: Record<
   EncumbranceSeverity,

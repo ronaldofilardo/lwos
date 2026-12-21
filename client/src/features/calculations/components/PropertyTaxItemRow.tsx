@@ -83,7 +83,7 @@ export function PropertyTaxItemRow({
         <PaybackBadge years={row.paybackYears} isRental={row.isRental} />
       </TableCell>
 
-      <TableCell className="text-right" onClick={e => e.stopPropagation()}>
+      <TableCell className="text-right" onClick={event => event.stopPropagation()}>
         <Button
           variant="outline"
           size="sm"

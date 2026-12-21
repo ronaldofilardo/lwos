@@ -19,7 +19,7 @@ export function PersonForm({
   people?: PersonSummary[];
   initial?: Partial<PersonFormSubmit>;
   isEdit?: boolean;
-  onSubmit: (data: PersonFormSubmit) => Promise<unknown>;
+  onSubmit: (payload: PersonFormSubmit) => Promise<unknown>;
 }) {
   const state = usePersonFormState({ initial, people });
 

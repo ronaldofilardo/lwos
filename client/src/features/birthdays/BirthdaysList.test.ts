@@ -32,7 +32,7 @@ describe("BirthdaysList", () => {
     const columnPositions = columns.map(column => markup.indexOf(column));
 
     expect(columnPositions.every(position => position >= 0)).toBe(true);
-    expect(columnPositions).toEqual([...columnPositions].sort((a, b) => a - b));
+    expect(columnPositions).toEqual([...columnPositions].sort((left, right) => left - right));
     expect(markup).toContain(">Titular<");
     expect(markup).toContain(">Outros<");
     expect(markup).toContain(">30 anos<");

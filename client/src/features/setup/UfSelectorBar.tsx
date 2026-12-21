@@ -16,7 +16,7 @@ const REGIONS: Record<string, string[]> = {
 };
 
 export function UfSelectorBar({ selectedUf, onSelectUf, summaries }: Props) {
-  const summaryMap = new Map(summaries.map(s => [s.uf, s]));
+  const summaryMap = new Map(summaries.map(summary => [summary.uf, summary]));
 
   return (
     <div className="space-y-3 rounded-xl border border-lucathi-line/70 bg-lucathi-mist/40 p-4">
@@ -37,13 +37,13 @@ export function UfSelectorBar({ selectedUf, onSelectUf, summaries }: Props) {
             </span>
             <div className="flex flex-wrap gap-1">
               {ufs.map(uf => {
-                const s = summaryMap.get(uf);
+                const summary = summaryMap.get(uf);
                 const isSelected = selectedUf === uf;
                 const rateLabel =
-                  s && s.minRate === s.maxRate
-                    ? `${s.minRate}%`
-                    : s
-                      ? `${s.minRate}-${s.maxRate}%`
+                  summary && summary.minRate === summary.maxRate
+                    ? `${summary.minRate}%`
+                    : summary
+                      ? `${summary.minRate}-${summary.maxRate}%`
                       : "";
 
                 return (

@@ -40,7 +40,7 @@ function mockDb() {
     })),
   }));
   const values = vi.fn().mockImplementation((input: Row | Row[]) => {
-    if (Array.isArray(input)) state.rows.push(...input);
+    state.rows.push(...[input].flat());
     state.inserted.push(input as Row);
     return {
       onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
@@ -94,27 +94,14 @@ describe("company-details-repository", () => {
     idMocks.createId.mockReturnValue("novo-id");
   });
 
-  it("faz upsert convertendo números para decimal, derivando o valor estimado e limpando vazios", async () => {
+  it("faz upsert convertendo números para decimal e derivando valor estimado", async () => {
     const { db, state } = mockDb();
     databaseMocks.requireDatabase.mockResolvedValue(db);
-
     await upsertCompanyDetailsRecord({ companyId: "hold-1", fields });
-
-    const payload = state.inserted[0];
-    expect(payload).toMatchObject({
-      companyId: "hold-1",
-      capitalSocial: "100000.00",
-      shareQuantity: "1000.00",
-      // Derivado do balanço (10000+2000+3000+4000+1500 − 500 − 300 − 700); o
-      // valor enviado (250000) é ignorado.
-      estimatedMarketValue: "19000.00",
-      inventory: null,
-      administrator2: null,
-      uf: "SP",
-      societaryType: "LTDA",
-      taxRegime: "LUCRO_PRESUMIDO",
-      jurisdiction: null,
-      notes: "observação",
+    expect(state.inserted[0]).toMatchObject({
+      companyId: "hold-1", capitalSocial: "100000.00", shareQuantity: "1000.00",
+      estimatedMarketValue: "19000.00", inventory: null, administrator2: null,
+      uf: "SP", societaryType: "LTDA", taxRegime: "LUCRO_PRESUMIDO", jurisdiction: null, notes: "observação",
     });
     expect(db.insert).toHaveBeenCalledTimes(1);
   });
@@ -123,32 +110,18 @@ describe("company-details-repository", () => {
     const { db, state } = mockDb();
     state.rows = [{ companyId: "hold-1", nire: "123" }];
     databaseMocks.requireDatabase.mockResolvedValue(db);
-
-    const row = await getCompanyDetailsRecord("hold-1");
-    expect(row?.nire).toBe("123");
+    expect((await getCompanyDetailsRecord("hold-1"))?.nire).toBe("123");
   });
 });
 
 describe("computePerShare", () => {
   it("divide capital, PL e mercado pela quantidade de quotas", () => {
-    expect(
-      computePerShare({
-        capitalSocial: "100000",
-        equity: "50000",
-        estimatedMarketValue: "250000",
-        shareQuantity: "1000",
-      })
-    ).toEqual({ contabil: 100, patrimonial: 50, mercado: 250 });
+    expect(computePerShare({ capitalSocial: "100000", equity: "50000", estimatedMarketValue: "250000", shareQuantity: "1000" }))
+      .toEqual({ contabil: 100, patrimonial: 50, mercado: 250 });
   });
 
   it("devolve null quando não há quantidade de quotas", () => {
-    expect(
-      computePerShare({
-        capitalSocial: "100000",
-        equity: null,
-        estimatedMarketValue: undefined,
-        shareQuantity: null,
-      })
-    ).toEqual({ contabil: null, patrimonial: null, mercado: null });
+    expect(computePerShare({ capitalSocial: "100000", equity: null, estimatedMarketValue: undefined, shareQuantity: null }))
+      .toEqual({ contabil: null, patrimonial: null, mercado: null });
   });
 });

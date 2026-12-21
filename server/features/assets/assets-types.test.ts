@@ -21,7 +21,8 @@ describe("createAssetSchema", () => {
   });
 
   it("exige categoria — sem default de \"Outros\"/\"Investimentos\"", () => {
-    const { category: _category, ...withoutCategory } = base;
+    const withoutCategory = { ...base } as Record<string, unknown>;
+    delete withoutCategory.category;
     const parsed = createAssetSchema.safeParse(withoutCategory);
     expect(parsed.success).toBe(false);
   });
@@ -43,11 +44,12 @@ describe("createAssetSchema", () => {
     ).toBe(false);
   });
 
-  it("aceita as categorias offshore", () => {
-    for (const category of ["CONTA_CORRENTE_OFFSHORE", "INVESTIMENTOS_OFFSHORE"]) {
+  it.each(["CONTA_CORRENTE_OFFSHORE", "INVESTIMENTOS_OFFSHORE"])(
+    "aceita categoria offshore %s",
+    category => {
       expect(createAssetSchema.safeParse({ ...base, category }).success).toBe(true);
     }
-  });
+  );
 
   it("observações aceitam até 8000 caracteres", () => {
     expect(createAssetSchema.safeParse({ ...base, notes: "x".repeat(8000) }).success).toBe(true);
@@ -55,7 +57,8 @@ describe("createAssetSchema", () => {
   });
 
   it("exige responsável (ownerPersonId)", () => {
-    const { ownerPersonId: _owner, ...withoutOwner } = base;
+    const withoutOwner = { ...base } as Record<string, unknown>;
+    delete withoutOwner.ownerPersonId;
     expect(createAssetSchema.safeParse(withoutOwner).success).toBe(false);
   });
 
@@ -64,20 +67,11 @@ describe("createAssetSchema", () => {
     expect(createAssetSchema.safeParse({ ...base, description: "AB" }).success).toBe(true);
   });
 
-  it("aceita qualquer uma das 8 categorias da Fase 2", () => {
-    const categories = [
-      "ATIVOS_AGRO",
-      "CONTA_CORRENTE",
-      "CREDITO",
-      "DINHEIRO_ESPECIE",
-      "INVESTIMENTOS",
-      "OUTROS",
-      "SEMOVENTES",
-      "VEICULO_EMBARCACAO_AERONAVE",
-    ] as const;
-    for (const category of categories) {
-      expect(createAssetSchema.safeParse({ ...base, category }).success).toBe(true);
-    }
+  it.each([
+    "ATIVOS_AGRO", "CONTA_CORRENTE", "CREDITO", "DINHEIRO_ESPECIE",
+    "INVESTIMENTOS", "OUTROS", "SEMOVENTES", "VEICULO_EMBARCACAO_AERONAVE",
+  ] as const)("aceita a categoria %s da Fase 2", category => {
+    expect(createAssetSchema.safeParse({ ...base, category }).success).toBe(true);
   });
 });
 
@@ -92,7 +86,8 @@ describe("updateAssetSchema", () => {
     expect(
       updateAssetSchema.safeParse({ ...base, assetId: "a1", declaredValue: 0 }).success
     ).toBe(false);
-    const { ownerPersonId: _owner, ...withoutOwner } = base;
+    const withoutOwner = { ...base } as Record<string, unknown>;
+    delete withoutOwner.ownerPersonId;
     expect(
       updateAssetSchema.safeParse({ ...withoutOwner, assetId: "a1" }).success
     ).toBe(false);

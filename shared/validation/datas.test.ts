@@ -10,6 +10,7 @@ import {
   idadeEmAnosCompletos,
   formatarIdadeDecimal,
   formatDateOnlyBR,
+  formatTimestampDateBR,
   IDADE_MAXIMA_ANOS,
   hoje,
 } from "./datas";
@@ -103,5 +104,18 @@ describe("formatDateOnlyBR", () => {
   it("devolve o valor original quando a data está incompleta", () => {
     expect(formatDateOnlyBR("1985-02")).toBe("1985-02");
     expect(formatDateOnlyBR("abc")).toBe("abc");
+  });
+});
+
+describe("formatTimestampDateBR", () => {
+  it("converte UTC próximo à meia-noite para o dia correto em São Paulo", () => {
+    expect(formatTimestampDateBR("2026-03-10T01:30:00Z")).toBe("09/03/2026");
+    expect(formatTimestampDateBR(new Date("2026-03-10T15:00:00Z"))).toBe("10/03/2026");
+  });
+
+  it("trata valores vazios e inválidos sem lançar erro", () => {
+    expect(formatTimestampDateBR(null)).toBe("");
+    expect(formatTimestampDateBR(undefined)).toBe("");
+    expect(formatTimestampDateBR("data-invalida")).toBe("data-invalida");
   });
 });

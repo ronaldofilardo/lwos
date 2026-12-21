@@ -43,13 +43,13 @@ describe("itcmd-multistate", () => {
     expect(res.effectiveRate).toBe(4.0);
     expect(res.byState).toHaveLength(3);
 
-    const spImovel = res.byState.find(s => s.uf === "SP" && s.scope.includes("imóvel"));
+    const spImovel = res.byState.find(entry => entry.uf === "SP" && entry.scope.includes("imóvel"));
     expect(spImovel?.taxAmount).toBe(40000);
 
-    const rjImovel = res.byState.find(s => s.uf === "RJ");
+    const rjImovel = res.byState.find(entry => entry.uf === "RJ");
     expect(rjImovel?.taxAmount).toBe(12000);
 
-    const mobile = res.byState.find(s => s.scope.includes("Sociedades"));
+    const mobile = res.byState.find(entry => entry.scope.includes("Sociedades"));
     expect(mobile?.taxAmount).toBe(80000);
   });
 });

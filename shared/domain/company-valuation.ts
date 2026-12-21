@@ -1,3 +1,4 @@
+import { round2 } from "../validation/dinheiro";
 /**
  * Valoração da sociedade (fonte única para cliente e servidor).
  *
@@ -51,7 +52,7 @@ export type ValuationTriple = {
   mercado: number | null;
 };
 
-const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
 
 /** "100000.00" / 100000 → 100000; vazio, null ou inválido → null. */
 export function toNumberOrNull(value: Num): number | null {

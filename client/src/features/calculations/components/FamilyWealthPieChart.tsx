@@ -26,7 +26,7 @@ export function FamilyWealthPieChart({
 }: {
   wealth: WealthBreakdown;
 }) {
-  const data = CATEGORIES.map(category => ({
+  const chartSlices = CATEGORIES.map(category => ({
     key: category.key,
     label: category.label,
     value: wealth[category.key],
@@ -51,7 +51,7 @@ export function FamilyWealthPieChart({
             }
           />
           <Pie
-            data={data}
+            data={chartSlices}
             dataKey="value"
             nameKey="key"
             innerRadius={55}
@@ -59,26 +59,26 @@ export function FamilyWealthPieChart({
             paddingAngle={2}
             strokeWidth={1}
           >
-            {data.map(item => (
-              <Cell key={item.key} fill={item.fill} />
+            {chartSlices.map(slice => (
+              <Cell key={slice.key} fill={slice.fill} />
             ))}
           </Pie>
         </PieChart>
       </ChartContainer>
       <ul className="mt-2 space-y-1.5">
-        {data.map(item => (
-          <li key={item.key} className="flex items-center justify-between gap-3 text-sm">
+        {chartSlices.map(slice => (
+          <li key={slice.key} className="flex items-center justify-between gap-3 text-sm">
             <span className="flex items-center gap-2 text-lucathi-gray">
               <span
                 className="size-2.5 rounded-full"
-                style={{ backgroundColor: item.fill }}
+                style={{ backgroundColor: slice.fill }}
               />
-              {item.label}
+              {slice.label}
             </span>
             <span className="text-lucathi-navy">
-              {formatBRL(item.value) ?? "R$ 0,00"}
+              {formatBRL(slice.value) ?? "R$ 0,00"}
               <span className="ml-2 text-xs text-lucathi-gray">
-                {percent(item.value).toLocaleString("pt-BR", {
+                {percent(slice.value).toLocaleString("pt-BR", {
                   maximumFractionDigits: 1,
                 })}
                 %

@@ -18,27 +18,29 @@ export function UfIndexedUnitHeader({
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-lucathi-line/70 bg-card p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div>
-          <label className="text-[11px] font-medium text-lucathi-gray">
+          <label htmlFor="indexedUnitName" className="text-[11px] font-medium text-lucathi-gray">
             Unidade Indexada (opcional)
           </label>
           <input
+            id="indexedUnitName"
             type="text"
             placeholder="Ex: UFESP, UFIR-RJ"
             value={indexedUnitName}
-            onChange={e => onIndexedUnitChange(e.target.value, indexedUnitValue)}
+            onChange={event => onIndexedUnitChange(event.target.value, indexedUnitValue)}
             className="mt-1 block h-8 rounded-lg border border-lucathi-line px-2 text-xs text-lucathi-navy"
           />
         </div>
         <div>
-          <label className="text-[11px] font-medium text-lucathi-gray">
+          <label htmlFor="indexedUnitValue" className="text-[11px] font-medium text-lucathi-gray">
             Valor da Unidade em R$
           </label>
           <input
+            id="indexedUnitValue"
             type="number"
             step="any"
             placeholder="Ex: 35.36"
             value={indexedUnitValue}
-            onChange={e => onIndexedUnitChange(indexedUnitName, e.target.value)}
+            onChange={event => onIndexedUnitChange(indexedUnitName, event.target.value)}
             className="mt-1 block h-8 w-28 rounded-lg border border-lucathi-line px-2 text-xs text-lucathi-navy"
           />
         </div>

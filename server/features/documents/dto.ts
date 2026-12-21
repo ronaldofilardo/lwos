@@ -1,4 +1,3 @@
-import type { DocumentRow, DocumentVersionRow } from "./types";
 import type { DocumentEntity } from "./document-types";
 
 export interface DocumentDTO {

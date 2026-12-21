@@ -36,23 +36,23 @@ interface DocRowItemProps {
 }
 
 export function DocRowItem({ doc, personName }: DocRowItemProps) {
-  const info = statusInfo(doc.status);
-  const Icon = info.icon;
+  const statusMeta = statusInfo(doc.status);
+  const Icon = statusMeta.icon;
 
   return (
     <li
       className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${
-        info.resolved
+        statusMeta.resolved
           ? "border-lucathi-line/60 bg-card/60 opacity-55"
           : doc.status === "REJEITADO"
             ? "border-status-danger-border bg-status-danger-bg/60"
             : "border-lucathi-navy/20 bg-card"
       }`}
-      title={info.resolved ? "Concluído — item opaco" : undefined}
+      title={statusMeta.resolved ? "Concluído — item opaco" : undefined}
     >
-      <Icon className={`mt-0.5 size-4 shrink-0 ${info.iconClass}`} />
+      <Icon className={`mt-0.5 size-4 shrink-0 ${statusMeta.iconClass}`} />
       <div className="min-w-0 flex-1">
-        <p className={`truncate text-xs font-medium ${info.resolved ? "text-lucathi-gray" : "text-lucathi-navy"}`}>
+        <p className={`truncate text-xs font-medium ${statusMeta.resolved ? "text-lucathi-gray" : "text-lucathi-navy"}`}>
           {doc.category}
           {personName ? <span className="ml-1.5 font-normal text-lucathi-gray">· {personName}</span> : null}
         </p>
@@ -64,7 +64,7 @@ export function DocRowItem({ doc, personName }: DocRowItemProps) {
         ) : null}
       </div>
       <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-lucathi-gray font-subtitle">
-        {info.label}
+        {statusMeta.label}
       </span>
     </li>
   );

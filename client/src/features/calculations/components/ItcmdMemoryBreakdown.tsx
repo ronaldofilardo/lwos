@@ -40,16 +40,16 @@ export function ItcmdMemoryBreakdown({
             </tr>
           </thead>
           <tbody className="divide-y divide-lucathi-line/50">
-            {slices.map(s => (
-              <tr key={s.order} className="hover:bg-lucathi-mist/20">
-                <td className="px-3.5 py-2.5 font-medium text-lucathi-navy">{s.order}ª Faixa</td>
+            {slices.map(slice => (
+              <tr key={slice.order} className="hover:bg-lucathi-mist/20">
+                <td className="px-3.5 py-2.5 font-medium text-lucathi-navy">{slice.order}ª Faixa</td>
                 <td className="px-3.5 py-2.5 text-lucathi-gray">
-                  {formatBrl(s.fromValue)} até {formatBrl(s.toValue)}
+                  {formatBrl(slice.fromValue)} até {formatBrl(slice.toValue)}
                 </td>
-                <td className="px-3.5 py-2.5 font-medium text-lucathi-ink">{formatBrl(s.sliceBase)}</td>
-                <td className="px-3.5 py-2.5 font-semibold text-lucathi-navy">{s.rate}%</td>
+                <td className="px-3.5 py-2.5 font-medium text-lucathi-ink">{formatBrl(slice.sliceBase)}</td>
+                <td className="px-3.5 py-2.5 font-semibold text-lucathi-navy">{slice.rate}%</td>
                 <td className="px-3.5 py-2.5 text-right font-semibold text-lucathi-ink">
-                  {formatBrl(s.taxAmount)}
+                  {formatBrl(slice.taxAmount)}
                 </td>
               </tr>
             ))}

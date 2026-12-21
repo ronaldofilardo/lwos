@@ -21,7 +21,7 @@ export function PropertyRuralFields({
             id={id}
             className={inputClass}
             value={values.ccir}
-            onChange={e => set({ ccir: e.target.value })}
+            onChange={event => set({ ccir: event.target.value })}
             placeholder={copy.ccir.placeholder}
           />
         )}
@@ -32,7 +32,7 @@ export function PropertyRuralFields({
             id={id}
             className={inputClass}
             value={values.nirf}
-            onChange={e => set({ nirf: e.target.value })}
+            onChange={event => set({ nirf: event.target.value })}
             placeholder={copy.nirf.placeholder}
           />
         )}

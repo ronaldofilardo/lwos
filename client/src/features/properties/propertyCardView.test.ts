@@ -27,8 +27,8 @@ describe("buildPropertyValueLines (item 5.7)", () => {
       marketValue: "1500000.00",
       irpfBalanceValue: "1000000.00",
     });
-    expect(lines.map(l => l.key)).toEqual(["irpf", "mercado", "venal"]);
-    expect(lines.map(l => `${l.label}: ${l.value}`)).toEqual([
+    expect(lines.map(line => line.key)).toEqual(["irpf", "mercado", "venal"]);
+    expect(lines.map(line => `${line.label}: ${line.value}`)).toEqual([
       "Valor IRPF/balanço: R$ 1.000.000,00",
       "Valor de mercado: R$ 1.500.000,00",
       "Valor venal: R$ 1.200.000,00",

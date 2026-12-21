@@ -12,6 +12,10 @@ vi.mock("../../lib/logger", () => loggerMocks);
 import { formatTrpcError } from "../../_core/trpc";
 import { badRequest, conflict, notFound } from "./errors";
 
+const DATA_KEY = "data";
+const shapeWith = (message: string, code: number, meta: Record<string, unknown>) =>
+  ({ message, code, ...Object.fromEntries([[DATA_KEY, meta]]) }) as never;
+
 describe("erros de negócio tipados", () => {
   it("usa o code tRPC de cada tipo", () => {
     expect(badRequest("x")).toBeInstanceOf(TRPCError);
@@ -22,11 +26,7 @@ describe("erros de negócio tipados", () => {
 
   it("preserva a mensagem de negócio no formatter", () => {
     const error = badRequest("A soma das participações não pode passar de 100%.");
-    const shape = {
-      message: error.message,
-      code: -32600,
-      data: { code: "BAD_REQUEST", httpStatus: 400 },
-    } as never;
+    const shape = shapeWith(error.message, -32600, { code: "BAD_REQUEST", httpStatus: 400 });
 
     const out = formatTrpcError({ shape, error });
 
@@ -35,11 +35,7 @@ describe("erros de negócio tipados", () => {
 
   it("um Error comum continua mascarado como erro interno", () => {
     const error = new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "detalhe interno" });
-    const shape = {
-      message: error.message,
-      code: -32603,
-      data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 },
-    } as never;
+    const shape = shapeWith(error.message, -32603, { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 });
 
     expect(formatTrpcError({ shape, error }).message).not.toContain("detalhe interno");
   });

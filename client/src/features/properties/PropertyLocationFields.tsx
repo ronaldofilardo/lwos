@@ -23,7 +23,7 @@ export function PropertyLocationFields({
             id={id}
             className={inputClass}
             value={values.description}
-            onChange={e => set({ description: e.target.value })}
+            onChange={event => set({ description: event.target.value })}
             placeholder={copy.description.placeholder}
           />
         )}
@@ -34,12 +34,12 @@ export function PropertyLocationFields({
         <PropertyCepField values={values} onChange={onChange} />
         <LabeledField label={copy.city.label}>
           {id => (
-            <Input id={id} className={inputClass} value={values.propertyCity} onChange={e => set({ propertyCity: e.target.value })} placeholder={copy.city.placeholder} />
+            <Input id={id} className={inputClass} value={values.propertyCity} onChange={event => set({ propertyCity: event.target.value })} placeholder={copy.city.placeholder} />
           )}
         </LabeledField>
         <LabeledField label={copy.uf.label}>
           {id => (
-            <select id={id} value={values.uf} onChange={e => set({ uf: e.target.value })} className={selectClass}>
+            <select id={id} value={values.uf} onChange={event => set({ uf: event.target.value })} className={selectClass}>
               <option value="">{copy.uf.placeholder}</option>
               {UFS.map(uf => (<option key={uf} value={uf}>{uf}</option>))}
             </select>
@@ -56,14 +56,14 @@ export function PropertyLocationFields({
               className={inputClass}
               title={values.street || undefined}
               value={values.street ?? ""}
-              onChange={e => set({ street: e.target.value })}
+              onChange={event => set({ street: event.target.value })}
               placeholder={copy.street.placeholder}
             />
           )}
         </LabeledField>
         <LabeledField label={copy.streetNumber.label}>
           {id => (
-            <Input id={id} className={inputClass} value={values.streetNumber ?? ""} onChange={e => set({ streetNumber: e.target.value })} placeholder={copy.streetNumber.placeholder} />
+            <Input id={id} className={inputClass} value={values.streetNumber ?? ""} onChange={event => set({ streetNumber: event.target.value })} placeholder={copy.streetNumber.placeholder} />
           )}
         </LabeledField>
       </div>
@@ -77,14 +77,14 @@ export function PropertyLocationFields({
               className={inputClass}
               title={values.neighborhood || undefined}
               value={values.neighborhood ?? ""}
-              onChange={e => set({ neighborhood: e.target.value })}
+              onChange={event => set({ neighborhood: event.target.value })}
               placeholder={copy.neighborhood.placeholder}
             />
           )}
         </LabeledField>
         <LabeledField label={copy.kind.label}>
           {id => (
-            <select id={id} value={values.kind} onChange={e => set({ kind: e.target.value as PropertyFormValues["kind"] })} className={selectClass}>
+            <select id={id} value={values.kind} onChange={event => set({ kind: event.target.value as PropertyFormValues["kind"] })} className={selectClass}>
               <option value="">{copy.kind.placeholder}</option>
               <option value="URBANO">Urbano</option>
               <option value="RURAL">Rural</option>

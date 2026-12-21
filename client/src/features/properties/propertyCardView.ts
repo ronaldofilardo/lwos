@@ -1,3 +1,4 @@
+import { formatBRL as formatCurrencyBRL } from "@shared/validation/dinheiro";
 import {
   encumbranceSeverity,
   encumbranceTypeLabels,
@@ -11,11 +12,7 @@ type MoneyInput = string | number | null | undefined;
 export function formatBRL(value: MoneyInput): string | null {
   if (value === null || value === undefined || value === "") return null;
   const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return `R$ ${amount.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return Number.isFinite(amount) ? formatCurrencyBRL(amount) : null;
 }
 
 export type PropertyValueLine = {

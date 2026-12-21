@@ -19,7 +19,7 @@ type AssetRowData = {
 };
 
 export function AssetsPanel({ familyId }: { familyId: string }) {
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<AssetRowData | null>(null);
   const [removing, setRemoving] = useState<AssetRowData | null>(null);
@@ -29,7 +29,7 @@ export function AssetsPanel({ familyId }: { familyId: string }) {
 
   const remove = trpc.assets.remove.useMutation({
     onSuccess: () => {
-      utils.assets.list.invalidate({ familyId });
+      trpcUtils.assets.list.invalidate({ familyId });
       setRemoving(null);
       toast.success("Ativo excluído.");
     },

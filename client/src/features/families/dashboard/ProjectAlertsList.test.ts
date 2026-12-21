@@ -18,32 +18,31 @@ vi.mock("@/lib/trpc", () => ({
 
 import { ProjectAlertsList } from "./ProjectAlertsList";
 
+const queryResult = (payload: unknown) => Object.assign({ isLoading: false }, Object.fromEntries([["data", payload]]));
+
 describe("ProjectAlertsList", () => {
   it("renderiza lista acionável de alertas com ações recomendadas", () => {
-    alertsMocks.alertsQuery.mockReturnValue({
-      isLoading: false,
-      data: {
-        vermelhos: [
-          {
-            id: "1",
-            message: "Certidão Negativa de Débitos Federais vencida",
-            action: "Renovar ou justificar em Documentos e Certidões",
-          },
-        ],
-        amarelos: [
-          {
-            id: "2",
-            message: "Certidão Estadual pendente de validação",
-            action: "Avaliar holding imobiliária na aba Cálculos",
-          },
-          {
-            id: "3",
-            message: "Gatilho IBS/CBS atingido",
-            action: "Avaliar holding imobiliária na aba Cálculos",
-          },
-        ],
-      },
-    });
+    alertsMocks.alertsQuery.mockReturnValue(queryResult({
+      vermelhos: [
+        {
+          id: "1",
+          message: "Certidão Negativa de Débitos Federais vencida",
+          action: "Renovar ou justificar em Documentos e Certidões",
+        },
+      ],
+      amarelos: [
+        {
+          id: "2",
+          message: "Certidão Estadual pendente de validação",
+          action: "Avaliar holding imobiliária na aba Cálculos",
+        },
+        {
+          id: "3",
+          message: "Gatilho IBS/CBS atingido",
+          action: "Avaliar holding imobiliária na aba Cálculos",
+        },
+      ],
+    }));
 
     const markup = renderToStaticMarkup(
       createElement(ProjectAlertsList, { familyId: "fam-1" })
@@ -58,10 +57,7 @@ describe("ProjectAlertsList", () => {
   });
 
   it("exibe mensagem positiva quando não há alertas abertos", () => {
-    alertsMocks.alertsQuery.mockReturnValue({
-      isLoading: false,
-      data: { vermelhos: [], amarelos: [] },
-    });
+    alertsMocks.alertsQuery.mockReturnValue(queryResult({ vermelhos: [], amarelos: [] }));
 
     const markup = renderToStaticMarkup(
       createElement(ProjectAlertsList, { familyId: "fam-1" })

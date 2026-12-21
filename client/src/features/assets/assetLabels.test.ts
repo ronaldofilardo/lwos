@@ -15,10 +15,11 @@ import {
 } from "./assetLabels";
 
 describe("categorias de ativo", () => {
-  it("toda categoria tem rótulo e inclui as duas offshore", () => {
-    for (const value of ASSET_CATEGORY_VALUES) {
-      expect(ASSET_CATEGORY_LABELS[value]).toBeTruthy();
-    }
+  it.each(ASSET_CATEGORY_VALUES)("categoria %s possui rótulo", value => {
+    expect(ASSET_CATEGORY_LABELS[value]).toBeTruthy();
+  });
+
+  it("inclui as duas categorias offshore", () => {
     expect(assetCategoryLabel("CONTA_CORRENTE_OFFSHORE")).toBe("Conta Corrente Offshore");
     expect(assetCategoryLabel("INVESTIMENTOS_OFFSHORE")).toBe("Investimentos Offshore");
   });

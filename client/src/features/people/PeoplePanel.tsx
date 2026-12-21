@@ -2,57 +2,34 @@ import { useState } from "react";
 import { UsersRound, UserPlus } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { PersonForm, type PersonFormSubmit } from "./common/PersonForm";
-import { usePeople } from "./hooks/usePeople";
-import { AlertIndicator } from "@/features/alerts/AlertIndicator";
-import { levelFor, reasonsFor } from "@/features/alerts/alerts";
-import { useProjectAlerts } from "@/features/alerts/useProjectAlerts";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { canEdit } from "@shared/domain/permissions";
-import { PersonRow, type PersonRow as PersonRowData } from "./common/PersonRow";
+import { useProjectAlerts } from "@/features/alerts/useProjectAlerts";
 import { DeletePersonDialog } from "./common/DeletePersonDialog";
-import { VinculoBadge } from "./common/VinculoBadge";
+import { PersonForm } from "./common/PersonForm";
+import { PersonRow, type PersonRow as PersonRowModel } from "./common/PersonRow";
+import { usePeople } from "./hooks/usePeople";
 
 export function PeoplePanel({ familyId }: { familyId: string }) {
   const { user } = useAuth();
   const {
-    people,
-    loading,
-    addPerson,
-    creating,
-    updatePerson,
-    updating,
-    removePerson,
-    removing,
-    markPrimary,
-    markingPrimary,
+    people, loading, addPerson, creating, updatePerson, updating,
+    removePerson, removing, markPrimary, markingPrimary,
   } = usePeople(familyId);
   const { bySubject, reasonsBySubject } = useProjectAlerts(familyId);
   const canEditFlag = canEdit(user?.role);
   const [createOpen, setCreateOpen] = useState(false);
-  const [editing, setEditing] = useState<PersonRowData | null>(null);
-  const [deleting, setDeleting] = useState<PersonRowData | null>(null);
+  const [editing, setEditing] = useState<PersonRowModel | null>(null);
+  const [deleting, setDeleting] = useState<PersonRowModel | null>(null);
 
-  const parentName = (personId: string | null) => {
-    if (!personId) return null;
-    return people.find(p => p.id === personId)?.fullName ?? null;
-  };
+  const typedPeople = people as PersonRowModel[];
 
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <UsersRound className="size-5 text-lucathi-navy" />
-          <div>
-            <h2 className="font-display text-2xl text-lucathi-navy">Família</h2>
-          </div>
+          <h2 className="font-display text-2xl text-lucathi-navy">Família</h2>
         </div>
         {canEditFlag ? (
           <Button size="sm" className="bg-lucathi-deep hover:bg-primary" onClick={() => setCreateOpen(true)}>
@@ -64,19 +41,13 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
       <div className="mt-5 space-y-2">
         {loading ? (
           <p className="text-sm text-lucathi-gray">Carregando pessoas…</p>
-        ) : people.length ? (
-          people.map(person => (
+        ) : typedPeople.length ? (
+          typedPeople.map(person => (
             <PersonRow
-              key={person.id}
-              person={person as any}
-              people={people as any}
-              bySubject={bySubject ?? {}}
-              reasonsBySubject={reasonsBySubject ?? {}}
-              canEdit={canEditFlag}
-              onEdit={setEditing}
-              onDelete={setDeleting}
-              onSetPrimary={markPrimary}
-              markingPrimary={markingPrimary}
+              key={person.id} person={person} people={typedPeople}
+              bySubject={bySubject ?? {}} reasonsBySubject={reasonsBySubject ?? {}}
+              canEdit={canEditFlag} onEdit={setEditing} onDelete={setDeleting}
+              onSetPrimary={markPrimary} markingPrimary={markingPrimary}
             />
           ))
         ) : (
@@ -91,18 +62,13 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
             <DialogDescription>Cadastro com validação de CPF, nascimento e endereço.</DialogDescription>
           </DialogHeader>
           <PersonForm
-            key="novo"
-            disabled={creating}
-            people={people as any}
-            onSubmit={async data => {
-              await addPerson(data);
-              setCreateOpen(false);
-            }}
+            key="novo" disabled={creating} people={typedPeople}
+            onSubmit={async payload => { await addPerson(payload); setCreateOpen(false); }}
           />
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(editing)} onOpenChange={o => !o && setEditing(null)}>
+      <Dialog open={Boolean(editing)} onOpenChange={open => !open && setEditing(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Editar {editing?.fullName}</DialogTitle>
@@ -110,26 +76,15 @@ export function PeoplePanel({ familyId }: { familyId: string }) {
           </DialogHeader>
           {editing ? (
             <PersonForm
-              key={editing.id}
-              isEdit
-              disabled={updating}
-              people={people as any}
-              initial={editing as any}
-              onSubmit={async data => {
-                await updatePerson({ ...data, personId: editing.id });
-                setEditing(null);
-              }}
+              key={editing.id} isEdit disabled={updating} people={typedPeople}
+              initial={Object.fromEntries(Object.entries(editing).map(([key, val]) => [key, val ?? undefined]))}
+              onSubmit={async payload => { await updatePerson({ ...payload, personId: editing.id }); setEditing(null); }}
             />
           ) : null}
         </DialogContent>
       </Dialog>
 
-      <DeletePersonDialog
-        person={deleting}
-        onClose={() => setDeleting(null)}
-        onConfirm={personId => removePerson(personId)}
-        removing={removing}
-      />
+      <DeletePersonDialog person={deleting} onClose={() => setDeleting(null)} onConfirm={personId => removePerson(personId)} removing={removing} />
     </section>
   );
 }

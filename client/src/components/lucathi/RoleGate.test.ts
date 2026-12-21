@@ -17,8 +17,15 @@ const ALLOW = ["SOCIO", "ANALISTA"] as readonly AppRole[];
 
 /** Renderiza o gate com um papel fixo (SSR não roda o useEffect do redirect). */
 function renderRoleGate(role: AppRole | null, loading = false) {
+  const userByRole = new Map<AppRole | null, { name: string; role: AppRole } | null>([
+    [null, null],
+    ["SOCIO", { name: "Teste", role: "SOCIO" }],
+    ["ANALISTA", { name: "Teste", role: "ANALISTA" }],
+    ["ADMIN", { name: "Teste", role: "ADMIN" }],
+    ["CLIENTE", { name: "Teste", role: "CLIENTE" }],
+  ]);
   roleGateMocks.useAuth.mockReturnValue({
-    user: role ? { name: "Teste", role } : null,
+    user: userByRole.get(role) ?? null,
     loading,
   });
   roleGateMocks.useLocation.mockReturnValue(["/", vi.fn()]);

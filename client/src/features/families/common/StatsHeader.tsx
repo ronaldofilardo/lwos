@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { FileStack } from "lucide-react";
 import { isResolvedDocumentStatus } from "@shared/domain/document-status";
 
 interface StatsHeaderProps {
@@ -18,9 +17,9 @@ export function StatsHeader({ documents }: StatsHeaderProps) {
     let resolved = 0;
     let rejected = 0;
     let pending = 0;
-    for (const d of docs) {
-      if (isResolvedDocumentStatus(d.status)) resolved++;
-      else if (d.status === "REJEITADO") rejected++;
+    for (const doc of docs) {
+      if (isResolvedDocumentStatus(doc.status)) resolved++;
+      else if (doc.status === "REJEITADO") rejected++;
       else pending++;
     }
     return { total: docs.length, resolved, rejected, pending };

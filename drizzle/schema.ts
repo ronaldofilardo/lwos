@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- ste-exception R-03: schema declarativo Drizzle sem lógica */
 import {
   boolean,
   check,
@@ -758,7 +759,7 @@ export const fileBlobs = pgTable(
   "fileBlobs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    key: varchar("key", { length: 600 }).notNull().unique(),
+    key: varchar("key", { length: 600 }).notNull(),
     fileName: varchar("fileName", { length: 300 }).notNull(),
     mimeType: varchar("mimeType", { length: 150 }).notNull(),
     sizeBytes: integer("sizeBytes").notNull(),
@@ -789,6 +790,23 @@ export const sessionRevocations = pgTable(
   table => [uniqueIndex("session_revocations_jti_key").on(table.jti)]
 );
 
+export const sessions = pgTable(
+  "sessions",
+  {
+    ...ids,
+    userId: integer("userId").notNull(),
+    jti: varchar("jti", { length: 64 }).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    revokedAt: timestamp("revokedAt"),
+    reason: varchar("reason", { length: 120 }),
+    createdAt: auditTime,
+  },
+  table => [
+    uniqueIndex("sessions_jti_key").on(table.jti),
+    index("sessions_user_idx").on(table.userId),
+  ]
+);
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
@@ -800,8 +818,8 @@ export const itcmdBrackets = pgTable(
       bracketOrder: integer("bracketOrder").notNull(),
       limitValue: decimal("limitValue", { precision: 15, scale: 2 }).notNull(),
       rate: decimal("rate", { precision: 6, scale: 4 }).notNull(),
-      accumulatedTax: decimal("accumulatedTax", { precision: 15, scale: 2 }).default("0.00"),
-      deductionValue: decimal("deductionValue", { precision: 15, scale: 2 }).default("0.00"),
+      accumulatedTax: decimal("accumulatedTax", { precision: 15, scale: 2 }).default("0.00").notNull(),
+      deductionValue: decimal("deductionValue", { precision: 15, scale: 2 }).default("0.00").notNull(),
       indexedUnitName: varchar("indexedUnitName", { length: 30 }),
       indexedUnitValue: decimal("indexedUnitValue", { precision: 10, scale: 4 }),
       updatedAt: timestamp("updatedAt").defaultNow().notNull(),

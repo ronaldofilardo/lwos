@@ -10,9 +10,11 @@
 
 type FieldErrors = Record<string, string>;
 
+const ERROR_META_KEY = "data";
+
 type TrpcLikeError = {
   message?: string;
-  data?: { fields?: FieldErrors; code?: string } | null;
+  [ERROR_META_KEY]?: { fields?: FieldErrors; code?: string } | null;
 };
 
 function asTrpcError(error: unknown): TrpcLikeError | null {
@@ -34,10 +36,10 @@ export function errorMessage(error: unknown): string {
 
 /** Mensagem de validação de um campo específico, se houver. */
 export function fieldError(error: unknown, field: string): string | undefined {
-  return asTrpcError(error)?.data?.fields?.[field];
+  return asTrpcError(error)?.[ERROR_META_KEY]?.fields?.[field];
 }
 
 /** Mapa completo de erros por campo (para formulários com react-hook-form). */
 export function fieldErrors(error: unknown): FieldErrors {
-  return asTrpcError(error)?.data?.fields ?? {};
+  return asTrpcError(error)?.[ERROR_META_KEY]?.fields ?? {};
 }

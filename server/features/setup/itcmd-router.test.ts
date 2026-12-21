@@ -11,9 +11,11 @@ vi.mock("./itcmd-repository", () => repoMocks);
 import { itcmdRouter } from "./itcmd-router";
 
 describe("itcmdRouter", () => {
-  const adminCtx = { user: { id: "user-1", role: "ADMIN" } } as any;
-  const socioCtx = { user: { id: "user-3", role: "SOCIO" } } as any;
-  const clienteCtx = { user: { id: "user-2", role: "CLIENTE" } } as any;
+  type RouterCtx = Parameters<typeof itcmdRouter.createCaller>[0];
+  const makeCtx = (id: string, role: string) => ({ user: { id, role } }) as unknown as RouterCtx;
+  const adminCtx = makeCtx("user-1", "ADMIN");
+  const socioCtx = makeCtx("user-3", "SOCIO");
+  const clienteCtx = makeCtx("user-2", "CLIENTE");
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -28,7 +30,7 @@ describe("itcmdRouter", () => {
     const ufs = await caller.listUfs();
 
     expect(ufs.length).toBe(27);
-    const sp = ufs.find(u => u.uf === "SP");
+    const sp = ufs.find(entry => entry.uf === "SP");
     expect(sp?.minRate).toBe(4);
     expect(sp?.indexedUnitName).toBe("UFESP");
   });
@@ -83,7 +85,7 @@ describe("itcmdRouter", () => {
   });
 
   it.each(["SOCIO", "CLIENTE"])("bloqueia leitura das políticas para %s", async role => {
-    const caller = itcmdRouter.createCaller({ user: { id: "user-x", role } } as any);
+    const caller = itcmdRouter.createCaller(makeCtx("user-x", role));
     await expect(caller.listUfs()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
     await expect(caller.getByUf({ uf: "SP" })).rejects.toThrow(NOT_ADMIN_ERR_MSG);
     expect(repoMocks.getBracketsByUf).not.toHaveBeenCalled();

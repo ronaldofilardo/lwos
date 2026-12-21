@@ -14,6 +14,9 @@ import {
   resetRateLimits,
 } from "./rateLimit";
 
+const repeat = (count: number, action: (idx: number) => void) =>
+  Array.from({ length: count }, (_, idx) => action(idx));
+
 describe("rateLimit", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -21,21 +24,21 @@ describe("rateLimit", () => {
   });
 
   it("bloqueia a tentativa acima do máximo na mesma janela", () => {
-    for (let i = 0; i < 10; i++) checkRateLimit("login", 10);
+    repeat(10, () => checkRateLimit("login", 10));
 
     expect(() => checkRateLimit("login", 10)).toThrow(RateLimitError);
     expect(() => checkRateLimit("login", 10)).toThrow("Muitas tentativas. Tente novamente mais tarde.");
   });
 
   it("mantém contadores independentes por chave", () => {
-    for (let i = 0; i < 10; i++) checkRateLimit("ip1", 10);
+    repeat(10, () => checkRateLimit("ip1", 10));
 
     expect(() => checkRateLimit("ip1", 10)).toThrow(RateLimitError);
     expect(() => checkRateLimit("ip2", 10)).not.toThrow();
   });
 
   it("reinicia a janela após windowMs", async () => {
-    for (let i = 0; i < 10; i++) checkRateLimit("janela", 10, 50);
+    repeat(10, () => checkRateLimit("janela", 10, 50));
     expect(() => checkRateLimit("janela", 10, 50)).toThrow(RateLimitError);
 
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -44,8 +47,8 @@ describe("rateLimit", () => {
   });
 
   it("resetRateLimit libera somente a chave informada", () => {
-    for (let i = 0; i < 10; i++) checkRateLimit("a", 10);
-    for (let i = 0; i < 10; i++) checkRateLimit("b", 10);
+    repeat(10, () => checkRateLimit("a", 10));
+    repeat(10, () => checkRateLimit("b", 10));
 
     resetRateLimit("a");
 
@@ -54,7 +57,7 @@ describe("rateLimit", () => {
   });
 
   it("resetRateLimits limpa todos os contadores", () => {
-    for (let i = 0; i < 10; i++) checkRateLimit("a", 10);
+    repeat(10, () => checkRateLimit("a", 10));
     expect(() => checkRateLimit("a", 10)).toThrow(RateLimitError);
 
     resetRateLimits();
@@ -63,10 +66,10 @@ describe("rateLimit", () => {
   });
 
   it("descarta a chave mais antiga quando excede RATE_LIMIT_MAX_KEYS", () => {
-    for (let i = 0; i < 10; i++) checkRateLimit("antiga", 10);
+    repeat(10, () => checkRateLimit("antiga", 10));
     expect(() => checkRateLimit("antiga", 10)).toThrow(RateLimitError);
 
-    for (let i = 0; i < RATE_LIMIT_MAX_KEYS; i++) checkRateLimit(`k${i}`, 10);
+    repeat(RATE_LIMIT_MAX_KEYS, idx => checkRateLimit(`k${idx}`, 10));
 
     expect(() => checkRateLimit("antiga", 10)).not.toThrow();
   });

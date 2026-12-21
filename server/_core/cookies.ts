@@ -1,7 +1,6 @@
-// @ts-nocheck
 import type { CookieOptions, Request } from "express";
 
-function isSecureRequest(req: Request) {
+function isSecureRequest(req: Request): boolean {
   if (req.protocol === "https") return true;
 
   const forwardedProto = req.headers["x-forwarded-proto"];
@@ -17,8 +16,6 @@ function isSecureRequest(req: Request) {
 export function getSessionCookieOptions(
   req: Request
 ): Pick<CookieOptions, "domain" | "httpOnly" | "path" | "sameSite" | "secure"> {
-  // sameSite: "lax" em todos os ambientes — CSRF-safe e funciona em
-  // iframes do portal do cliente (Vercel).
   return {
     httpOnly: true,
     path: "/",
@@ -26,4 +23,3 @@ export function getSessionCookieOptions(
     secure: isSecureRequest(req),
   };
 }
-

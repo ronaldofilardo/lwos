@@ -7,11 +7,12 @@ import { describe, expect, it } from "vitest";
 import { requiresReferenceDate } from "./balance-documents";
 
 describe("requiresReferenceDate", () => {
-  it("exige data-base em balanço, balancete e Balance Sheet de sociedade", () => {
-    for (const category of ["Balanço Fechado", "Balancete Atualizado", "Balance Sheet"]) {
+  it.each(["Balanço Fechado", "Balancete Atualizado", "Balance Sheet"])(
+    "exige data-base em %s de sociedade",
+    category => {
       expect(requiresReferenceDate({ entityType: "SOCIEDADE", category })).toBe(true);
     }
-  });
+  );
 
   it("não exige para outras categorias da sociedade", () => {
     expect(

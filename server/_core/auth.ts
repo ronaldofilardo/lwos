@@ -1,184 +1,103 @@
-// @ts-nocheck
-import { ForbiddenError } from "../../shared/_core/errors";
-import { COOKIE_NAME, SESSION_TTL_MS } from "../../shared/const";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { parse as parseCookieHeader } from "cookie";
-import type { Express, Request, Response } from "express";
-import { SignJWT, jwtVerify, type JWTHeaderParameters, type JWTPayload } from "jose";
+import type { Request } from "express";
+import { SignJWT, jwtVerify } from "jose";
+import { ForbiddenError } from "../../shared/_core/errors";
+import { COOKIE_NAME, SESSION_TTL_MS } from "../../shared/const";
 import type { User } from "../../drizzle/schema";
-import { createUser, getUserByEmail, getUserById, touchLastSignedIn, revokeSessionByJti } from "../db";
-import { getSessionCookieOptions } from "./cookies";
+import { createUser, getUserByEmail, getUserById, touchLastSignedIn } from "../db";
 import { ENV } from "./env";
-import { RateLimitError, checkRateLimit, resetRateLimit } from "./rateLimit";
+import { isActiveSession } from "./session-repository";
 
 const BCRYPT_ROUNDS = 12;
+const MIN_PASSWORD_LENGTH = 6;
 
-type SessionPayload = { userId: number; jti: string };
+export type SessionPayload = { userId: number; jti: string };
+export type SignedSession = { token: string; jti: string; expiresAt: Date };
 
-function getSessionSecret() {
+function getSessionSecret(): Uint8Array {
   if (!ENV.cookieSecret) {
     throw new Error("JWT_SECRET não configurado. Defina em .env.local.");
   }
   return new TextEncoder().encode(ENV.cookieSecret);
 }
 
-async function signSession(userId: number, expiresInMs = SESSION_TTL_MS): Promise<{ token: string; jti: string }> {
-  const expirationSeconds = Math.floor((Date.now() + expiresInMs) / 1000);
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function assertValidPassword(password: string): void {
+  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+  }
+}
+
+function assertValidEmail(email: string): void {
+  const isValid = typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!isValid) throw new Error("E-mail inválido.");
+}
+
+export async function signSession(userId: number, expiresInMs = SESSION_TTL_MS): Promise<SignedSession> {
+  const expiresAt = new Date(Date.now() + expiresInMs);
+  const expirationSeconds = Math.floor(expiresAt.getTime() / 1000);
   const jti = crypto.randomUUID();
   const token = await new SignJWT({ userId, jti })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setJti(jti)
     .setExpirationTime(expirationSeconds)
     .sign(getSessionSecret());
-  return { token, jti };
+  return { token, jti, expiresAt };
 }
 
-async function verifySession(cookieValue: string | undefined | null): Promise<SessionPayload | null> {
+export async function verifySession(cookieValue: string | undefined | null): Promise<SessionPayload | null> {
   if (!cookieValue) return null;
   try {
     const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
-    const { userId, jti } = payload as Record<string, unknown>;
+    const userId = payload.userId;
+    const jti = payload.jti;
     if (typeof userId !== "number" || typeof jti !== "string") return null;
-    // Verifica revogação (logout em outros dispositivos / suspeita).
-    const revoked = await revokeSessionByJti(jti);
-    if (revoked) return null;
+    const active = await isActiveSession(jti);
+    if (!active) return null;
     return { userId, jti };
   } catch {
     return null;
   }
 }
 
-function parseCookies(cookieHeader: string | undefined) {
-  if (!cookieHeader) return new Map<string, string>();
-  return new Map(Object.entries(parseCookieHeader(cookieHeader)));
-}
-
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-const MIN_PASSWORD_LENGTH = 6;
-
-function assertValidPassword(password: string) {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
-  }
-}
-
-function assertValidEmail(email: string) {
-  const isValid = typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  if (!isValid) throw new Error("E-mail inválido.");
-}
-
-/** Cria um novo usuário local com senha. Uso: cadastro/admin — não é auto-cadastro público por padrão. */
 export async function registerUser(input: { name: string; email: string; password: string }): Promise<User> {
   const email = normalizeEmail(input.email);
   assertValidEmail(email);
   assertValidPassword(input.password);
-
   const existing = await getUserByEmail(email);
   if (existing) throw new Error("Já existe um usuário com este e-mail.");
-
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-  const created = await createUser({
-    name: input.name?.trim() || null,
+  return createUser({
+    name: input.name.trim() || null,
     email,
     passwordHash,
     role: "CLIENTE",
     lastSignedIn: new Date(),
   });
-  return created;
 }
 
-/** Autentica email+senha e retorna o usuário, ou lança erro se inválido. */
 export async function loginWithPassword(email: string, password: string): Promise<User> {
   const user = await getUserByEmail(normalizeEmail(email));
   if (!user) throw new Error("E-mail ou senha inválidos.");
-
   const passwordMatches = await bcrypt.compare(password, user.passwordHash);
   if (!passwordMatches) throw new Error("E-mail ou senha inválidos.");
-
   await touchLastSignedIn(user.id);
   return user;
 }
 
-export function registerAuthRoutes(app: Express) {
-  const loginHandler = async (req: Request, res: Response) => {
-    const { email, password } = req.body ?? {};
-    if (typeof email !== "string" || typeof password !== "string") {
-      res.status(400).json({ error: "E-mail e senha são obrigatórios." });
-      return;
-    }
-
-    const ip = req.ip ?? "unknown";
-    const credKey = `login:cred:${ip}:${normalizeEmail(email)}`;
-    const ipKey = `login:ip:${ip}`;
-    try {
-      checkRateLimit(credKey, 10);
-      checkRateLimit(ipKey, 30);
-      const user = await loginWithPassword(email, password);
-      const { token, jti } = await signSession(user.id);
-      await revokeOtherSessions(user.id, jti);
-      const cookieOptions = getSessionCookieOptions(req);
-      res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
-      resetRateLimit(credKey);
-      resetRateLimit(ipKey);
-      res.json({ success: true });
-    } catch (error) {
-      if (error instanceof RateLimitError) {
-        res.status(429).json({ error: error.message });
-        return;
-      }
-      res.status(401).json({ error: error instanceof Error ? error.message : "Falha no login." });
-    }
-  };
-  app.post("/api/auth/login", loginHandler);
-  app.post("/auth/login", loginHandler);
-
-  const registerHandler = async (req: Request, res: Response) => {
-    const { name, email, password } = req.body ?? {};
-    if (typeof name !== "string" || typeof email !== "string" || typeof password !== "string") {
-      res.status(400).json({ error: "Nome, e-mail e senha são obrigatórios." });
-      return;
-    }
-
-    try {
-      checkRateLimit(`register:ip:${req.ip ?? "unknown"}`, 10);
-      const user = await registerUser({ name, email, password });
-      const { token, jti } = await signSession(user.id);
-      await revokeOtherSessions(user.id, jti);
-      const cookieOptions = getSessionCookieOptions(req);
-      res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
-      res.json({ success: true });
-    } catch (error) {
-      if (error instanceof RateLimitError) {
-        res.status(429).json({ error: error.message });
-        return;
-      }
-      res.status(400).json({ error: error instanceof Error ? error.message : "Falha no cadastro." });
-    }
-  };
-  app.post("/api/auth/register", registerHandler);
-  app.post("/auth/register", registerHandler);
-}
-
-/** Usado pelo contexto tRPC em cada request. */
 export async function authenticateRequest(req: Request): Promise<{ user: User; jti: string }> {
-  const cookies = parseCookies(req.headers.cookie);
-  const sessionToken = cookies.get(COOKIE_NAME);
-
-  const session = await verifySession(sessionToken);
+  const cookieHeader = req.headers.cookie;
+  const cookies = cookieHeader ? new Map(Object.entries(parseCookieHeader(cookieHeader))) : new Map<string, string>();
+  const session = await verifySession(cookies.get(COOKIE_NAME));
   if (!session) throw ForbiddenError("Sessão inválida ou ausente");
-
   const user = await getUserById(session.userId);
   if (!user) throw ForbiddenError("Usuário não encontrado");
-
   return { user, jti: session.jti };
 }
 
-/** Revoga todas as sessões do usuário exceto a sessão corrente (jti). */
-async function revokeOtherSessions(userId: number, currentJti: string) {
-  const { revokeUserSessions } = await import("../db");
-  await revokeUserSessions(userId, currentJti);
-}
-
+export { registerAuthRoutes } from "./auth-routes";

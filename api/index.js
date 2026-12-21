@@ -93,7 +93,7 @@ import {
   varchar
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-var ids, auditTime, updatedAtCol, civilStatusValues, maritalRegimeValues, documentStatusValues, assetCategoryValues, proposalStatusValues, leadStatusValues, vinculoValues, entityTypeValues, projectStatusValues, projectObjectiveValues, propertyKindValues, propertyUtilityValues, societaryTypeValues, taxRegimeValues, encumbranceTypeValues, certidaoScopeValues, certidaoTypeValues, certidaoStatusValues, companyJurisdictionValues, roleEnum, civilStatusEnum, maritalRegimeEnum, documentStatusEnum, assetCategoryEnum, leadStatusEnum, vinculoEnum, proposalStatusEnum, projectStatusEnum, projectObjectiveEnum, accessRoleEnum, entityTypeEnum, rightTypeEnum, propertyKindEnum, propertyUtilityEnum, encumbranceTypeEnum, societaryTypeEnum, taxRegimeEnum, ufEnum, certidaoScopeEnum, certidaoTypeEnum, certidaoStatusEnum, companyJurisdictionEnum, users, families, projects, projectObjectives, familyAccess, leads, people, documents, documentVersions, properties, propertyOwners, companies, companyStakeholders, otherAssets, certidoes, companyDetails, financialProposals, portalLinks, firstAccessLinks, lwrReports, auditLogs, fileBlobs, sessionRevocations, itcmdBrackets;
+var ids, auditTime, updatedAtCol, civilStatusValues, maritalRegimeValues, documentStatusValues, assetCategoryValues, proposalStatusValues, leadStatusValues, vinculoValues, entityTypeValues, projectStatusValues, projectObjectiveValues, propertyKindValues, propertyUtilityValues, societaryTypeValues, taxRegimeValues, encumbranceTypeValues, certidaoScopeValues, certidaoTypeValues, certidaoStatusValues, companyJurisdictionValues, roleEnum, civilStatusEnum, maritalRegimeEnum, documentStatusEnum, assetCategoryEnum, leadStatusEnum, vinculoEnum, proposalStatusEnum, projectStatusEnum, projectObjectiveEnum, accessRoleEnum, entityTypeEnum, rightTypeEnum, propertyKindEnum, propertyUtilityEnum, encumbranceTypeEnum, societaryTypeEnum, taxRegimeEnum, ufEnum, certidaoScopeEnum, certidaoTypeEnum, certidaoStatusEnum, companyJurisdictionEnum, users, families, projects, projectObjectives, familyAccess, leads, people, documents, documentVersions, properties, propertyOwners, companies, companyStakeholders, otherAssets, certidoes, companyDetails, financialProposals, portalLinks, firstAccessLinks, lwrReports, auditLogs, fileBlobs, sessionRevocations, sessions, itcmdBrackets;
 var init_schema = __esm({
   "drizzle/schema.ts"() {
     "use strict";
@@ -375,6 +375,8 @@ var init_schema = __esm({
         // Nome do cônjuge quando FILHO/NETO/BISNETO casado ou em união estável
         // (agregado representado na linha, sem pessoa própria).
         spouseName: varchar("spouseName", { length: 160 }),
+        // CPF do cônjuge de FILHO/NETO/BISNETO — opcional, sem criar Person separada.
+        spouseCpf: varchar("spouseCpf", { length: 20 }),
         // Fase 3: marca a pessoa titular/responsável da família — usada para
         // nomear a pasta de storage local (CPF do titular). Só uma pessoa por
         // família pode ser true — garantido pelo unique index parcial
@@ -753,7 +755,7 @@ var init_schema = __esm({
       "fileBlobs",
       {
         id: uuid("id").primaryKey().defaultRandom(),
-        key: varchar("key", { length: 600 }).notNull().unique(),
+        key: varchar("key", { length: 600 }).notNull(),
         fileName: varchar("fileName", { length: 300 }).notNull(),
         mimeType: varchar("mimeType", { length: 150 }).notNull(),
         sizeBytes: integer("sizeBytes").notNull(),
@@ -777,6 +779,22 @@ var init_schema = __esm({
       },
       (table) => [uniqueIndex("session_revocations_jti_key").on(table.jti)]
     );
+    sessions = pgTable(
+      "sessions",
+      {
+        ...ids,
+        userId: integer("userId").notNull(),
+        jti: varchar("jti", { length: 64 }).notNull(),
+        expiresAt: timestamp("expiresAt").notNull(),
+        revokedAt: timestamp("revokedAt"),
+        reason: varchar("reason", { length: 120 }),
+        createdAt: auditTime
+      },
+      (table) => [
+        uniqueIndex("sessions_jti_key").on(table.jti),
+        index("sessions_user_idx").on(table.userId)
+      ]
+    );
     itcmdBrackets = pgTable(
       "itcmdBrackets",
       {
@@ -785,8 +803,8 @@ var init_schema = __esm({
         bracketOrder: integer("bracketOrder").notNull(),
         limitValue: decimal("limitValue", { precision: 15, scale: 2 }).notNull(),
         rate: decimal("rate", { precision: 6, scale: 4 }).notNull(),
-        accumulatedTax: decimal("accumulatedTax", { precision: 15, scale: 2 }).default("0.00"),
-        deductionValue: decimal("deductionValue", { precision: 15, scale: 2 }).default("0.00"),
+        accumulatedTax: decimal("accumulatedTax", { precision: 15, scale: 2 }).default("0.00").notNull(),
+        deductionValue: decimal("deductionValue", { precision: 15, scale: 2 }).default("0.00").notNull(),
         indexedUnitName: varchar("indexedUnitName", { length: 30 }),
         indexedUnitValue: decimal("indexedUnitValue", { precision: 10, scale: 4 }),
         updatedAt: timestamp("updatedAt").defaultNow().notNull()
@@ -799,18 +817,6 @@ var init_schema = __esm({
 });
 
 // server/db.ts
-var db_exports = {};
-__export(db_exports, {
-  createUser: () => createUser,
-  getDb: () => getDb,
-  getUserByEmail: () => getUserByEmail,
-  getUserById: () => getUserById,
-  revokeSession: () => revokeSession,
-  revokeSessionByJti: () => revokeSessionByJti,
-  revokeUserSessions: () => revokeUserSessions,
-  touchLastSignedIn: () => touchLastSignedIn,
-  updateUserPassword: () => updateUserPassword
-});
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -830,7 +836,7 @@ async function createUser(user) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indispon\xEDvel.");
   try {
-    const [created] = await db.insert(users).values(user).returning();
+    const [created] = await db.insert(users).values({ ...user, email: user.email.trim().toLowerCase() }).returning();
     return created;
   } catch (error) {
     const message = String(error);
@@ -872,48 +878,6 @@ async function touchLastSignedIn(id) {
     logInfo("database.touch_last_signed_in_failed");
   }
 }
-async function updateUserPassword(id, passwordHash) {
-  const db = await getDb();
-  if (!db) return;
-  try {
-    await db.update(users).set({ passwordHash }).where(eq(users.id, id));
-  } catch {
-    logInfo("database.update_user_password_failed");
-  }
-}
-async function revokeSession(jti, userId, reason = "LOGOUT") {
-  const db = await getDb();
-  if (!db) return;
-  try {
-    await db.insert(sessionRevocations).values({
-      id: crypto.randomUUID(),
-      userId: String(userId),
-      jti,
-      reason
-    }).onConflictDoNothing();
-  } catch {
-    logInfo("database.session_revoke_failed");
-  }
-}
-async function revokeSessionByJti(jti) {
-  const db = await getDb();
-  if (!db) return false;
-  try {
-    const [row] = await db.select({ id: sessionRevocations.id }).from(sessionRevocations).where(eq(sessionRevocations.jti, jti)).limit(1);
-    return Boolean(row);
-  } catch {
-    return false;
-  }
-}
-async function revokeUserSessions(userId, _keepJti) {
-  const db = await getDb();
-  if (!db) return;
-  try {
-    await db.delete(sessionRevocations).where(eq(sessionRevocations.userId, String(userId)));
-  } catch {
-    logInfo("database.revoke_user_sessions_failed");
-  }
-}
 var database;
 var init_db = __esm({
   "server/db.ts"() {
@@ -944,13 +908,13 @@ __export(family_storage_path_exports, {
   onlyDigits: () => onlyDigits2,
   resolveFamilyStorageFolder: () => resolveFamilyStorageFolder
 });
-import { and as and5, eq as eq7 } from "drizzle-orm";
+import { and as and6, eq as eq10 } from "drizzle-orm";
 function onlyDigits2(value) {
   return value.replace(/\D/g, "");
 }
 async function resolveFamilyStorageFolder(familyId) {
   const db = await requireDatabase();
-  const [primary] = await db.select({ taxId: people.taxId }).from(people).where(and5(eq7(people.familyId, familyId), eq7(people.isPrimaryContact, true))).limit(1);
+  const [primary] = await db.select({ taxId: people.taxId }).from(people).where(and6(eq10(people.familyId, familyId), eq10(people.isPrimaryContact, true))).limit(1);
   const digits = primary?.taxId ? onlyDigits2(primary.taxId) : "";
   if (digits) return digits;
   return `familia-${familyId}`;
@@ -959,7 +923,7 @@ async function findFamilyIdByPrimaryContactCpf(cpf, excludeFamilyId) {
   const digits = onlyDigits2(cpf);
   if (!digits) return null;
   const db = await requireDatabase();
-  const rows = await db.select({ familyId: people.familyId, taxId: people.taxId }).from(people).where(eq7(people.isPrimaryContact, true));
+  const rows = await db.select({ familyId: people.familyId, taxId: people.taxId }).from(people).where(eq10(people.isPrimaryContact, true));
   for (const row of rows) {
     if (!row.taxId) continue;
     if (excludeFamilyId && row.familyId === excludeFamilyId) continue;
@@ -980,6 +944,12 @@ import "dotenv/config";
 import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
+// server/_core/auth.ts
+import crypto2 from "node:crypto";
+import bcrypt from "bcryptjs";
+import { parse as parseCookieHeader } from "cookie";
+import { SignJWT, jwtVerify } from "jose";
+
 // shared/_core/errors.ts
 var HttpError = class extends Error {
   constructor(statusCode, message) {
@@ -999,9 +969,93 @@ var NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
 
 // server/_core/auth.ts
 init_db();
-import bcrypt from "bcryptjs";
-import { parse as parseCookieHeader } from "cookie";
-import { SignJWT, jwtVerify } from "jose";
+
+// server/_core/env.ts
+var ENV = {
+  cookieSecret: process.env.JWT_SECRET ?? "",
+  databaseUrl: process.env.DATABASE_URL ?? "",
+  isProduction: process.env.NODE_ENV === "production",
+  storageRoot: process.env.STORAGE_ROOT ?? "",
+  forgeApiUrl: process.env.FORGE_API_URL ?? "",
+  forgeApiKey: process.env.FORGE_API_KEY ?? ""
+};
+
+// server/_core/session-repository.ts
+init_schema();
+init_db();
+init_logger();
+import crypto from "node:crypto";
+import { and, eq as eq2, gt, isNull, ne } from "drizzle-orm";
+async function createActiveSession(userId, jti, expiresAt) {
+  const db = await getDb();
+  if (!db) {
+    logError("session.create_db_unavailable");
+    throw new Error("Banco de dados indispon\xEDvel.");
+  }
+  try {
+    await db.insert(sessions).values({
+      id: crypto.randomUUID(),
+      userId,
+      jti,
+      expiresAt
+    });
+  } catch (error) {
+    logError("session.create_failed", { reason: String(error) });
+    throw new Error("N\xE3o foi poss\xEDvel registrar a sess\xE3o.");
+  }
+}
+async function isActiveSession(jti) {
+  const db = await getDb();
+  if (!db) {
+    logError("session.verify_db_unavailable");
+    return false;
+  }
+  try {
+    const [row] = await db.select({ id: sessions.id }).from(sessions).where(
+      and(
+        eq2(sessions.jti, jti),
+        isNull(sessions.revokedAt),
+        gt(sessions.expiresAt, /* @__PURE__ */ new Date())
+      )
+    ).limit(1);
+    return Boolean(row);
+  } catch (error) {
+    logError("session.verify_failed", { reason: String(error) });
+    return false;
+  }
+}
+async function revokeSessionByJti(jti, reason = "LOGOUT") {
+  const db = await getDb();
+  if (!db) {
+    logError("session.revoke_db_unavailable");
+    throw new Error("Banco de dados indispon\xEDvel.");
+  }
+  try {
+    await db.update(sessions).set({ revokedAt: /* @__PURE__ */ new Date(), reason }).where(and(eq2(sessions.jti, jti), isNull(sessions.revokedAt)));
+  } catch (error) {
+    logError("session.revoke_failed", { reason: String(error) });
+    throw new Error("N\xE3o foi poss\xEDvel encerrar a sess\xE3o.");
+  }
+}
+async function revokeOtherUserSessions(userId, keepJti) {
+  const db = await getDb();
+  if (!db) {
+    logError("session.revoke_others_db_unavailable");
+    throw new Error("Banco de dados indispon\xEDvel.");
+  }
+  try {
+    await db.update(sessions).set({ revokedAt: /* @__PURE__ */ new Date(), reason: "NEW_LOGIN" }).where(
+      and(
+        eq2(sessions.userId, userId),
+        ne(sessions.jti, keepJti),
+        isNull(sessions.revokedAt)
+      )
+    );
+  } catch (error) {
+    logError("session.revoke_others_failed", { reason: String(error) });
+    throw new Error("N\xE3o foi poss\xEDvel revogar sess\xF5es anteriores.");
+  }
+}
 
 // server/_core/cookies.ts
 function isSecureRequest(req) {
@@ -1019,16 +1073,6 @@ function getSessionCookieOptions(req) {
     secure: isSecureRequest(req)
   };
 }
-
-// server/_core/env.ts
-var ENV = {
-  cookieSecret: process.env.JWT_SECRET ?? "",
-  databaseUrl: process.env.DATABASE_URL ?? "",
-  isProduction: process.env.NODE_ENV === "production",
-  storageRoot: process.env.STORAGE_ROOT ?? "",
-  forgeApiUrl: process.env.FORGE_API_URL ?? "",
-  forgeApiKey: process.env.FORGE_API_KEY ?? ""
-};
 
 // server/_core/rateLimit.ts
 var RateLimitError = class extends Error {
@@ -1071,41 +1115,90 @@ function resetRateLimit(key) {
 var cleanupTimer = setInterval(() => cleanupExpired(Date.now()), CLEANUP_INTERVAL_MS);
 cleanupTimer.unref?.();
 
+// server/_core/auth-routes.ts
+function extractCredentials(body) {
+  if (!body || typeof body !== "object") return null;
+  const record = body;
+  if (typeof record.email !== "string" || typeof record.password !== "string") return null;
+  return { email: record.email, password: record.password };
+}
+function extractRegistration(body) {
+  const credentials = extractCredentials(body);
+  if (!credentials) return null;
+  const name = body.name;
+  if (typeof name !== "string") return null;
+  return { name, ...credentials };
+}
+async function issueActiveSessionCookie(req, res, userId) {
+  const { token, jti, expiresAt } = await signSession(userId);
+  await createActiveSession(userId, jti, expiresAt);
+  await revokeOtherUserSessions(userId, jti);
+  const cookieOptions = getSessionCookieOptions(req);
+  res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
+}
+function respondAuthFailure(res, error, status, fallback) {
+  if (error instanceof RateLimitError) {
+    res.status(429).json({ error: error.message });
+    return;
+  }
+  const message = error instanceof Error ? error.message : fallback;
+  res.status(status).json({ error: message });
+}
+async function authenticateLoginRequest(req, res) {
+  const credentials = extractCredentials(req.body);
+  if (!credentials) {
+    res.status(400).json({ error: "E-mail e senha s\xE3o obrigat\xF3rios." });
+    return;
+  }
+  const clientIp = req.ip ?? "unknown";
+  const credentialKey = `login:cred:${clientIp}:${normalizeEmail(credentials.email)}`;
+  const ipKey = `login:ip:${clientIp}`;
+  try {
+    checkRateLimit(credentialKey, 10);
+    checkRateLimit(ipKey, 30);
+    const user = await loginWithPassword(credentials.email, credentials.password);
+    await issueActiveSessionCookie(req, res, user.id);
+    resetRateLimit(credentialKey);
+    resetRateLimit(ipKey);
+    res.json({ success: true });
+  } catch (error) {
+    respondAuthFailure(res, error, 401, "Falha no login.");
+  }
+}
+async function registerAccountRequest(req, res) {
+  const registration = extractRegistration(req.body);
+  if (!registration) {
+    res.status(400).json({ error: "Nome, e-mail e senha s\xE3o obrigat\xF3rios." });
+    return;
+  }
+  try {
+    checkRateLimit(`register:ip:${req.ip ?? "unknown"}`, 10);
+    const user = await registerUser(registration);
+    await issueActiveSessionCookie(req, res, user.id);
+    res.json({ success: true });
+  } catch (error) {
+    respondAuthFailure(res, error, 400, "Falha no cadastro.");
+  }
+}
+function registerAuthRoutes(app2) {
+  app2.post("/api/auth/login", authenticateLoginRequest);
+  app2.post("/auth/login", authenticateLoginRequest);
+  app2.post("/api/auth/register", registerAccountRequest);
+  app2.post("/auth/register", registerAccountRequest);
+}
+
 // server/_core/auth.ts
 var BCRYPT_ROUNDS = 12;
+var MIN_PASSWORD_LENGTH = 6;
 function getSessionSecret() {
   if (!ENV.cookieSecret) {
     throw new Error("JWT_SECRET n\xE3o configurado. Defina em .env.local.");
   }
   return new TextEncoder().encode(ENV.cookieSecret);
 }
-async function signSession(userId, expiresInMs = SESSION_TTL_MS) {
-  const expirationSeconds = Math.floor((Date.now() + expiresInMs) / 1e3);
-  const jti = crypto.randomUUID();
-  const token = await new SignJWT({ userId, jti }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setJti(jti).setExpirationTime(expirationSeconds).sign(getSessionSecret());
-  return { token, jti };
-}
-async function verifySession(cookieValue) {
-  if (!cookieValue) return null;
-  try {
-    const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
-    const { userId, jti } = payload;
-    if (typeof userId !== "number" || typeof jti !== "string") return null;
-    const revoked = await revokeSessionByJti(jti);
-    if (revoked) return null;
-    return { userId, jti };
-  } catch {
-    return null;
-  }
-}
-function parseCookies(cookieHeader) {
-  if (!cookieHeader) return /* @__PURE__ */ new Map();
-  return new Map(Object.entries(parseCookieHeader(cookieHeader)));
-}
 function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
-var MIN_PASSWORD_LENGTH = 6;
 function assertValidPassword(password) {
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
     throw new Error(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
@@ -1115,6 +1208,27 @@ function assertValidEmail(email) {
   const isValid = typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   if (!isValid) throw new Error("E-mail inv\xE1lido.");
 }
+async function signSession(userId, expiresInMs = SESSION_TTL_MS) {
+  const expiresAt = new Date(Date.now() + expiresInMs);
+  const expirationSeconds = Math.floor(expiresAt.getTime() / 1e3);
+  const jti = crypto2.randomUUID();
+  const token = await new SignJWT({ userId, jti }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setJti(jti).setExpirationTime(expirationSeconds).sign(getSessionSecret());
+  return { token, jti, expiresAt };
+}
+async function verifySession(cookieValue) {
+  if (!cookieValue) return null;
+  try {
+    const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
+    const userId = payload.userId;
+    const jti = payload.jti;
+    if (typeof userId !== "number" || typeof jti !== "string") return null;
+    const active = await isActiveSession(jti);
+    if (!active) return null;
+    return { userId, jti };
+  } catch {
+    return null;
+  }
+}
 async function registerUser(input) {
   const email = normalizeEmail(input.email);
   assertValidEmail(email);
@@ -1122,14 +1236,13 @@ async function registerUser(input) {
   const existing = await getUserByEmail(email);
   if (existing) throw new Error("J\xE1 existe um usu\xE1rio com este e-mail.");
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-  const created = await createUser({
-    name: input.name?.trim() || null,
+  return createUser({
+    name: input.name.trim() || null,
     email,
     passwordHash,
     role: "CLIENTE",
     lastSignedIn: /* @__PURE__ */ new Date()
   });
-  return created;
 }
 async function loginWithPassword(email, password) {
   const user = await getUserByEmail(normalizeEmail(email));
@@ -1139,89 +1252,221 @@ async function loginWithPassword(email, password) {
   await touchLastSignedIn(user.id);
   return user;
 }
-function registerAuthRoutes(app2) {
-  const loginHandler = async (req, res) => {
-    const { email, password } = req.body ?? {};
-    if (typeof email !== "string" || typeof password !== "string") {
-      res.status(400).json({ error: "E-mail e senha s\xE3o obrigat\xF3rios." });
-      return;
-    }
-    const ip = req.ip ?? "unknown";
-    const credKey = `login:cred:${ip}:${normalizeEmail(email)}`;
-    const ipKey = `login:ip:${ip}`;
-    try {
-      checkRateLimit(credKey, 10);
-      checkRateLimit(ipKey, 30);
-      const user = await loginWithPassword(email, password);
-      const { token, jti } = await signSession(user.id);
-      await revokeOtherSessions(user.id, jti);
-      const cookieOptions = getSessionCookieOptions(req);
-      res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
-      resetRateLimit(credKey);
-      resetRateLimit(ipKey);
-      res.json({ success: true });
-    } catch (error) {
-      if (error instanceof RateLimitError) {
-        res.status(429).json({ error: error.message });
-        return;
-      }
-      res.status(401).json({ error: error instanceof Error ? error.message : "Falha no login." });
-    }
-  };
-  app2.post("/api/auth/login", loginHandler);
-  app2.post("/auth/login", loginHandler);
-  const registerHandler = async (req, res) => {
-    const { name, email, password } = req.body ?? {};
-    if (typeof name !== "string" || typeof email !== "string" || typeof password !== "string") {
-      res.status(400).json({ error: "Nome, e-mail e senha s\xE3o obrigat\xF3rios." });
-      return;
-    }
-    try {
-      checkRateLimit(`register:ip:${req.ip ?? "unknown"}`, 10);
-      const user = await registerUser({ name, email, password });
-      const { token, jti } = await signSession(user.id);
-      await revokeOtherSessions(user.id, jti);
-      const cookieOptions = getSessionCookieOptions(req);
-      res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
-      res.json({ success: true });
-    } catch (error) {
-      if (error instanceof RateLimitError) {
-        res.status(429).json({ error: error.message });
-        return;
-      }
-      res.status(400).json({ error: error instanceof Error ? error.message : "Falha no cadastro." });
-    }
-  };
-  app2.post("/api/auth/register", registerHandler);
-  app2.post("/auth/register", registerHandler);
-}
 async function authenticateRequest(req) {
-  const cookies = parseCookies(req.headers.cookie);
-  const sessionToken = cookies.get(COOKIE_NAME);
-  const session = await verifySession(sessionToken);
+  const cookieHeader = req.headers.cookie;
+  const cookies = cookieHeader ? new Map(Object.entries(parseCookieHeader(cookieHeader))) : /* @__PURE__ */ new Map();
+  const session = await verifySession(cookies.get(COOKIE_NAME));
   if (!session) throw ForbiddenError("Sess\xE3o inv\xE1lida ou ausente");
   const user = await getUserById(session.userId);
   if (!user) throw ForbiddenError("Usu\xE1rio n\xE3o encontrado");
   return { user, jti: session.jti };
 }
-async function revokeOtherSessions(userId, currentJti) {
-  const { revokeUserSessions: revokeUserSessions2 } = await Promise.resolve().then(() => (init_db(), db_exports));
-  await revokeUserSessions2(userId, currentJti);
-}
 
 // server/_core/storageProxy.ts
-import path2 from "node:path";
+import path3 from "node:path";
 
-// server/storage.ts
+// server/features/access/family-access.ts
 init_schema();
-init_logger();
-import { drizzle as drizzle2 } from "drizzle-orm/node-postgres";
-import { eq as eq2, sql as sql2 } from "drizzle-orm";
-import { Pool as Pool2 } from "pg";
-import { randomUUID } from "node:crypto";
-import { createHash } from "node:crypto";
-import * as path from "node:path";
-import * as fs from "node:fs";
+init_database();
+import { and as and2, eq as eq3 } from "drizzle-orm";
+import { TRPCError as TRPCError2 } from "@trpc/server";
+
+// server/features/access/authorization.ts
+import { TRPCError } from "@trpc/server";
+
+// shared/domain/permissions.ts
+var Permission = {
+  PEOPLE_CREATE: "people.create",
+  PEOPLE_UPDATE: "people.update",
+  PEOPLE_REMOVE: "people.remove",
+  PEOPLE_ATTACH_DOCUMENTS: "people.attachDocuments",
+  PEOPLE_SET_PRIMARY_CONTACT: "people.setPrimaryContact",
+  PROPERTY_CREATE: "property.create",
+  PROPERTY_UPDATE: "property.update",
+  PROPERTY_REMOVE: "property.remove",
+  PROPERTY_ADD_OWNER: "property.addOwner",
+  PROPERTY_UPDATE_OWNER: "property.updateOwner",
+  PROPERTY_REMOVE_OWNER: "property.removeOwner",
+  DOCUMENT_CREATE: "document.create",
+  DOCUMENT_GENERATE_REQUIREMENTS: "document.generateRequirements",
+  DOCUMENT_UPLOAD_VERSION: "document.uploadVersion",
+  DOCUMENT_UPLOAD_BALANCE: "document.uploadBalance",
+  DOCUMENT_REVIEW: "document.review",
+  DOCUMENT_DISPENSE: "document.dispense",
+  COMPANY_CREATE: "company.create",
+  COMPANY_REMOVE: "company.remove",
+  COMPANY_ADD_STAKEHOLDER: "company.addStakeholder",
+  COMPANY_UPDATE_STAKEHOLDER: "company.updateStakeholder",
+  COMPANY_REMOVE_STAKEHOLDER: "company.removeStakeholder",
+  COMPANY_UPSERT_DETAILS: "company.upsertDetails",
+  ASSET_CREATE: "asset.create",
+  ASSET_UPDATE: "asset.update",
+  ASSET_REMOVE: "asset.remove",
+  CERTIDAO_GENERATE: "certidao.generate",
+  CERTIDAO_UPDATE_STATUS: "certidao.updateStatus",
+  PROPOSAL_CREATE: "proposal.create",
+  PROPOSAL_UPDATE: "proposal.update",
+  PROPOSAL_REMOVE: "proposal.remove",
+  PROPOSAL_REVIEW_COUNTER: "proposal.reviewCounter",
+  PORTAL_CREATE_LINK: "portal.createLink",
+  PORTAL_LIST_LINKS: "portal.listLinks",
+  PORTAL_REVOKE_LINK: "portal.revokeLink",
+  FAMILY_CREATE: "family.create",
+  FAMILY_UPDATE_STATUS: "family.updateStatus",
+  FAMILY_GRANT_CLIENT_ACCESS: "family.grantClientAccess",
+  FAMILY_GENERATE_FIRST_ACCESS_LINK: "family.generateFirstAccessLink",
+  FAMILY_GENERATE_PASSWORD_RESET_LINK: "family.generatePasswordResetLink",
+  FAMILY_GET_DASHBOARD: "family.getDashboard",
+  FAMILY_LIST_STORAGE: "family.listStorage",
+  AUDIT_LIST_BY_FAMILY: "audit.listByFamily",
+  LEAD_LIST: "lead.list",
+  LEAD_ACCEPT: "lead.accept",
+  LEAD_REJECT: "lead.reject",
+  USER_LIST: "user.list",
+  USER_CHANGE_ROLE: "user.changeRole",
+  LWR_CREATE: "lwr.create"
+};
+var ANALISTA_PERMISSIONS = [
+  Permission.PEOPLE_CREATE,
+  Permission.PEOPLE_UPDATE,
+  Permission.PEOPLE_REMOVE,
+  Permission.PEOPLE_ATTACH_DOCUMENTS,
+  Permission.PEOPLE_SET_PRIMARY_CONTACT,
+  Permission.PROPERTY_CREATE,
+  Permission.PROPERTY_UPDATE,
+  Permission.PROPERTY_REMOVE,
+  Permission.PROPERTY_ADD_OWNER,
+  Permission.PROPERTY_UPDATE_OWNER,
+  Permission.PROPERTY_REMOVE_OWNER,
+  Permission.DOCUMENT_CREATE,
+  Permission.DOCUMENT_GENERATE_REQUIREMENTS,
+  Permission.DOCUMENT_UPLOAD_VERSION,
+  Permission.DOCUMENT_UPLOAD_BALANCE,
+  Permission.COMPANY_CREATE,
+  Permission.COMPANY_REMOVE,
+  Permission.COMPANY_ADD_STAKEHOLDER,
+  Permission.COMPANY_UPDATE_STAKEHOLDER,
+  Permission.COMPANY_REMOVE_STAKEHOLDER,
+  Permission.COMPANY_UPSERT_DETAILS,
+  Permission.ASSET_CREATE,
+  Permission.ASSET_UPDATE,
+  Permission.ASSET_REMOVE,
+  Permission.CERTIDAO_GENERATE,
+  Permission.PROPOSAL_CREATE,
+  Permission.PROPOSAL_UPDATE,
+  Permission.PROPOSAL_REMOVE,
+  Permission.LWR_CREATE
+];
+var PERMISSION_MATRIX = {
+  SOCIO: Object.values(Permission),
+  ANALISTA: ANALISTA_PERMISSIONS,
+  ADMIN: [Permission.AUDIT_LIST_BY_FAMILY],
+  CLIENTE: []
+};
+function hasPermission(role, permission) {
+  return PERMISSION_MATRIX[role].includes(permission);
+}
+
+// server/features/access/authorization.ts
+function requireUser(ctx) {
+  if (!ctx.user) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Autentica\xE7\xE3o necess\xE1ria." });
+  }
+  return ctx.user;
+}
+function requireRole(ctx, allowed) {
+  const user = requireUser(ctx);
+  if (!allowed.includes(user.role)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Permiss\xE3o insuficiente." });
+  }
+  return user;
+}
+function requirePermission(ctx, permission) {
+  const user = requireUser(ctx);
+  if (!hasPermission(user.role, permission)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Permiss\xE3o insuficiente." });
+  }
+  return user;
+}
+
+// server/features/access/family-access.ts
+async function userHasFamilyAccess(user, familyId) {
+  if (user.role !== "CLIENTE") return true;
+  const db = await requireDatabase();
+  const records = await db.select({ id: familyAccess.id }).from(familyAccess).where(and2(eq3(familyAccess.familyId, familyId), eq3(familyAccess.userId, user.id))).limit(1);
+  return Boolean(records[0]);
+}
+async function assertFamilyAccess(ctx, familyId) {
+  const user = requireUser(ctx);
+  const allowed = await userHasFamilyAccess(user, familyId);
+  if (!allowed) throw new TRPCError2({ code: "FORBIDDEN", message: "Acesso \xE0 fam\xEDlia n\xE3o autorizado." });
+  return user;
+}
+
+// server/features/documents/document-repository.ts
+init_schema();
+init_database();
+import { and as and3, desc, eq as eq4 } from "drizzle-orm";
+
+// server/features/_shared/ids.ts
+import { nanoid } from "nanoid";
+function createId() {
+  return nanoid();
+}
+
+// server/features/documents/document-repository.ts
+async function findOrCreateDocumentRecord(input) {
+  const db = await requireDatabase();
+  const existing = await db.select({ id: documents.id }).from(documents).where(
+    and3(
+      eq4(documents.familyId, input.familyId),
+      eq4(documents.entityType, input.entityType),
+      eq4(documents.entityId, input.entityId),
+      eq4(documents.category, input.category)
+    )
+  ).limit(1);
+  if (existing[0]) return existing[0].id;
+  const id = createId();
+  await db.insert(documents).values({
+    id,
+    familyId: input.familyId,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    category: input.category,
+    referenceDate: input.referenceDate || null,
+    status: "PENDENTE",
+    currentVersion: 0,
+    createdAt: /* @__PURE__ */ new Date(),
+    updatedAt: /* @__PURE__ */ new Date()
+  });
+  return id;
+}
+async function setDocumentReferenceDate(documentId, referenceDate) {
+  const db = await requireDatabase();
+  await db.update(documents).set({ referenceDate, updatedAt: /* @__PURE__ */ new Date() }).where(eq4(documents.id, documentId));
+}
+async function getDocumentRecord(documentId) {
+  const db = await requireDatabase();
+  const result = await db.select().from(documents).where(eq4(documents.id, documentId)).limit(1);
+  return result[0] ?? null;
+}
+async function listDocumentRecords(familyId) {
+  const db = await requireDatabase();
+  return db.select().from(documents).where(eq4(documents.familyId, familyId)).orderBy(desc(documents.updatedAt));
+}
+async function listVersions(documentId) {
+  const db = await requireDatabase();
+  return db.select().from(documentVersions).where(eq4(documentVersions.documentId, documentId)).orderBy(desc(documentVersions.versionNumber));
+}
+async function getDocumentVersionByStorageKey(storageKey) {
+  const db = await requireDatabase();
+  const [row] = await db.select({ familyId: documents.familyId, documentId: documents.id }).from(documentVersions).innerJoin(documents, eq4(documentVersions.documentId, documents.id)).where(eq4(documentVersions.storageKey, storageKey)).limit(1);
+  return row ?? null;
+}
+
+// server/features/leads/lead-repository.ts
+init_schema();
+import { desc as desc2, eq as eq8, sql as sql4 } from "drizzle-orm";
 
 // shared/validation/storage-limits.ts
 var MAX_STORAGE_BYTES = 5 * 1024 * 1024;
@@ -1232,6 +1477,19 @@ function assertStorageSize(bytes) {
 }
 
 // server/storage.ts
+init_schema();
+import { eq as eq5, sql as sql3 } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import * as fs from "node:fs";
+import * as path2 from "node:path";
+
+// server/storage-backend.ts
+import { drizzle as drizzle2 } from "drizzle-orm/node-postgres";
+import { sql as sql2 } from "drizzle-orm";
+import { Pool as Pool2 } from "pg";
+import { randomUUID } from "node:crypto";
+import * as path from "node:path";
+init_logger();
 function getStoragePath(relKey) {
   const root = ENV.storageRoot || path.resolve(process.cwd(), "storage");
   return path.resolve(root, relKey);
@@ -1255,16 +1513,16 @@ async function ensureFileBlobsTable(db) {
       CREATE UNIQUE INDEX IF NOT EXISTS "fileBlobs_key_key" ON "fileBlobs" USING btree ("key");
     `);
     fileBlobsTableEnsured = true;
-  } catch (err) {
-    console.warn("[storage] ensureFileBlobsTable error:", err);
+  } catch (error) {
+    console.warn("[storage] ensureFileBlobsTable error:", error);
   }
 }
-function getDb2() {
+function getStorageDb() {
   if (!cachedDb) {
     try {
       const pool = new Pool2({ connectionString: process.env.DATABASE_URL });
       cachedDb = drizzle2(pool);
-    } catch (error) {
+    } catch {
       logError("database.connection_failed");
       cachedDb = null;
     }
@@ -1277,9 +1535,7 @@ function assertSafeRelativeKey(relKey) {
     throw new Error("Caminho de storage inv\xE1lido.");
   }
   const normalized = segments.filter((seg) => seg.length > 0).join("/");
-  if (!normalized) {
-    throw new Error("Caminho de storage inv\xE1lido.");
-  }
+  if (!normalized) throw new Error("Caminho de storage inv\xE1lido.");
   return normalized;
 }
 function appendHashSuffix(relKey) {
@@ -1288,47 +1544,32 @@ function appendHashSuffix(relKey) {
   if (lastDot === -1) return `${relKey}_${hash}`;
   return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
 }
-async function storagePut(relKey, data, _contentType = "application/octet-stream") {
+function toStorageUrl(key) {
+  return `/api/local-storage/${key.split(path.sep).join("/")}`;
+}
+
+// server/storage.ts
+async function storagePut(relKey, payload, contentType = "application/octet-stream") {
   const key = appendHashSuffix(assertSafeRelativeKey(relKey));
-  const buffer = typeof data === "string" ? Buffer.from(data, "utf-8") : Buffer.from(data);
+  const buffer = typeof payload === "string" ? Buffer.from(payload, "utf-8") : Buffer.from(payload);
   assertStorageSize(buffer);
   const sha256 = createHash("sha256").update(buffer).digest("hex");
   if (process.env.NODE_ENV !== "production") {
     const fullPath = getStoragePath(key);
-    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.mkdirSync(path2.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, buffer);
-    const url2 = `/api/local-storage/${key.split(path.sep).join("/")}`;
-    return { key, url: url2 };
+    return { key, url: toStorageUrl(key) };
   }
-  const base64 = buffer.toString("base64");
-  const db = getDb2();
-  if (!db) {
-    throw new Error("Banco de dados indispon\xEDvel para armazenamento.");
-  }
+  const db = getStorageDb();
+  if (!db) throw new Error("Banco de dados indispon\xEDvel para armazenamento.");
   await ensureFileBlobsTable(db);
-  await db.insert(fileBlobs).values({
-    key,
-    fileName: relKey.split("/").pop() ?? "arquivo",
-    mimeType: _contentType,
-    sizeBytes: buffer.length,
-    sha256,
-    content: base64
-  }).onConflictDoUpdate({
-    target: fileBlobs.key,
-    set: {
-      fileName: relKey.split("/").pop() ?? "arquivo",
-      mimeType: _contentType,
-      sizeBytes: buffer.length,
-      sha256,
-      content: base64
-    }
-  });
-  const url = `/api/local-storage/${key.split(path.sep).join("/")}`;
-  return { key, url };
+  const fileName = relKey.split("/").pop() ?? "arquivo";
+  const content = buffer.toString("base64");
+  await db.insert(fileBlobs).values({ key, fileName, mimeType: contentType, sizeBytes: buffer.length, sha256, content }).onConflictDoUpdate({ target: fileBlobs.key, set: { fileName, mimeType: contentType, sizeBytes: buffer.length, sha256, content } });
+  return { key, url: toStorageUrl(key) };
 }
 async function storageGetSignedUrl(relKey) {
-  const key = assertSafeRelativeKey(relKey);
-  return `/api/local-storage/${key.split(path.sep).join("/")}`;
+  return toStorageUrl(assertSafeRelativeKey(relKey));
 }
 async function readStoredFile(relKey) {
   const key = assertSafeRelativeKey(relKey);
@@ -1337,160 +1578,67 @@ async function readStoredFile(relKey) {
     if (!fs.existsSync(fullPath)) throw new Error("Arquivo n\xE3o encontrado no storage local.");
     return fs.readFileSync(fullPath);
   }
-  const db = getDb2();
+  const db = getStorageDb();
   if (!db) throw new Error("Banco de dados indispon\xEDvel.");
-  const row = await db.select({ content: fileBlobs.content }).from(fileBlobs).where(eq2(fileBlobs.key, key));
-  if (!row[0] || !row[0].content) throw new Error("Arquivo n\xE3o encontrado no storage.");
-  return Buffer.from(row[0].content, "base64");
+  const [row] = await db.select({ content: fileBlobs.content }).from(fileBlobs).where(eq5(fileBlobs.key, key));
+  if (!row || !row.content) throw new Error("Arquivo n\xE3o encontrado no storage.");
+  return Buffer.from(row.content, "base64");
 }
 async function storedFileExists(relKey) {
   const key = assertSafeRelativeKey(relKey);
-  if (process.env.NODE_ENV !== "production") {
-    const fullPath = getStoragePath(key);
-    return fs.existsSync(fullPath);
-  }
-  const db = getDb2();
+  if (process.env.NODE_ENV !== "production") return fs.existsSync(getStoragePath(key));
+  const db = getStorageDb();
   if (!db) return false;
-  const count4 = await db.select({ count: db.$count(fileBlobs) }).from(fileBlobs).where(eq2(fileBlobs.key, key));
-  return count4[0]?.count > 0;
+  const [count4] = await db.select({ count: db.$count(fileBlobs) }).from(fileBlobs).where(eq5(fileBlobs.key, key));
+  return (count4?.count ?? 0) > 0;
 }
 async function moveFolder(oldRelKey, newRelKey) {
-  const oldPrefix = assertSafeRelativeKey(oldRelKey) + "/";
-  const newPrefix = assertSafeRelativeKey(newRelKey) + "/";
+  const oldPrefix = `${assertSafeRelativeKey(oldRelKey)}/`;
+  const newPrefix = `${assertSafeRelativeKey(newRelKey)}/`;
   if (process.env.NODE_ENV !== "production") {
     const oldPath = getStoragePath(assertSafeRelativeKey(oldRelKey));
     const newPath = getStoragePath(assertSafeRelativeKey(newRelKey));
-    if (fs.existsSync(oldPath)) {
-      fs.mkdirSync(path.dirname(newPath), { recursive: true });
-      fs.renameSync(oldPath, newPath);
-      return { moved: true };
-    }
-    return { moved: false };
+    if (!fs.existsSync(oldPath)) return { moved: false };
+    fs.mkdirSync(path2.dirname(newPath), { recursive: true });
+    fs.renameSync(oldPath, newPath);
+    return { moved: true };
   }
-  const db = getDb2();
+  const db = getStorageDb();
   if (!db) return { moved: false };
-  const keys = await db.select({ key: fileBlobs.key }).from(fileBlobs).where(
-    sql2`${fileBlobs.key} LIKE ${oldPrefix}%`
-  );
+  const keys = await db.select({ key: fileBlobs.key }).from(fileBlobs).where(sql3`${fileBlobs.key} LIKE ${oldPrefix}%`);
   if (keys.length === 0) return { moved: false };
   await db.transaction(async (tx) => {
     for (const { key } of keys) {
-      const relativePart = key.replace(oldPrefix, "");
-      const newKey = `${newPrefix}${relativePart}`;
-      await tx.update(fileBlobs).set({ key: newKey }).where(eq2(fileBlobs.key, key));
+      await tx.update(fileBlobs).set({ key: `${newPrefix}${key.replace(oldPrefix, "")}` }).where(eq5(fileBlobs.key, key));
     }
   });
   return { moved: true };
 }
 
-// server/features/documents/document-repository.ts
-init_schema();
-init_database();
-import { and as and2, desc, eq as eq3 } from "drizzle-orm";
-
-// server/features/_shared/ids.ts
-import { nanoid } from "nanoid";
-function createId() {
-  return nanoid();
-}
-
-// server/features/documents/document-repository.ts
-async function findOrCreateDocumentRecord(input) {
-  const db = await requireDatabase();
-  const existing = await db.select({ id: documents.id }).from(documents).where(
-    and2(
-      eq3(documents.familyId, input.familyId),
-      eq3(documents.entityType, input.entityType),
-      eq3(documents.entityId, input.entityId),
-      eq3(documents.category, input.category)
-    )
-  ).limit(1);
-  if (existing[0]) return existing[0].id;
-  const id = createId();
-  await db.insert(documents).values({
-    id,
-    familyId: input.familyId,
-    entityType: input.entityType,
-    entityId: input.entityId,
-    category: input.category,
-    referenceDate: input.referenceDate || null,
-    status: "PENDENTE",
-    currentVersion: 0,
-    createdAt: /* @__PURE__ */ new Date(),
-    updatedAt: /* @__PURE__ */ new Date()
-  });
-  return id;
-}
-async function setDocumentReferenceDate(documentId, referenceDate) {
-  const db = await requireDatabase();
-  await db.update(documents).set({ referenceDate, updatedAt: /* @__PURE__ */ new Date() }).where(eq3(documents.id, documentId));
-}
-async function getDocumentRecord(documentId) {
-  const db = await requireDatabase();
-  const result = await db.select().from(documents).where(eq3(documents.id, documentId)).limit(1);
-  return result[0] ?? null;
-}
-async function listDocumentRecords(familyId) {
-  const db = await requireDatabase();
-  return db.select().from(documents).where(eq3(documents.familyId, familyId)).orderBy(desc(documents.updatedAt));
-}
-async function listVersions(documentId) {
-  const db = await requireDatabase();
-  return db.select().from(documentVersions).where(eq3(documentVersions.documentId, documentId)).orderBy(desc(documentVersions.versionNumber));
-}
-async function getDocumentVersionByStorageKey(storageKey) {
-  const db = await requireDatabase();
-  const [row] = await db.select({ familyId: documents.familyId, documentId: documents.id }).from(documentVersions).innerJoin(documents, eq3(documentVersions.documentId, documents.id)).where(eq3(documentVersions.storageKey, storageKey)).limit(1);
-  return row ?? null;
-}
-
 // server/features/leads/lead-repository.ts
-init_schema();
 init_database();
-import { and as and3, desc as desc2, eq as eq5, sql as sql3 } from "drizzle-orm";
 
-// server/features/documents/person-document-categories.ts
-var UNION_DOC_BY_STATUS = {
-  CASADO: "Certid\xE3o de casamento",
-  UNIAO_ESTAVEL: "Escritura ou declara\xE7\xE3o de uni\xE3o est\xE1vel",
-  DIVORCIADO: "Certid\xE3o de casamento com averba\xE7\xE3o",
-  VIUVO: "Certid\xE3o de casamento com averba\xE7\xE3o"
-};
-var UNION_DOC_CATEGORIES = [
-  "Certid\xE3o de casamento",
-  "Escritura ou declara\xE7\xE3o de uni\xE3o est\xE1vel",
-  "Certid\xE3o de casamento com averba\xE7\xE3o"
-];
-var COUPLE_SHARED_CATEGORIES = [
-  ...UNION_DOC_CATEGORIES,
-  "Comprovante de endere\xE7o"
-];
-function isCoupleSharedCategory(category) {
-  return COUPLE_SHARED_CATEGORIES.includes(category);
-}
-function unionDocForCivilStatus(civilStatus) {
-  if (!civilStatus) return null;
-  return UNION_DOC_BY_STATUS[civilStatus] ?? null;
-}
-function computePersonCategories(person) {
-  const unionDoc = unionDocForCivilStatus(person.civilStatus);
-  const categories = ["IRPF", "CPF/RG ou CNH"];
-  if (unionDoc) categories.push(unionDoc);
-  categories.push("Comprovante de endere\xE7o", "Passaporte");
-  if (person.vinculo === "CONJUGE") {
-    return categories.filter((category) => !isCoupleSharedCategory(category));
-  }
-  return categories;
-}
+// server/features/leads/lead-types.ts
+import { z as z4 } from "zod";
 
-// server/features/certidoes/certidao-repository.ts
+// server/features/families/family-types.ts
 init_schema();
-init_database();
-import { asc, eq as eq4, inArray } from "drizzle-orm";
-
-// server/features/certidoes/certidao-types.ts
-init_schema();
-import { z as z3 } from "zod";
+import { z as z2 } from "zod";
+var civilStatusSchema = z2.enum([
+  "SOLTEIRO",
+  "DIVORCIADO",
+  "VIUVO",
+  "CASADO",
+  "UNIAO_ESTAVEL"
+]);
+var maritalRegimeSchema = z2.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
+var projectObjectiveSchema = z2.enum(projectObjectiveValues);
+var projectStatusSchema = z2.enum(projectStatusValues);
+var familyInputSchema = z2.object({
+  name: z2.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),
+  notes: z2.string().max(2e3).optional(),
+  objectives: z2.array(projectObjectiveSchema).min(1, "Selecione ao menos um objetivo para o projeto.")
+});
 
 // shared/validation/digitos.ts
 function onlyDigits(value) {
@@ -1506,12 +1654,12 @@ function isCpfValido(value) {
   if (cpf.length !== 11) return false;
   if (/^(\d)\1{10}$/.test(cpf)) return false;
   let soma = 0;
-  for (let i = 0; i < 9; i += 1) soma += Number(cpf[i]) * (10 - i);
+  for (let index2 = 0; index2 < 9; index2 += 1) soma += Number(cpf[index2]) * (10 - index2);
   let resto = soma * 10 % 11;
   if (resto === 10) resto = 0;
   if (resto !== Number(cpf[9])) return false;
   soma = 0;
-  for (let i = 0; i < 10; i += 1) soma += Number(cpf[i]) * (11 - i);
+  for (let index2 = 0; index2 < 10; index2 += 1) soma += Number(cpf[index2]) * (11 - index2);
   resto = soma * 10 % 11;
   if (resto === 10) resto = 0;
   return resto === Number(cpf[10]);
@@ -1521,7 +1669,7 @@ function isCpfValido(value) {
 var PESOS_DV1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 var PESOS_DV2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 function digitoVerificador(base, pesos) {
-  const soma = base.split("").reduce((acc, digito, i) => acc + Number(digito) * (pesos[i] ?? 0), 0);
+  const soma = base.split("").reduce((acc, digito, index2) => acc + Number(digito) * (pesos[index2] ?? 0), 0);
   const resto = soma % 11;
   return resto < 2 ? 0 : 11 - resto;
 }
@@ -1631,8 +1779,8 @@ var RE_DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 function isDataIsoValida(value) {
   if (!RE_DATA_ISO.test(value)) return false;
   const [ano, mes, dia] = value.split("-").map(Number);
-  const data = new Date(Date.UTC(ano, mes - 1, dia));
-  return data.getUTCFullYear() === ano && data.getUTCMonth() === mes - 1 && data.getUTCDate() === dia;
+  const parsedDate = new Date(Date.UTC(ano, mes - 1, dia));
+  return parsedDate.getUTCFullYear() === ano && parsedDate.getUTCMonth() === mes - 1 && parsedDate.getUTCDate() === dia;
 }
 function hoje() {
   return (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: FUSO_PADRAO });
@@ -1645,28 +1793,76 @@ function idadeEmAnosCompletos(nascimento, ref = hoje()) {
   if (mesRef < mesNasc || mesRef === mesNasc && diaRef < diaNasc) anos -= 1;
   return anos;
 }
+function formatDateOnlyBR(value) {
+  if (!value) return "";
+  const [yyyy, mm, dd] = value.slice(0, 10).split("-");
+  if (!yyyy || !mm || !dd) return value;
+  return `${dd}/${mm}/${yyyy}`;
+}
 function isNascimentoValido(value, ref = hoje()) {
-  if (!isDataIsoValida(value)) return false;
-  if (value > ref) return false;
+  if (!isDataIsoValida(value) || value > ref) return false;
   const anos = idadeEmAnosCompletos(value, ref);
   return anos >= 0 && anos <= IDADE_MAXIMA_ANOS;
 }
 
 // shared/validation/datas-schema.ts
-import { z as z2 } from "zod";
+import { z as z3 } from "zod";
 function isoDateSchema(message = "Data inv\xE1lida (use AAAA-MM-DD).") {
-  return z2.string().refine((value) => isDataIsoValida(value), { message });
+  return z3.string().refine((value) => isDataIsoValida(value), { message });
 }
 
 // shared/validation/dinheiro.ts
 var MAX_DINHEIRO = 999999999999999e-2;
+function round2(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+// server/features/leads/lead-types.ts
+var ALLOWED_LEAD_MIME_TYPES = /* @__PURE__ */ new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp"
+]);
+var leadCreateSchema = z4.object({
+  familyId: z4.string().optional(),
+  fullName: z4.string().min(3, "Informe o nome completo (m\xEDnimo 3 caracteres).").max(160),
+  taxId: z4.string().transform((value) => normalizarCpf(value)).refine((value) => isCpfValido(value), "CPF inv\xE1lido."),
+  email: z4.string().email("E-mail inv\xE1lido."),
+  birthDate: isoDateSchema("Data de nascimento inv\xE1lida (use AAAA-MM-DD)."),
+  fileName: z4.string().min(1, "Informe o nome do arquivo.").max(255),
+  mimeType: z4.string().min(1, "Informe o tipo do arquivo."),
+  base64Data: z4.string().min(1, "Conte\xFAdo do arquivo ausente.")
+});
+var leadAcceptSchema = z4.object({
+  leadId: z4.string().min(1),
+  familyName: z4.string().min(3).max(160),
+  civilStatus: civilStatusSchema,
+  maritalRegime: maritalRegimeSchema
+});
+var leadRejectSchema = z4.object({
+  leadId: z4.string().min(1),
+  reviewNote: z4.string().max(1e3).optional()
+});
+
+// server/features/leads/lead-review-repository.ts
+init_schema();
+import { and as and4, eq as eq7 } from "drizzle-orm";
+init_database();
+
+// server/features/certidoes/certidao-repository.ts
+init_schema();
+init_database();
+import { asc, eq as eq6, inArray } from "drizzle-orm";
 
 // server/features/certidoes/certidao-types.ts
-var certidaoTypeSchema = z3.enum(certidaoTypeValues);
-var certidaoStatusSchema = z3.enum(certidaoStatusValues);
-var certidaoScopeSchema = z3.enum(certidaoScopeValues);
-var certidaoUpdateSchema = z3.object({
-  certidaoId: z3.string().min(1),
+init_schema();
+import { z as z5 } from "zod";
+var certidaoTypeSchema = z5.enum(certidaoTypeValues);
+var certidaoStatusSchema = z5.enum(certidaoStatusValues);
+var certidaoScopeSchema = z5.enum(certidaoScopeValues);
+var certidaoUpdateSchema = z5.object({
+  certidaoId: z5.string().min(1),
   status: certidaoStatusSchema.optional(),
   validUntil: isoDateSchema("Data de validade inv\xE1lida (use AAAA-MM-DD).").optional()
 });
@@ -1684,7 +1880,7 @@ var CERTIDAO_TYPE_LABELS = {
 // server/features/certidoes/certidao-repository.ts
 async function ensureCertidoesForSubject(input) {
   const db = await requireDatabase();
-  const existing = await db.select({ type: certidoes.type }).from(certidoes).where(eq4(certidoes.subjectId, input.subjectId));
+  const existing = await db.select({ type: certidoes.type }).from(certidoes).where(eq6(certidoes.subjectId, input.subjectId));
   const known = new Set(existing.map((row) => row.type));
   const missing = certidaoTypeValues.filter((type) => !known.has(type));
   if (!missing.length) return 0;
@@ -1714,7 +1910,7 @@ async function ensureCertidoesForSubject(input) {
         createdAt: /* @__PURE__ */ new Date(),
         updatedAt: /* @__PURE__ */ new Date()
       });
-      await tx.update(certidoes).set({ documentId }).where(eq4(certidoes.id, certidaoId));
+      await tx.update(certidoes).set({ documentId }).where(eq6(certidoes.id, certidaoId));
     }
   });
   return missing.length;
@@ -1722,49 +1918,35 @@ async function ensureCertidoesForSubject(input) {
 async function ensureFamilyCertidoes(familyId) {
   const db = await requireDatabase();
   const [peopleRows, companyRows] = await Promise.all([
-    db.select({ id: people.id }).from(people).where(eq4(people.familyId, familyId)),
-    db.select({ id: companies.id, isOffshore: companies.isOffshore }).from(companies).where(eq4(companies.familyId, familyId))
+    db.select({ id: people.id }).from(people).where(eq6(people.familyId, familyId)),
+    db.select({ id: companies.id, isOffshore: companies.isOffshore }).from(companies).where(eq6(companies.familyId, familyId))
   ]);
   let created = 0;
   for (const person of peopleRows) {
-    created += await ensureCertidoesForSubject({
-      familyId,
-      scope: "PESSOA",
-      subjectId: person.id
-    });
+    created += await ensureCertidoesForSubject({ familyId, scope: "PESSOA", subjectId: person.id });
   }
   for (const company of companyRows) {
     if (company.isOffshore) continue;
-    created += await ensureCertidoesForSubject({
-      familyId,
-      scope: "SOCIEDADE",
-      subjectId: company.id
-    });
+    created += await ensureCertidoesForSubject({ familyId, scope: "SOCIEDADE", subjectId: company.id });
   }
   return created;
 }
 async function getCertidaoRecord(certidaoId) {
   const db = await requireDatabase();
-  const result = await db.select().from(certidoes).where(eq4(certidoes.id, certidaoId)).limit(1);
-  return result[0] ?? null;
+  const [result] = await db.select().from(certidoes).where(eq6(certidoes.id, certidaoId)).limit(1);
+  return result ?? null;
 }
 async function listCertidaoRecords(familyId) {
   const db = await requireDatabase();
-  const rows = await db.select().from(certidoes).where(eq4(certidoes.familyId, familyId)).orderBy(asc(certidoes.scope), asc(certidoes.type));
+  const rows = await db.select().from(certidoes).where(eq6(certidoes.familyId, familyId)).orderBy(asc(certidoes.scope), asc(certidoes.type));
   if (!rows.length) return [];
   const [peopleRows, companyRows] = await Promise.all([
-    db.select({ id: people.id, name: people.fullName }).from(people).where(eq4(people.familyId, familyId)),
-    db.select({ id: companies.id, name: companies.legalName }).from(companies).where(eq4(companies.familyId, familyId))
+    db.select({ id: people.id, name: people.fullName }).from(people).where(eq6(people.familyId, familyId)),
+    db.select({ id: companies.id, name: companies.legalName }).from(companies).where(eq6(companies.familyId, familyId))
   ]);
-  const names = new Map(
-    [...peopleRows, ...companyRows].map((row) => [row.id, row.name])
-  );
+  const names = new Map([...peopleRows, ...companyRows].map((row) => [row.id, row.name]));
   const documentIds = rows.map((row) => row.documentId).filter((id) => Boolean(id));
-  const documentRows = documentIds.length ? await db.select({
-    id: documents.id,
-    currentVersion: documents.currentVersion,
-    updatedAt: documents.updatedAt
-  }).from(documents).where(inArray(documents.id, documentIds)) : [];
+  const documentRows = documentIds.length ? await db.select({ id: documents.id, currentVersion: documents.currentVersion, updatedAt: documents.updatedAt }).from(documents).where(inArray(documents.id, documentIds)) : [];
   const documentsById = new Map(documentRows.map((row) => [row.id, row]));
   return rows.map((row) => ({
     ...row,
@@ -1781,162 +1963,61 @@ async function updateCertidaoRecord(input) {
     status: input.status ?? current.status,
     validUntil: input.validUntil !== void 0 ? input.validUntil || null : current.validUntil,
     updatedAt: /* @__PURE__ */ new Date()
-  }).where(eq4(certidoes.id, input.certidaoId));
+  }).where(eq6(certidoes.id, input.certidaoId));
   return current;
 }
 
-// server/features/leads/lead-types.ts
-import { z as z5 } from "zod";
-
-// server/features/families/family-types.ts
-init_schema();
-import { z as z4 } from "zod";
-var civilStatusSchema = z4.enum([
-  "SOLTEIRO",
-  "DIVORCIADO",
-  "VIUVO",
-  "CASADO",
-  "UNIAO_ESTAVEL"
-]);
-var maritalRegimeSchema = z4.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
-var projectObjectiveSchema = z4.enum(projectObjectiveValues);
-var projectStatusSchema = z4.enum(projectStatusValues);
-var familyInputSchema = z4.object({
-  name: z4.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),
-  notes: z4.string().max(2e3).optional(),
-  objectives: z4.array(projectObjectiveSchema).min(1, "Selecione ao menos um objetivo para o projeto.")
-});
-
-// server/features/leads/lead-types.ts
-var ALLOWED_LEAD_MIME_TYPES = /* @__PURE__ */ new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp"
-]);
-var leadCreateSchema = z5.object({
-  familyId: z5.string().optional(),
-  fullName: z5.string().min(3, "Informe o nome completo (m\xEDnimo 3 caracteres).").max(160),
-  taxId: z5.string().transform((value) => normalizarCpf(value)).refine((value) => isCpfValido(value), "CPF inv\xE1lido."),
-  email: z5.string().email("E-mail inv\xE1lido."),
-  birthDate: isoDateSchema("Data de nascimento inv\xE1lida (use AAAA-MM-DD)."),
-  fileName: z5.string().min(1, "Informe o nome do arquivo.").max(255),
-  mimeType: z5.string().min(1, "Informe o tipo do arquivo."),
-  base64Data: z5.string().min(1, "Conte\xFAdo do arquivo ausente.")
-});
-var leadAcceptSchema = z5.object({
-  leadId: z5.string().min(1),
-  familyName: z5.string().min(3).max(160),
-  civilStatus: civilStatusSchema,
-  maritalRegime: maritalRegimeSchema
-});
-var leadRejectSchema = z5.object({
-  leadId: z5.string().min(1),
-  reviewNote: z5.string().max(1e3).optional()
-});
-
-// server/features/leads/lead-repository.ts
-var leadsTableEnsured = false;
-async function ensureLeadsTable(db) {
-  if (leadsTableEnsured) return;
-  try {
-    await db.execute(sql3`
-      DO $$ BEGIN
-        CREATE TYPE "leadStatus" AS ENUM('PENDENTE', 'ACEITO', 'RECUSADO');
-      EXCEPTION
-        WHEN duplicate_object THEN null;
-      END $$;
-
-      CREATE TABLE IF NOT EXISTS "leads" (
-        "id" varchar(36) PRIMARY KEY NOT NULL,
-        "fullName" varchar(160) NOT NULL,
-        "taxId" varchar(20) NOT NULL,
-        "email" varchar(320) NOT NULL,
-        "birthDate" date NOT NULL,
-        "fileName" varchar(255) NOT NULL,
-        "mimeType" varchar(100) NOT NULL,
-        "storageKey" varchar(500) NOT NULL,
-        "status" "leadStatus" DEFAULT 'PENDENTE' NOT NULL,
-        "reviewedBy" integer,
-        "reviewNote" text,
-        "familyId" varchar(36),
-        "createdAt" timestamp DEFAULT now() NOT NULL,
-        "updatedAt" timestamp DEFAULT now() NOT NULL
-      );
-    `);
-    leadsTableEnsured = true;
-  } catch (err) {
-    console.warn("[leads] ensureLeadsTable error:", err);
+// server/features/documents/person-document-categories.ts
+var UNION_DOC_BY_STATUS = {
+  CASADO: "Certid\xE3o de casamento",
+  UNIAO_ESTAVEL: "Escritura ou declara\xE7\xE3o de uni\xE3o est\xE1vel",
+  DIVORCIADO: "Certid\xE3o de casamento com averba\xE7\xE3o",
+  VIUVO: "Certid\xE3o de casamento com averba\xE7\xE3o"
+};
+var UNION_DOC_CATEGORIES = [
+  "Certid\xE3o de casamento",
+  "Escritura ou declara\xE7\xE3o de uni\xE3o est\xE1vel",
+  "Certid\xE3o de casamento com averba\xE7\xE3o"
+];
+var COUPLE_SHARED_CATEGORIES = [
+  ...UNION_DOC_CATEGORIES,
+  "Comprovante de endere\xE7o"
+];
+function isCoupleSharedCategory(category) {
+  return COUPLE_SHARED_CATEGORIES.includes(category);
+}
+function unionDocForCivilStatus(civilStatus) {
+  if (!civilStatus) return null;
+  return UNION_DOC_BY_STATUS[civilStatus] ?? null;
+}
+function computePersonCategories(person) {
+  const unionDoc = unionDocForCivilStatus(person.civilStatus);
+  const categories = ["IRPF", "CPF/RG ou CNH"];
+  if (unionDoc) categories.push(unionDoc);
+  categories.push("Comprovante de endere\xE7o", "Passaporte");
+  if (person.vinculo === "CONJUGE") {
+    return categories.filter((category) => !isCoupleSharedCategory(category));
   }
+  return categories;
 }
-async function createLeadRecord(input) {
-  if (!ALLOWED_LEAD_MIME_TYPES.has(input.mimeType))
-    throw new Error(
-      "Tipo de arquivo n\xE3o permitido. Envie uma imagem (JPEG/PNG/WEBP) ou PDF."
-    );
-  const bytes = Buffer.from(input.base64Data, "base64");
-  assertStorageSize(bytes);
-  const db = await requireDatabase();
-  await ensureLeadsTable(db);
-  const id = createId();
-  const relativeKey = `leads/${id}/${input.fileName}`;
-  const stored = await storagePut(relativeKey, bytes, input.mimeType);
-  const storageKey = stored.key.split("\\").join("/");
-  await db.insert(leads).values({
-    id,
-    fullName: input.fullName,
-    taxId: input.taxId,
-    email: input.email.toLowerCase().trim(),
-    birthDate: input.birthDate,
-    fileName: input.fileName,
-    mimeType: input.mimeType,
-    storageKey,
-    status: "PENDENTE"
-  });
-  return { id };
-}
-async function listLeadRecords() {
-  const db = await requireDatabase();
-  const rows = await db.select().from(leads).orderBy(desc2(leads.createdAt));
-  return Promise.all(
-    rows.map(async (lead) => ({
-      ...lead,
-      fileUrl: await storageGetSignedUrl(lead.storageKey)
-    }))
-  );
-}
-async function getLeadRecord(leadId) {
-  const db = await requireDatabase();
-  const [lead] = await db.select().from(leads).where(eq5(leads.id, leadId)).limit(1);
-  return lead ?? null;
-}
-async function getLeadRecordByStorageKey(storageKey) {
-  const db = await requireDatabase();
-  const [lead] = await db.select().from(leads).where(eq5(leads.storageKey, storageKey)).limit(1);
-  return lead ?? null;
-}
+
+// server/features/leads/lead-review-repository.ts
 async function acceptLeadRecord(input, reviewedBy) {
   const lead = await getLeadRecord(input.leadId);
   if (!lead) throw new Error("Interessado n\xE3o encontrado.");
-  if (lead.status !== "PENDENTE")
-    throw new Error("Este interessado j\xE1 foi analisado.");
-  if (!isCpfValido(lead.taxId))
-    throw new Error(
-      "CPF do interessado \xE9 inv\xE1lido. Recuse este lead e solicite um novo envio."
-    );
+  if (lead.status !== "PENDENTE") throw new Error("Este interessado j\xE1 foi analisado.");
+  if (!isCpfValido(lead.taxId)) {
+    throw new Error("CPF do interessado \xE9 inv\xE1lido. Recuse este lead e solicite um novo envio.");
+  }
   const db = await requireDatabase();
   const result = await db.transaction(async (tx) => {
     const familyId = createId();
     const projectId = createId();
-    await tx.insert(families).values({
-      id: familyId,
-      name: input.familyName,
-      createdBy: String(reviewedBy)
-    });
+    await tx.insert(families).values({ id: familyId, name: input.familyName, createdBy: String(reviewedBy) });
     await tx.insert(projects).values({ id: projectId, familyId, title: input.familyName });
     const personId = createId();
     if (input.civilStatus) {
-      await tx.update(people).set({ isPrimaryContact: false }).where(eq5(people.familyId, familyId));
+      await tx.update(people).set({ isPrimaryContact: false }).where(eq7(people.familyId, familyId));
     }
     await tx.insert(people).values({
       id: personId,
@@ -1951,10 +2032,7 @@ async function acceptLeadRecord(input, reviewedBy) {
       isPrimaryContact: true
     });
     await tx.insert(documents).values(
-      computePersonCategories({
-        vinculo: "TITULAR",
-        civilStatus: input.civilStatus
-      }).map((category) => ({
+      computePersonCategories({ vinculo: "TITULAR", civilStatus: input.civilStatus }).map((category) => ({
         id: createId(),
         familyId,
         entityType: "PESSOA",
@@ -1966,198 +2044,89 @@ async function acceptLeadRecord(input, reviewedBy) {
         updatedAt: /* @__PURE__ */ new Date()
       }))
     );
-    const accepted = await tx.update(leads).set({ status: "ACEITO", familyId, reviewedBy }).where(and3(eq5(leads.id, input.leadId), eq5(leads.status, "PENDENTE"))).returning({ id: leads.id });
-    if (accepted.length === 0)
-      throw new Error("Este interessado j\xE1 foi analisado.");
+    const accepted = await tx.update(leads).set({ status: "ACEITO", familyId, reviewedBy }).where(and4(eq7(leads.id, input.leadId), eq7(leads.status, "PENDENTE"))).returning({ id: leads.id });
+    if (accepted.length === 0) throw new Error("Este interessado j\xE1 foi analisado.");
     return { familyId, personId };
   });
-  await ensureCertidoesForSubject({
-    familyId: result.familyId,
-    scope: "PESSOA",
-    subjectId: result.personId
-  });
+  await ensureCertidoesForSubject({ familyId: result.familyId, scope: "PESSOA", subjectId: result.personId });
   return result;
 }
 async function rejectLeadRecord(leadId, reviewedBy, reviewNote) {
   const lead = await getLeadRecord(leadId);
   if (!lead) throw new Error("Interessado n\xE3o encontrado.");
-  if (lead.status !== "PENDENTE")
-    throw new Error("Este interessado j\xE1 foi analisado.");
+  if (lead.status !== "PENDENTE") throw new Error("Este interessado j\xE1 foi analisado.");
   const db = await requireDatabase();
-  const rejected = await db.update(leads).set({ status: "RECUSADO", reviewedBy, reviewNote: reviewNote || null }).where(and3(eq5(leads.id, leadId), eq5(leads.status, "PENDENTE"))).returning({ id: leads.id });
-  if (rejected.length === 0)
-    throw new Error("Este interessado j\xE1 foi analisado.");
+  const rejected = await db.update(leads).set({ status: "RECUSADO", reviewedBy, reviewNote: reviewNote || null }).where(and4(eq7(leads.id, leadId), eq7(leads.status, "PENDENTE"))).returning({ id: leads.id });
+  if (rejected.length === 0) throw new Error("Este interessado j\xE1 foi analisado.");
   return { success: true, leadId, fullName: lead.fullName };
 }
 
-// server/features/access/family-access.ts
-init_schema();
-init_database();
-import { and as and4, eq as eq6 } from "drizzle-orm";
-import { TRPCError as TRPCError2 } from "@trpc/server";
-
-// server/features/access/authorization.ts
-import { TRPCError } from "@trpc/server";
-
-// shared/domain/permissions.ts
-var Permission = {
-  // Pessoas
-  PEOPLE_CREATE: "people.create",
-  PEOPLE_UPDATE: "people.update",
-  PEOPLE_REMOVE: "people.remove",
-  PEOPLE_ATTACH_DOCUMENTS: "people.attachDocuments",
-  PEOPLE_SET_PRIMARY_CONTACT: "people.setPrimaryContact",
-  // Propriedades
-  PROPERTY_CREATE: "property.create",
-  PROPERTY_UPDATE: "property.update",
-  PROPERTY_REMOVE: "property.remove",
-  PROPERTY_ADD_OWNER: "property.addOwner",
-  PROPERTY_UPDATE_OWNER: "property.updateOwner",
-  PROPERTY_REMOVE_OWNER: "property.removeOwner",
-  // Documentos
-  DOCUMENT_CREATE: "document.create",
-  DOCUMENT_GENERATE_REQUIREMENTS: "document.generateRequirements",
-  DOCUMENT_UPLOAD_VERSION: "document.uploadVersion",
-  DOCUMENT_UPLOAD_BALANCE: "document.uploadBalance",
-  DOCUMENT_REVIEW: "document.review",
-  DOCUMENT_DISPENSE: "document.dispense",
-  // Sociedades
-  COMPANY_CREATE: "company.create",
-  COMPANY_REMOVE: "company.remove",
-  COMPANY_ADD_STAKEHOLDER: "company.addStakeholder",
-  COMPANY_UPDATE_STAKEHOLDER: "company.updateStakeholder",
-  COMPANY_REMOVE_STAKEHOLDER: "company.removeStakeholder",
-  COMPANY_UPSERT_DETAILS: "company.upsertDetails",
-  // Ativos
-  ASSET_CREATE: "asset.create",
-  ASSET_UPDATE: "asset.update",
-  ASSET_REMOVE: "asset.remove",
-  // Certidões
-  CERTIDAO_GENERATE: "certidao.generate",
-  CERTIDAO_UPDATE_STATUS: "certidao.updateStatus",
-  // Propostas
-  PROPOSAL_CREATE: "proposal.create",
-  PROPOSAL_UPDATE: "proposal.update",
-  PROPOSAL_REMOVE: "proposal.remove",
-  PROPOSAL_REVIEW_COUNTER: "proposal.reviewCounter",
-  // Portal
-  PORTAL_CREATE_LINK: "portal.createLink",
-  PORTAL_LIST_LINKS: "portal.listLinks",
-  PORTAL_REVOKE_LINK: "portal.revokeLink",
-  // Famílias
-  FAMILY_CREATE: "family.create",
-  FAMILY_UPDATE_STATUS: "family.updateStatus",
-  FAMILY_GRANT_CLIENT_ACCESS: "family.grantClientAccess",
-  FAMILY_GENERATE_FIRST_ACCESS_LINK: "family.generateFirstAccessLink",
-  FAMILY_GENERATE_PASSWORD_RESET_LINK: "family.generatePasswordResetLink",
-  FAMILY_GET_DASHBOARD: "family.getDashboard",
-  FAMILY_LIST_STORAGE: "family.listStorage",
-  // Auditoria
-  AUDIT_LIST_BY_FAMILY: "audit.listByFamily",
-  // Interessados
-  LEAD_LIST: "lead.list",
-  LEAD_ACCEPT: "lead.accept",
-  LEAD_REJECT: "lead.reject",
-  // Usuários
-  USER_LIST: "user.list",
-  USER_CHANGE_ROLE: "user.changeRole",
-  // LWR
-  LWR_CREATE: "lwr.create"
-};
-var PERMISSION_MATRIX = {
-  SOCIO: [
-    // Todas as permissões
-    ...Object.values(Permission)
-  ],
-  ANALISTA: [
-    // Pessoas
-    Permission.PEOPLE_CREATE,
-    Permission.PEOPLE_UPDATE,
-    Permission.PEOPLE_REMOVE,
-    Permission.PEOPLE_ATTACH_DOCUMENTS,
-    Permission.PEOPLE_SET_PRIMARY_CONTACT,
-    // Propriedades
-    Permission.PROPERTY_CREATE,
-    Permission.PROPERTY_UPDATE,
-    Permission.PROPERTY_REMOVE,
-    Permission.PROPERTY_ADD_OWNER,
-    Permission.PROPERTY_UPDATE_OWNER,
-    Permission.PROPERTY_REMOVE_OWNER,
-    // Documentos
-    Permission.DOCUMENT_CREATE,
-    Permission.DOCUMENT_GENERATE_REQUIREMENTS,
-    Permission.DOCUMENT_UPLOAD_VERSION,
-    Permission.DOCUMENT_UPLOAD_BALANCE,
-    // Sociedades
-    Permission.COMPANY_CREATE,
-    Permission.COMPANY_REMOVE,
-    Permission.COMPANY_ADD_STAKEHOLDER,
-    Permission.COMPANY_UPDATE_STAKEHOLDER,
-    Permission.COMPANY_REMOVE_STAKEHOLDER,
-    Permission.COMPANY_UPSERT_DETAILS,
-    // Ativos
-    Permission.ASSET_CREATE,
-    Permission.ASSET_UPDATE,
-    Permission.ASSET_REMOVE,
-    // Certidões
-    Permission.CERTIDAO_GENERATE,
-    // Propostas
-    Permission.PROPOSAL_CREATE,
-    Permission.PROPOSAL_UPDATE,
-    Permission.PROPOSAL_REMOVE,
-    // LWR
-    Permission.LWR_CREATE
-  ],
-  ADMIN: [
-    // Admin de plataforma: audita, mas não opera. Sem CRUD de pessoas/imóveis/
-    // documentos/sociedades/ativos/certidões/propostas — isso é da operação
-    // (SOCIO/ANALISTA). O acesso de plataforma (rota e API /setup) não passa
-    // por aqui: é adminProcedure, que compara role === "ADMIN".
-    Permission.AUDIT_LIST_BY_FAMILY
-  ],
-  CLIENTE: []
-};
-function hasPermission(role, permission) {
-  return PERMISSION_MATRIX[role].includes(permission);
-}
-
-// server/features/access/authorization.ts
-function requireUser(ctx) {
-  if (!ctx.user) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "Autentica\xE7\xE3o necess\xE1ria." });
+// server/features/leads/lead-repository.ts
+var leadsTableEnsured = false;
+async function ensureLeadsTable(db) {
+  if (leadsTableEnsured) return;
+  try {
+    await db.execute(sql4`
+      DO $$ BEGIN
+        CREATE TYPE "leadStatus" AS ENUM('PENDENTE', 'ACEITO', 'RECUSADO');
+      EXCEPTION
+        WHEN duplicate_object THEN null;
+      END $$;
+      CREATE TABLE IF NOT EXISTS "leads" (
+        "id" varchar(36) PRIMARY KEY NOT NULL, "fullName" varchar(160) NOT NULL,
+        "taxId" varchar(20) NOT NULL, "email" varchar(320) NOT NULL, "birthDate" date NOT NULL,
+        "fileName" varchar(255) NOT NULL, "mimeType" varchar(100) NOT NULL,
+        "storageKey" varchar(500) NOT NULL, "status" "leadStatus" DEFAULT 'PENDENTE' NOT NULL,
+        "reviewedBy" integer, "reviewNote" text, "familyId" varchar(36),
+        "createdAt" timestamp DEFAULT now() NOT NULL, "updatedAt" timestamp DEFAULT now() NOT NULL
+      );
+    `);
+    leadsTableEnsured = true;
+  } catch (error) {
+    console.warn("[leads] ensureLeadsTable error:", error);
   }
-  return ctx.user;
 }
-function requireRole(ctx, allowed) {
-  const user = requireUser(ctx);
-  if (!allowed.includes(user.role)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Permiss\xE3o insuficiente." });
+async function createLeadRecord(input) {
+  if (!ALLOWED_LEAD_MIME_TYPES.has(input.mimeType)) {
+    throw new Error("Tipo de arquivo n\xE3o permitido. Envie uma imagem (JPEG/PNG/WEBP) ou PDF.");
   }
-  return user;
-}
-function requirePermission(ctx, permission) {
-  const user = requireUser(ctx);
-  if (!hasPermission(user.role, permission)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Permiss\xE3o insuficiente." });
-  }
-  return user;
-}
-
-// server/features/access/family-access.ts
-async function userHasFamilyAccess(user, familyId) {
-  if (user.role !== "CLIENTE") return true;
+  const bytes = Buffer.from(input.base64Data, "base64");
+  assertStorageSize(bytes);
   const db = await requireDatabase();
-  const records = await db.select({ id: familyAccess.id }).from(familyAccess).where(and4(eq6(familyAccess.familyId, familyId), eq6(familyAccess.userId, user.id))).limit(1);
-  return Boolean(records[0]);
+  await ensureLeadsTable(db);
+  const id = createId();
+  const stored = await storagePut(`leads/${id}/${input.fileName}`, bytes, input.mimeType);
+  await db.insert(leads).values({
+    id,
+    fullName: input.fullName,
+    taxId: input.taxId,
+    email: input.email.toLowerCase().trim(),
+    birthDate: input.birthDate,
+    fileName: input.fileName,
+    mimeType: input.mimeType,
+    storageKey: stored.key.split("\\").join("/"),
+    status: "PENDENTE"
+  });
+  return { id };
 }
-async function assertFamilyAccess(ctx, familyId) {
-  const user = requireUser(ctx);
-  const allowed = await userHasFamilyAccess(user, familyId);
-  if (!allowed) throw new TRPCError2({ code: "FORBIDDEN", message: "Acesso \xE0 fam\xEDlia n\xE3o autorizado." });
-  return user;
+async function listLeadRecords() {
+  const db = await requireDatabase();
+  const rows = await db.select().from(leads).orderBy(desc2(leads.createdAt));
+  return Promise.all(rows.map(async (lead) => ({ ...lead, fileUrl: await storageGetSignedUrl(lead.storageKey) })));
+}
+async function getLeadRecord(leadId) {
+  const db = await requireDatabase();
+  const [lead] = await db.select().from(leads).where(eq8(leads.id, leadId)).limit(1);
+  return lead ?? null;
+}
+async function getLeadRecordByStorageKey(storageKey) {
+  const db = await requireDatabase();
+  const [lead] = await db.select().from(leads).where(eq8(leads.storageKey, storageKey)).limit(1);
+  return lead ?? null;
 }
 
 // server/_core/storageProxy.ts
+init_logger();
 var MIME_BY_EXT = {
   ".pdf": "application/pdf",
   ".jpg": "image/jpeg",
@@ -2166,52 +2135,56 @@ var MIME_BY_EXT = {
   ".webp": "image/webp",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 };
+function extractStorageKey(req) {
+  const params = req.params;
+  return params["0"];
+}
 function registerStorageProxy(app2) {
   app2.get(["/api/local-storage/*", "/local-storage/*"], async (req, res) => {
-    let user = null;
+    let authenticatedUser;
     try {
       const session = await authenticateRequest(req);
-      user = session.user;
+      authenticatedUser = session.user;
     } catch {
       res.status(401).send("N\xE3o autenticado.");
       return;
     }
-    const key = req.params[0];
-    if (!key) {
+    const storageKey = extractStorageKey(req);
+    if (!storageKey) {
       res.status(400).send("Chave de storage ausente.");
       return;
     }
-    const versionInfo = await getDocumentVersionByStorageKey(key);
-    if (!versionInfo) {
-      const lead = await getLeadRecordByStorageKey(key);
+    const versionRow = await getDocumentVersionByStorageKey(storageKey);
+    if (!versionRow) {
+      const lead = await getLeadRecordByStorageKey(storageKey);
       if (!lead) {
         res.status(404).send("Arquivo n\xE3o encontrado.");
         return;
       }
-      if (user.role !== "SOCIO" && user.role !== "ADMIN") {
+      if (authenticatedUser.role !== "SOCIO" && authenticatedUser.role !== "ADMIN") {
         res.status(403).send("Acesso n\xE3o autorizado a este arquivo.");
         return;
       }
     } else {
-      const allowed = await userHasFamilyAccess(user, versionInfo.familyId);
+      const allowed = await userHasFamilyAccess(authenticatedUser, versionRow.familyId);
       if (!allowed) {
         res.status(403).send("Acesso n\xE3o autorizado a este documento.");
         return;
       }
     }
     try {
-      const exists = await storedFileExists(key);
+      const exists = await storedFileExists(storageKey);
       if (!exists) {
         res.status(404).send("Arquivo n\xE3o encontrado.");
         return;
       }
-      const buffer = await readStoredFile(key);
-      const ext = path2.extname(key).toLowerCase();
+      const buffer = await readStoredFile(storageKey);
+      const ext = path3.extname(storageKey).toLowerCase();
       res.set("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
       res.set("Cache-Control", "no-store");
       res.send(buffer);
-    } catch (err) {
-      console.error("[StorageProxy] failed:", err);
+    } catch (error) {
+      logError("storage_proxy.read_failed", { reason: String(error) });
       res.status(500).send("Erro ao ler arquivo.");
     }
   });
@@ -2221,8 +2194,9 @@ function registerStorageProxy(app2) {
 import { z as z6 } from "zod";
 
 // server/_core/notification.ts
+init_logger();
 async function notifyOwner({ title, content }) {
-  console.log("[notifyOwner]", title, content);
+  logInfo("owner.notify", { title, content });
   return true;
 }
 
@@ -2231,63 +2205,62 @@ init_logger();
 import { initTRPC, TRPCError as TRPCError3 } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
+function isRateLimitError(cause) {
+  return cause instanceof Error && cause.name === "RateLimitError";
+}
+var ERROR_META_KEY = "data";
 function formatTrpcError(opts) {
   const { shape, error } = opts;
   if (error.cause instanceof ZodError) {
     const issues = error.cause.issues;
+    const fields = Object.fromEntries(
+      issues.map((issue) => [issue.path.join("."), issue.message])
+    );
     return {
       ...shape,
       message: issues[0]?.message ?? "Dados inv\xE1lidos.",
-      data: {
-        ...shape.data,
-        fields: Object.fromEntries(
-          issues.map((issue) => [issue.path.join("."), issue.message])
-        )
-      }
+      [ERROR_META_KEY]: { ...shape[ERROR_META_KEY], fields }
     };
   }
   if (error.code === "INTERNAL_SERVER_ERROR") {
     logError("trpc.internal_error", {
-      path: shape.data?.path,
+      path: shape[ERROR_META_KEY]?.path,
       message: error.message
     });
     return { ...shape, message: "Erro interno. Tente novamente em instantes." };
   }
   return shape;
 }
-var t = initTRPC.context().create({
+var trpc = initTRPC.context().create({
   transformer: superjson,
   errorFormatter: formatTrpcError
 });
-var router = t.router;
-var publicProcedure = t.procedure;
-var requireUser2 = t.middleware(async (opts) => {
-  const { ctx, next } = opts;
+var mapRateLimitError = trpc.middleware(async ({ next }) => {
+  const result = await next();
+  if (!result.ok && isRateLimitError(result.error.cause)) {
+    throw new TRPCError3({
+      code: "TOO_MANY_REQUESTS",
+      message: result.error.cause.message
+    });
+  }
+  return result;
+});
+var router = trpc.router;
+var publicProcedure = trpc.procedure.use(mapRateLimitError);
+var requireUser2 = trpc.middleware(async ({ ctx, next }) => {
   if (!ctx.user) {
     throw new TRPCError3({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
-  return next({
-    ctx: {
-      ...ctx,
-      user: ctx.user
-    }
-  });
+  return next({ ctx: { ...ctx, user: ctx.user } });
 });
-var protectedProcedure = t.procedure.use(requireUser2);
-var adminProcedure = t.procedure.use(
-  t.middleware(async (opts) => {
-    const { ctx, next } = opts;
-    if (!ctx.user || ctx.user.role !== "ADMIN") {
-      throw new TRPCError3({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
-    }
-    return next({
-      ctx: {
-        ...ctx,
-        user: ctx.user
-      }
-    });
-  })
-);
+var protectedProcedure = publicProcedure.use(requireUser2);
+var requireAdmin = trpc.middleware(async ({ ctx, next }) => {
+  if (!ctx.user || ctx.user.role !== "ADMIN") {
+    throw new TRPCError3({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+  }
+  return next({ ctx: { ...ctx, user: ctx.user } });
+});
+var adminProcedure = publicProcedure.use(requireAdmin);
 
 // server/_core/systemRouter.ts
 var systemRouter = router({
@@ -2311,19 +2284,104 @@ var systemRouter = router({
   })
 });
 
-// server/routers.ts
-init_db();
-
 // server/features/companies/company-router.ts
 import { z as z12 } from "zod";
 
-// server/features/people/person-repository.ts
+// server/features/people/person-create-repository.ts
 init_schema();
-import { and as and8, eq as eq11, ne as ne2 } from "drizzle-orm";
+init_database();
+import { and as and11, eq as eq16 } from "drizzle-orm";
+
+// server/features/documents/dependent-irpf.ts
+init_schema();
+init_database();
+import { and as and5, eq as eq9, inArray as inArray2, ne as ne2 } from "drizzle-orm";
+
+// server/features/_shared/errors.ts
+import { TRPCError as TRPCError4 } from "@trpc/server";
+var badRequest = (message) => new TRPCError4({ code: "BAD_REQUEST", message });
+var notFound = (message) => new TRPCError4({ code: "NOT_FOUND", message });
+var conflict = (message) => new TRPCError4({ code: "CONFLICT", message });
+
+// server/features/documents/dependent-irpf.ts
+async function findPrimaryContactId(familyId) {
+  const db = await requireDatabase();
+  const [titular] = await db.select({ id: people.id }).from(people).where(
+    and5(eq9(people.familyId, familyId), eq9(people.isPrimaryContact, true))
+  ).limit(1);
+  return titular?.id ?? null;
+}
+async function getIrpfStatus(familyId, personId) {
+  const db = await requireDatabase();
+  const [irpf] = await db.select({ status: documents.status }).from(documents).where(
+    and5(
+      eq9(documents.familyId, familyId),
+      eq9(documents.entityType, "PESSOA"),
+      eq9(documents.entityId, personId),
+      eq9(documents.category, "IRPF")
+    )
+  ).limit(1);
+  return irpf?.status ?? null;
+}
+async function syncDependentIrpfStatus(familyId) {
+  const titularId = await findPrimaryContactId(familyId);
+  if (!titularId) return 0;
+  const titularStatus = await getIrpfStatus(familyId, titularId);
+  if (!titularStatus) return 0;
+  const db = await requireDatabase();
+  const dependents = await db.select({ id: people.id }).from(people).where(
+    and5(
+      eq9(people.familyId, familyId),
+      eq9(people.isDependent, true),
+      ne2(people.id, titularId)
+    )
+  );
+  if (!dependents.length) return 0;
+  const updated = await db.update(documents).set({ status: titularStatus }).where(
+    and5(
+      eq9(documents.familyId, familyId),
+      eq9(documents.entityType, "PESSOA"),
+      inArray2(documents.entityId, dependents.map((row) => row.id)),
+      eq9(documents.category, "IRPF")
+    )
+  ).returning({ id: documents.id });
+  return updated.length;
+}
+async function assertIrpfUploadAllowed(document) {
+  if (document.entityType !== "PESSOA" || document.category !== "IRPF") return;
+  const db = await requireDatabase();
+  const [person] = await db.select({ isDependent: people.isDependent, vinculo: people.vinculo }).from(people).where(eq9(people.id, document.entityId)).limit(1);
+  if (person?.isDependent && person.vinculo !== "TITULAR") {
+    throw badRequest(
+      "O IRPF do dependente herda o IRPF do titular \u2014 upload bloqueado."
+    );
+  }
+}
+
+// server/features/people/normalize-name.ts
+function normalizePersonName(value) {
+  if (!value) return "";
+  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+}
+
+// server/features/people/person-guards.ts
+init_schema();
+import { and as and10, eq as eq15, ne as ne3 } from "drizzle-orm";
+init_family_storage_path();
 
 // server/features/families/family-repository.ts
 init_schema();
-import { desc as desc3, eq as eq8, count, inArray as inArray2, and as and6, notInArray, sum } from "drizzle-orm";
+init_database();
+import { and as and8, desc as desc4, eq as eq13, inArray as inArray5 } from "drizzle-orm";
+
+// server/features/families/family-dashboard-repository.ts
+init_schema();
+init_database();
+import { count, desc as desc3, eq as eq12, inArray as inArray4 } from "drizzle-orm";
+
+// server/features/families/managed-wealth-repository.ts
+init_schema();
+import { and as and7, eq as eq11, inArray as inArray3, notInArray } from "drizzle-orm";
 
 // shared/domain/company-valuation.ts
 var ESTIMATED_VALUE_ASSET_KEYS = [
@@ -2339,7 +2397,6 @@ var ESTIMATED_VALUE_LIABILITY_KEYS = [
   "taxLiabilities",
   "financing"
 ];
-var round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 function toNumberOrNull(value) {
   if (value === null || value === void 0 || value === "") return null;
   const parsed = typeof value === "number" ? value : Number(value);
@@ -2349,12 +2406,154 @@ function computeEstimatedValue(input) {
   const assets = ESTIMATED_VALUE_ASSET_KEYS.map((key) => toNumberOrNull(input[key]));
   const liabilities = ESTIMATED_VALUE_LIABILITY_KEYS.map((key) => toNumberOrNull(input[key]));
   if ([...assets, ...liabilities].every((value) => value === null)) return null;
-  const sum2 = (values) => values.reduce((total, value) => total + (value ?? 0), 0);
-  return round2(sum2(assets) - sum2(liabilities));
+  const sum = (values) => values.reduce((total, value) => total + (value ?? 0), 0);
+  return round2(sum(assets) - sum(liabilities));
+}
+
+// shared/domain/portfolio-wealth.ts
+var round22 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+function computePortfolioWealth(input) {
+  const propertiesTotal = input.properties.reduce(
+    (acc, property) => acc + (toNumberOrNull(property.marketValue) ?? 0),
+    0
+  );
+  const companiesTotal = input.companyDetails.reduce(
+    (acc, detailsRow) => acc + (computeEstimatedValue(detailsRow) ?? 0),
+    0
+  );
+  const otherAssetsTotal = input.otherAssets.reduce(
+    (acc, asset) => acc + (toNumberOrNull(asset.declaredValue) ?? 0),
+    0
+  );
+  return {
+    properties: round22(propertiesTotal),
+    companies: round22(companiesTotal),
+    otherAssets: round22(otherAssetsTotal),
+    total: round22(propertiesTotal + companiesTotal + otherAssetsTotal)
+  };
+}
+
+// server/features/families/managed-wealth-repository.ts
+init_database();
+var EMPTY_MANAGED_WEALTH = {
+  properties: 0,
+  companies: 0,
+  otherAssets: 0,
+  total: 0
+};
+async function getClientFamilyIds(userId) {
+  const db = await requireDatabase();
+  const accessRows = await db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(eq11(familyAccess.userId, userId));
+  return accessRows.map((accessRow) => accessRow.familyId);
+}
+async function getManagedWealth(allowedFamilyIds) {
+  const db = await requireDatabase();
+  if (allowedFamilyIds !== void 0 && allowedFamilyIds.length === 0) {
+    return { ...EMPTY_MANAGED_WEALTH };
+  }
+  const projectRows = await db.select({ familyId: projects.familyId, status: projects.status }).from(projects);
+  const inactiveFamilyIds = projectRows.filter((row) => row.status !== "ATIVO").map((row) => row.familyId);
+  const scopeFilter = (column) => and7(
+    allowedFamilyIds ? inArray3(column, allowedFamilyIds) : void 0,
+    inactiveFamilyIds.length ? notInArray(column, inactiveFamilyIds) : void 0
+  );
+  const [propertyRows, companyBalanceRows, assetRows] = await Promise.all([
+    db.select({ marketValue: properties.marketValue }).from(properties).where(scopeFilter(properties.familyId)),
+    db.select({
+      cashAndEquivalents: companyDetails.cashAndEquivalents,
+      inventory: companyDetails.inventory,
+      accountsReceivable: companyDetails.accountsReceivable,
+      investments: companyDetails.investments,
+      fixedAssets: companyDetails.fixedAssets,
+      retainedEarnings: companyDetails.retainedEarnings,
+      taxLiabilities: companyDetails.taxLiabilities,
+      laborLiabilities: companyDetails.laborLiabilities,
+      financing: companyDetails.financing
+    }).from(companyDetails).innerJoin(companies, eq11(companies.id, companyDetails.companyId)).where(scopeFilter(companies.familyId)),
+    db.select({ declaredValue: otherAssets.declaredValue }).from(otherAssets).where(scopeFilter(otherAssets.familyId))
+  ]);
+  return computePortfolioWealth({
+    properties: propertyRows,
+    companyDetails: companyBalanceRows,
+    otherAssets: assetRows
+  });
+}
+async function getClientManagedWealth(userId) {
+  return getManagedWealth(await getClientFamilyIds(userId));
+}
+
+// server/features/families/family-dashboard-repository.ts
+async function getDashboardData(allowedFamilyIds) {
+  const db = await requireDatabase();
+  const scoped = allowedFamilyIds !== void 0;
+  if (scoped && allowedFamilyIds.length === 0) {
+    return { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
+  }
+  const allFamilies = scoped ? await db.select().from(families).where(inArray4(families.id, allowedFamilyIds)).orderBy(desc3(families.updatedAt)) : await db.select().from(families).orderBy(desc3(families.updatedAt));
+  const familySummaries = [];
+  let totalPeople = 0;
+  let totalDocuments = 0;
+  for (const familyRow of allFamilies) {
+    const [{ count: peopleCount }] = await db.select({ count: count() }).from(people).where(eq12(people.familyId, familyRow.id));
+    const [{ count: documentsCount }] = await db.select({ count: count() }).from(documents).where(eq12(documents.familyId, familyRow.id));
+    familySummaries.push({
+      id: familyRow.id,
+      name: familyRow.name,
+      updatedAt: familyRow.updatedAt,
+      peopleCount: Number(peopleCount),
+      documentsCount: Number(documentsCount)
+    });
+    totalPeople += Number(peopleCount);
+    totalDocuments += Number(documentsCount);
+  }
+  if (scoped) {
+    return {
+      totalFamilies: familySummaries.length,
+      totalPeople,
+      totalDocuments,
+      families: familySummaries
+    };
+  }
+  const [{ count: totalFamilies }] = await db.select({ count: count() }).from(families);
+  const [{ count: totalPeopleAll }] = await db.select({ count: count() }).from(people);
+  const [{ count: totalDocumentsAll }] = await db.select({ count: count() }).from(documents);
+  return {
+    totalFamilies: Number(totalFamilies),
+    totalPeople: Number(totalPeopleAll),
+    totalDocuments: Number(totalDocumentsAll),
+    families: familySummaries
+  };
+}
+async function getClientDashboardData(userId) {
+  return getDashboardData(await getClientFamilyIds(userId));
+}
+async function listStorageFiles(allowedFolders) {
+  const db = await requireDatabase();
+  const allKeys = await db.select({ key: fileBlobs.key, sizeBytes: fileBlobs.sizeBytes }).from(fileBlobs);
+  const folderMap = /* @__PURE__ */ new Map();
+  for (const { key, sizeBytes } of allKeys) {
+    const folderName = key.split("/")[0];
+    if (!folderName) continue;
+    folderMap.set(folderName, (folderMap.get(folderName) ?? 0) + (sizeBytes ?? 0));
+  }
+  const targetFolders = allowedFolders !== void 0 ? allowedFolders : Array.from(folderMap.keys());
+  return targetFolders.filter((folder) => folderMap.has(folder)).map((folder) => ({
+    path: folder,
+    size: folderMap.get(folder) ?? 0,
+    isDirectory: true
+  }));
+}
+async function listClientStorageFiles(userId) {
+  const allowedFamilyIds = await getClientFamilyIds(userId);
+  if (allowedFamilyIds.length === 0) return [];
+  const { resolveFamilyStorageFolder: resolveFamilyStorageFolder2 } = await Promise.resolve().then(() => (init_family_storage_path(), family_storage_path_exports));
+  const folders = await Promise.all(
+    allowedFamilyIds.map((familyId) => resolveFamilyStorageFolder2(familyId))
+  );
+  return listStorageFiles(folders);
 }
 
 // server/features/families/family-repository.ts
-init_database();
 async function createFamilyRecord(input, createdBy) {
   const db = await requireDatabase();
   const familyId = createId();
@@ -2375,20 +2574,27 @@ async function createFamilyRecord(input, createdBy) {
 }
 async function listFamilyRecords() {
   const db = await requireDatabase();
-  const records = await db.select().from(families).orderBy(desc3(families.updatedAt));
+  const records = await db.select().from(families).orderBy(desc4(families.updatedAt));
   if (!records.length) return [];
-  const familyIds = records.map((r) => r.id);
-  const accessRows = await db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(and6(inArray2(familyAccess.familyId, familyIds), eq8(familyAccess.accessRole, "CLIENTE")));
-  const familyIdsWithAccess = new Set(accessRows.map((r) => r.familyId));
-  const projectRows = await db.select({ familyId: projects.familyId, status: projects.status }).from(projects).where(inArray2(projects.familyId, familyIds));
-  const statusByFamily = new Map(projectRows.map((r) => [r.familyId, r.status]));
-  const titularRows = await db.select({
-    familyId: people.familyId,
-    fullName: people.fullName,
-    email: people.email,
-    phone: people.phone
-  }).from(people).where(and6(inArray2(people.familyId, familyIds), eq8(people.isPrimaryContact, true)));
-  const titularByFamily = new Map(titularRows.map((r) => [r.familyId, r]));
+  const familyIds = records.map((record) => record.id);
+  const [accessRows, projectRows, titularRows] = await Promise.all([
+    db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(
+      and8(
+        inArray5(familyAccess.familyId, familyIds),
+        eq13(familyAccess.accessRole, "CLIENTE")
+      )
+    ),
+    db.select({ familyId: projects.familyId, status: projects.status }).from(projects).where(inArray5(projects.familyId, familyIds)),
+    db.select({
+      familyId: people.familyId,
+      fullName: people.fullName,
+      email: people.email,
+      phone: people.phone
+    }).from(people).where(and8(inArray5(people.familyId, familyIds), eq13(people.isPrimaryContact, true)))
+  ]);
+  const familyIdsWithAccess = new Set(accessRows.map((row) => row.familyId));
+  const statusByFamily = new Map(projectRows.map((row) => [row.familyId, row.status]));
+  const titularByFamily = new Map(titularRows.map((row) => [row.familyId, row]));
   return records.map((record) => {
     const titular = titularByFamily.get(record.id);
     return {
@@ -2403,12 +2609,10 @@ async function listFamilyRecords() {
 }
 async function getFamilyRecord(familyId) {
   const db = await requireDatabase();
-  const result = await db.select().from(families).where(eq8(families.id, familyId)).limit(1);
-  const family = result[0] ?? null;
+  const [family] = await db.select().from(families).where(eq13(families.id, familyId)).limit(1);
   if (!family) return null;
-  const projectRows = await db.select().from(projects).where(eq8(projects.familyId, familyId)).limit(1);
-  const project = projectRows[0] ?? null;
-  const objectiveRows = project ? await db.select().from(projectObjectives).where(eq8(projectObjectives.projectId, project.id)) : [];
+  const [project] = await db.select().from(projects).where(eq13(projects.familyId, familyId)).limit(1);
+  const objectiveRows = project ? await db.select().from(projectObjectives).where(eq13(projectObjectives.projectId, project.id)) : [];
   return {
     ...family,
     status: project?.status ?? "ATIVO",
@@ -2417,338 +2621,72 @@ async function getFamilyRecord(familyId) {
 }
 async function setProjectStatusRecord(familyId, status) {
   const db = await requireDatabase();
-  const updated = await db.update(projects).set({ status }).where(eq8(projects.familyId, familyId)).returning({ id: projects.id });
-  if (!updated.length) throw new Error("Projeto n\xE3o encontrado.");
+  const updated = await db.update(projects).set({ status }).where(eq13(projects.familyId, familyId)).returning({ id: projects.id });
+  if (!updated.length) throw notFound("Projeto n\xE3o encontrado.");
   return { familyId, status };
 }
-async function getClientFamilyIds(userId) {
-  const db = await requireDatabase();
-  const access = await db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(eq8(familyAccess.userId, userId));
-  return access.map((a) => a.familyId);
-}
-async function getDashboardData(allowedFamilyIds) {
-  const db = await requireDatabase();
-  const scoped = allowedFamilyIds !== void 0;
-  if (scoped && allowedFamilyIds.length === 0) {
-    return { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
-  }
-  const allFamilies = scoped ? await db.select().from(families).where(inArray2(families.id, allowedFamilyIds)).orderBy(desc3(families.updatedAt)) : await db.select().from(families).orderBy(desc3(families.updatedAt));
-  const families2 = [];
-  let totalPeople = 0;
-  let totalDocuments = 0;
-  for (const f of allFamilies) {
-    const [{ count: peopleCount }] = await db.select({ count: count() }).from(people).where(eq8(people.familyId, f.id));
-    const [{ count: documentsCount }] = await db.select({ count: count() }).from(documents).where(eq8(documents.familyId, f.id));
-    families2.push({ id: f.id, name: f.name, updatedAt: f.updatedAt, peopleCount: Number(peopleCount), documentsCount: Number(documentsCount) });
-    totalPeople += Number(peopleCount);
-    totalDocuments += Number(documentsCount);
-  }
-  if (scoped) {
-    return { totalFamilies: families2.length, totalPeople, totalDocuments, families: families2 };
-  }
-  const [{ count: totalFamilies }] = await db.select({ count: count() }).from(families);
-  const [{ count: totalPeopleAll }] = await db.select({ count: count() }).from(people);
-  const [{ count: totalDocumentsAll }] = await db.select({ count: count() }).from(documents);
-  return { totalFamilies, totalPeople: totalPeopleAll, totalDocuments: totalDocumentsAll, families: families2 };
-}
-async function getClientDashboardData(userId) {
-  const allowedFamilyIds = await getClientFamilyIds(userId);
-  return getDashboardData(allowedFamilyIds);
-}
-var EMPTY_MANAGED_WEALTH = {
-  properties: 0,
-  companies: 0,
-  otherAssets: 0,
-  total: 0
-};
-var round22 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
-async function getManagedWealth(allowedFamilyIds) {
-  const db = await requireDatabase();
-  if (allowedFamilyIds !== void 0 && allowedFamilyIds.length === 0) {
-    return { ...EMPTY_MANAGED_WEALTH };
-  }
-  const projectRows = await db.select({ familyId: projects.familyId, status: projects.status }).from(projects);
-  const inactiveFamilyIds = projectRows.filter((row) => row.status !== "ATIVO").map((row) => row.familyId);
-  const [propertyRow] = await db.select({ total: sum(properties.marketValue) }).from(properties).where(
-    and6(
-      allowedFamilyIds ? inArray2(properties.familyId, allowedFamilyIds) : void 0,
-      inactiveFamilyIds.length ? notInArray(properties.familyId, inactiveFamilyIds) : void 0
-    )
-  );
-  const [companyRow] = await db.select({ balance: sum(companyDetails.estimatedMarketValue) }).from(companyDetails).innerJoin(companies, eq8(companies.id, companyDetails.companyId)).where(
-    and6(
-      allowedFamilyIds ? inArray2(companies.familyId, allowedFamilyIds) : void 0,
-      inactiveFamilyIds.length ? notInArray(companies.familyId, inactiveFamilyIds) : void 0
-    )
-  );
-  const [assetRow] = await db.select({ total: sum(otherAssets.declaredValue) }).from(otherAssets).where(
-    and6(
-      allowedFamilyIds ? inArray2(otherAssets.familyId, allowedFamilyIds) : void 0,
-      inactiveFamilyIds.length ? notInArray(otherAssets.familyId, inactiveFamilyIds) : void 0
-    )
-  );
-  const propertiesTotal = toNumberOrNull(propertyRow?.total) ?? 0;
-  const companiesTotal = toNumberOrNull(companyRow?.balance) ?? 0;
-  const otherAssetsTotal = toNumberOrNull(assetRow?.total) ?? 0;
-  return {
-    properties: round22(propertiesTotal),
-    companies: round22(companiesTotal),
-    otherAssets: round22(otherAssetsTotal),
-    total: round22(propertiesTotal + companiesTotal + otherAssetsTotal)
-  };
-}
-async function getClientManagedWealth(userId) {
-  return getManagedWealth(await getClientFamilyIds(userId));
-}
-async function listStorageFiles(allowedFolders) {
-  const db = await requireDatabase();
-  const allKeys = await db.select({ key: fileBlobs.key, sizeBytes: fileBlobs.sizeBytes }).from(fileBlobs);
-  const folderMap = /* @__PURE__ */ new Map();
-  for (const { key, sizeBytes } of allKeys) {
-    const parts = key.split("/");
-    if (parts.length === 0) continue;
-    const folderName = parts[0];
-    const fileName = parts.slice(1).join("/") || "";
-    if (!folderMap.has(folderName)) {
-      folderMap.set(folderName, { size: 0, fileCount: 0 });
-    }
-    folderMap.get(folderName).size += sizeBytes ?? 0;
-    folderMap.get(folderName).fileCount += 1;
-  }
-  const result = [];
-  if (allowedFolders !== void 0) {
-    for (const folder of allowedFolders) {
-      const info = folderMap.get(folder);
-      if (info) {
-        result.push({
-          path: folder,
-          size: info.size,
-          isDirectory: true
-        });
-      }
-    }
-  } else {
-    for (const [folderName, info] of folderMap) {
-      result.push({
-        path: folderName,
-        size: info.size,
-        isDirectory: true
-      });
-    }
-  }
-  return result;
-}
-async function listClientStorageFiles(userId) {
-  const allowedFamilyIds = await getClientFamilyIds(userId);
-  if (allowedFamilyIds.length === 0) return [];
-  const { resolveFamilyStorageFolder: resolveFamilyStorageFolder2 } = await Promise.resolve().then(() => (init_family_storage_path(), family_storage_path_exports));
-  const folders = await Promise.all(allowedFamilyIds.map((id) => resolveFamilyStorageFolder2(id)));
-  return listStorageFiles(folders);
-}
 
-// server/lib/family-storage-migration.ts
-init_schema();
+// server/features/people/person-guards.ts
 init_database();
-import { eq as eq9, inArray as inArray3 } from "drizzle-orm";
-async function migrateFamilyStorageFolder(familyId, oldFolder, newFolder) {
-  if (oldFolder === newFolder) return { migratedFiles: 0 };
-  const db = await requireDatabase();
-  const familyDocs = await db.select({ id: documents.id }).from(documents).where(eq9(documents.familyId, familyId));
-  const docIds = familyDocs.map((d) => d.id);
-  if (docIds.length === 0) return { migratedFiles: 0 };
-  const versions = await db.select({ id: documentVersions.id, storageKey: documentVersions.storageKey }).from(documentVersions).where(inArray3(documentVersions.documentId, docIds));
-  const prefix = `${oldFolder}/`;
-  const toMigrate = versions.filter((v) => v.storageKey.startsWith(prefix));
-  if (toMigrate.length === 0) return { migratedFiles: 0 };
-  await moveFolder(oldFolder, newFolder);
-  let migratedCount = 0;
-  try {
-    for (const version of toMigrate) {
-      const newKey = `${newFolder}/${version.storageKey.slice(prefix.length)}`;
-      await db.update(documentVersions).set({ storageKey: newKey }).where(eq9(documentVersions.id, version.id));
-      migratedCount++;
-    }
-  } catch {
-    try {
-      await moveFolder(newFolder, oldFolder);
-    } catch {
-    }
-    throw new Error(`Migra\xE7\xE3o de storage falhou ap\xF3s mover arquivos. ${migratedCount}/${toMigrate.length} registros atualizados. Pasta revertida.`);
-  }
-  return { migratedFiles: migratedCount };
-}
-
-// server/features/people/person-repository.ts
-init_family_storage_path();
-init_database();
-
-// server/features/documents/dependent-irpf.ts
-init_schema();
-init_database();
-import { and as and7, eq as eq10, inArray as inArray4, ne } from "drizzle-orm";
-
-// server/features/_shared/errors.ts
-import { TRPCError as TRPCError4 } from "@trpc/server";
-var badRequest = (message) => new TRPCError4({ code: "BAD_REQUEST", message });
-var notFound = (message) => new TRPCError4({ code: "NOT_FOUND", message });
-var conflict = (message) => new TRPCError4({ code: "CONFLICT", message });
-
-// server/features/documents/dependent-irpf.ts
-async function findPrimaryContactId(familyId) {
-  const db = await requireDatabase();
-  const [titular] = await db.select({ id: people.id }).from(people).where(
-    and7(eq10(people.familyId, familyId), eq10(people.isPrimaryContact, true))
-  ).limit(1);
-  return titular?.id ?? null;
-}
-async function getIrpfStatus(familyId, personId) {
-  const db = await requireDatabase();
-  const [irpf] = await db.select({ status: documents.status }).from(documents).where(
-    and7(
-      eq10(documents.familyId, familyId),
-      eq10(documents.entityType, "PESSOA"),
-      eq10(documents.entityId, personId),
-      eq10(documents.category, "IRPF")
-    )
-  ).limit(1);
-  return irpf?.status ?? null;
-}
-async function syncDependentIrpfStatus(familyId) {
-  const titularId = await findPrimaryContactId(familyId);
-  if (!titularId) return 0;
-  const titularStatus = await getIrpfStatus(familyId, titularId);
-  if (!titularStatus) return 0;
-  const db = await requireDatabase();
-  const dependents = await db.select({ id: people.id }).from(people).where(
-    and7(
-      eq10(people.familyId, familyId),
-      eq10(people.isDependent, true),
-      ne(people.id, titularId)
-    )
-  );
-  if (!dependents.length) return 0;
-  const updated = await db.update(documents).set({ status: titularStatus }).where(
-    and7(
-      eq10(documents.familyId, familyId),
-      eq10(documents.entityType, "PESSOA"),
-      inArray4(documents.entityId, dependents.map((row) => row.id)),
-      eq10(documents.category, "IRPF")
-    )
-  ).returning({ id: documents.id });
-  return updated.length;
-}
-async function assertIrpfUploadAllowed(document) {
-  if (document.entityType !== "PESSOA" || document.category !== "IRPF") return;
-  const db = await requireDatabase();
-  const [person] = await db.select({ isDependent: people.isDependent, vinculo: people.vinculo }).from(people).where(eq10(people.id, document.entityId)).limit(1);
-  if (person?.isDependent && person.vinculo !== "TITULAR") {
-    throw badRequest(
-      "O IRPF do dependente herda o IRPF do titular \u2014 upload bloqueado."
-    );
-  }
-}
 
 // server/features/people/person-types.ts
 import { z as z7 } from "zod";
-var vinculoSchema = z7.enum([
-  "TITULAR",
-  "CONJUGE",
-  "FILHO",
-  "NETO",
-  "BISNETO"
-]);
+
+// server/features/people/person-validation.ts
 var marriedStatuses = /* @__PURE__ */ new Set(["CASADO", "UNIAO_ESTAVEL"]);
-function collectPersonIssues(data) {
+function collectTitularIssues(person) {
+  if (person.vinculo !== "TITULAR") return [];
   const issues = [];
-  if ((data.vinculo === "NETO" || data.vinculo === "BISNETO") && !data.parentPersonId) {
-    issues.push({
-      path: ["parentPersonId"],
-      message: data.vinculo === "NETO" ? "Neto(a) precisa de um filho(a) como pai/m\xE3e." : "Bisneto(a) precisa de um neto(a) como pai/m\xE3e."
-    });
-  }
-  if (!data.taxId || !isCpfValido(data.taxId)) {
-    issues.push({ path: ["taxId"], message: "CPF inv\xE1lido." });
-  }
-  if (!data.birthDate || !isNascimentoValido(data.birthDate)) {
-    issues.push({
-      path: ["birthDate"],
-      message: "Data de nascimento inv\xE1lida."
-    });
-  }
-  if (data.phone && !isTelefoneValido(data.phone)) {
-    issues.push({
-      path: ["phone"],
-      message: "Telefone inv\xE1lido. Use DDD + n\xFAmero."
-    });
-  }
-  if (data.vinculo === "TITULAR") {
-    if (!data.email?.trim()) {
-      issues.push({
-        path: ["email"],
-        message: "E-mail obrigat\xF3rio para o titular."
-      });
-    }
-    if (!data.phone || !isTelefoneValido(data.phone)) {
-      issues.push({
-        path: ["phone"],
-        message: "Telefone obrigat\xF3rio para o titular (DDD + n\xFAmero)."
-      });
-    }
-    if (data.isDependent) {
-      issues.push({
-        path: ["isDependent"],
-        message: "O titular n\xE3o pode ser marcado como dependente."
-      });
-    }
-  }
-  if (!data.addressSameAsPrimary && (!data.city?.trim() || !data.uf)) {
-    issues.push({
-      path: ["city"],
-      message: "Informe a cidade e a UF do endere\xE7o."
-    });
-  }
-  const menor = Boolean(data.birthDate) && isNascimentoValido(data.birthDate) && idadeEmAnosCompletos(data.birthDate) < 18;
-  if (menor) {
-    if (data.civilStatus && data.civilStatus !== "SOLTEIRO") {
-      issues.push({
-        path: ["civilStatus"],
-        message: "Menores de 18 anos s\xE3o sempre solteiros."
-      });
-    }
-    if (data.maritalRegime && data.maritalRegime !== "NA") {
-      issues.push({
-        path: ["maritalRegime"],
-        message: "Menores de 18 anos n\xE3o t\xEAm regime de bens."
-      });
-    }
-    if (data.spouseName?.trim()) {
-      issues.push({
-        path: ["spouseName"],
-        message: "Menores de 18 anos n\xE3o t\xEAm c\xF4njuge."
-      });
-    }
-  } else if (data.vinculo !== "CONJUGE") {
-    if (!data.civilStatus) {
-      issues.push({ path: ["civilStatus"], message: "Informe o estado civil." });
-      return issues;
-    }
-    if (marriedStatuses.has(data.civilStatus)) {
-      if (!data.maritalRegime) {
-        issues.push({
-          path: ["maritalRegime"],
-          message: "Informe o regime de bens."
-        });
-      }
-      if (!data.spouseName?.trim()) {
-        issues.push({
-          path: ["spouseName"],
-          message: "Informe o nome do c\xF4njuge."
-        });
-      }
-    }
-  }
+  if (!person.email?.trim()) issues.push({ path: ["email"], message: "E-mail obrigat\xF3rio para o titular." });
+  if (!person.phone || !isTelefoneValido(person.phone)) issues.push({ path: ["phone"], message: "Telefone obrigat\xF3rio para o titular (DDD + n\xFAmero)." });
+  if (person.isDependent) issues.push({ path: ["isDependent"], message: "O titular n\xE3o pode ser marcado como dependente." });
   return issues;
 }
+function collectIdentityAndAddressIssues(person) {
+  const issues = [];
+  const needsParent = person.vinculo === "NETO" || person.vinculo === "BISNETO";
+  if (needsParent && !person.parentPersonId) {
+    issues.push({
+      path: ["parentPersonId"],
+      message: person.vinculo === "NETO" ? "Neto(a) precisa de um filho(a) como pai/m\xE3e." : "Bisneto(a) precisa de um neto(a) como pai/m\xE3e."
+    });
+  }
+  if (!person.taxId || !isCpfValido(person.taxId)) issues.push({ path: ["taxId"], message: "CPF inv\xE1lido." });
+  if (!person.birthDate || !isNascimentoValido(person.birthDate)) issues.push({ path: ["birthDate"], message: "Data de nascimento inv\xE1lida." });
+  if (person.phone && !isTelefoneValido(person.phone)) issues.push({ path: ["phone"], message: "Telefone inv\xE1lido. Use DDD + n\xFAmero." });
+  if (!person.addressSameAsPrimary && (!person.city?.trim() || !person.uf)) {
+    issues.push({ path: ["city"], message: "Informe a cidade e a UF do endere\xE7o." });
+  }
+  return [...issues, ...collectTitularIssues(person)];
+}
+function collectMinorCivilIssues(person) {
+  const issues = [];
+  if (person.civilStatus && person.civilStatus !== "SOLTEIRO") issues.push({ path: ["civilStatus"], message: "Menores de 18 anos s\xE3o sempre solteiros." });
+  if (person.maritalRegime && person.maritalRegime !== "NA") issues.push({ path: ["maritalRegime"], message: "Menores de 18 anos n\xE3o t\xEAm regime de bens." });
+  if (person.spouseName?.trim()) issues.push({ path: ["spouseName"], message: "Menores de 18 anos n\xE3o t\xEAm c\xF4njuge." });
+  return issues;
+}
+function collectCivilIssues(person) {
+  const birthDate = person.birthDate ?? "";
+  const isMinor2 = isNascimentoValido(birthDate) && idadeEmAnosCompletos(birthDate) < 18;
+  if (isMinor2) return collectMinorCivilIssues(person);
+  if (person.vinculo === "CONJUGE") return [];
+  if (!person.civilStatus) return [{ path: ["civilStatus"], message: "Informe o estado civil." }];
+  if (!marriedStatuses.has(person.civilStatus)) return [];
+  const issues = [];
+  if (!person.maritalRegime) issues.push({ path: ["maritalRegime"], message: "Informe o regime de bens." });
+  if (!person.spouseName?.trim()) issues.push({ path: ["spouseName"], message: "Informe o nome do c\xF4njuge." });
+  return issues;
+}
+function collectPersonIssues(person) {
+  return [...collectIdentityAndAddressIssues(person), ...collectCivilIssues(person)];
+}
+function isMarriedStatus(status) {
+  return Boolean(status && marriedStatuses.has(status));
+}
+
+// server/features/people/person-types.ts
+var vinculoSchema = z7.enum(["TITULAR", "CONJUGE", "FILHO", "NETO", "BISNETO"]);
 var personBaseSchema = z7.object({
   familyId: z7.string().min(1),
   fullName: z7.string().trim().min(3).max(160),
@@ -2774,24 +2712,14 @@ var personBaseSchema = z7.object({
   city: z7.string().max(120).optional().or(z7.literal("")),
   uf: ufSchema.optional()
 });
-var personInputSchema = personBaseSchema.superRefine((data, ctx) => {
-  for (const issue of collectPersonIssues(data)) {
-    ctx.addIssue({
-      code: "custom",
-      path: issue.path,
-      message: issue.message
-    });
+var personInputSchema = personBaseSchema.superRefine((fields, ctx) => {
+  for (const issue of collectPersonIssues(fields)) {
+    ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
   }
 });
 var personUpdateSchema = personBaseSchema.omit({ vinculo: true, parentPersonId: true, isPrimaryContact: true }).extend({ personId: z7.string().min(1) });
-var setPrimaryContactSchema = z7.object({
-  familyId: z7.string().min(1),
-  personId: z7.string().min(1)
-});
-var removePersonSchema = z7.object({
-  familyId: z7.string().min(1),
-  personId: z7.string().min(1)
-});
+var setPrimaryContactSchema = z7.object({ familyId: z7.string().min(1), personId: z7.string().min(1) });
+var removePersonSchema = z7.object({ familyId: z7.string().min(1), personId: z7.string().min(1) });
 var personAttachmentSchema = z7.object({
   category: z7.string().min(2).max(80),
   fileName: z7.string().min(1).max(255),
@@ -2803,22 +2731,31 @@ var attachDocumentsSchema = z7.object({
   personId: z7.string().min(1),
   attachments: z7.array(personAttachmentSchema).min(1).max(8)
 });
-function isMarriedStatus(status) {
-  return Boolean(status && marriedStatuses.has(status));
+
+// server/features/people/person-queries.ts
+init_schema();
+init_database();
+import { and as and9, eq as eq14 } from "drizzle-orm";
+async function getPersonRecord(personId) {
+  const db = await requireDatabase();
+  const [result] = await db.select().from(people).where(eq14(people.id, personId)).limit(1);
+  return result ?? null;
+}
+async function listPeopleByFamily(familyId) {
+  const db = await requireDatabase();
+  return db.select().from(people).where(eq14(people.familyId, familyId));
+}
+async function getPrimaryContact(familyId) {
+  const db = await requireDatabase();
+  const [primary] = await db.select().from(people).where(and9(eq14(people.familyId, familyId), eq14(people.isPrimaryContact, true))).limit(1);
+  if (primary) return primary;
+  const [byVinculo] = await db.select().from(people).where(and9(eq14(people.familyId, familyId), eq14(people.vinculo, "TITULAR"))).limit(1);
+  return byVinculo ?? null;
 }
 
-// server/features/people/normalize-name.ts
-function normalizePersonName(value) {
-  if (!value) return "";
-  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
-}
-
-// server/features/people/person-repository.ts
+// server/features/people/person-guards.ts
 async function assertCpfNotUsedByAnotherFamily(taxId, familyId) {
-  const conflictingFamilyId = await findFamilyIdByPrimaryContactCpf(
-    taxId,
-    familyId
-  );
+  const conflictingFamilyId = await findFamilyIdByPrimaryContactCpf(taxId, familyId);
   if (!conflictingFamilyId) return;
   const conflictingFamily = await getFamilyRecord(conflictingFamilyId);
   const familyLabel = conflictingFamily?.name ?? `fam\xEDlia ${conflictingFamilyId}`;
@@ -2828,11 +2765,7 @@ async function assertCpfNotUsedByAnotherFamily(taxId, familyId) {
 }
 async function assertParentMatches(familyId, parentPersonId, expectedVinculo) {
   const db = await requireDatabase();
-  const [parent] = await db.select({
-    id: people.id,
-    vinculo: people.vinculo,
-    fullName: people.fullName
-  }).from(people).where(and8(eq11(people.id, parentPersonId), eq11(people.familyId, familyId))).limit(1);
+  const [parent] = await db.select({ id: people.id, vinculo: people.vinculo, fullName: people.fullName }).from(people).where(and10(eq15(people.id, parentPersonId), eq15(people.familyId, familyId))).limit(1);
   if (!parent) throw new Error("Pai/m\xE3e n\xE3o encontrado nesta fam\xEDlia.");
   if (parent.vinculo !== expectedVinculo) {
     throw new Error(
@@ -2842,9 +2775,7 @@ async function assertParentMatches(familyId, parentPersonId, expectedVinculo) {
   return parent;
 }
 function isMinor(birthDate) {
-  return Boolean(
-    birthDate && isNascimentoValido(birthDate) && idadeEmAnosCompletos(birthDate) < 18
-  );
+  return Boolean(birthDate && isNascimentoValido(birthDate) && idadeEmAnosCompletos(birthDate) < 18);
 }
 function resolveCivilFields(input) {
   let civilStatus = input.civilStatus ?? void 0;
@@ -2865,145 +2796,104 @@ function resolveCivilFields(input) {
 }
 async function assertCpfNotDuplicatedInFamily(familyId, taxId, excludePersonId) {
   const db = await requireDatabase();
-  const query = excludePersonId ? and8(
-    eq11(people.familyId, familyId),
-    eq11(people.taxId, taxId),
-    ne2(people.id, excludePersonId)
-  ) : and8(eq11(people.familyId, familyId), eq11(people.taxId, taxId));
-  const [duplicate] = await db.select({ id: people.id, fullName: people.fullName }).from(people).where(query).limit(1);
-  if (duplicate) {
-    throw new Error(
-      `Este CPF j\xE1 est\xE1 cadastrado neste projeto (${duplicate.fullName}).`
-    );
-  }
+  const condition = excludePersonId ? and10(eq15(people.familyId, familyId), eq15(people.taxId, taxId), ne3(people.id, excludePersonId)) : and10(eq15(people.familyId, familyId), eq15(people.taxId, taxId));
+  const [duplicate] = await db.select({ id: people.id, fullName: people.fullName }).from(people).where(condition).limit(1);
+  if (duplicate) throw new Error(`Este CPF j\xE1 est\xE1 cadastrado neste projeto (${duplicate.fullName}).`);
 }
 async function assertConjugeNotDuplicated(familyId) {
   const db = await requireDatabase();
-  const [existing] = await db.select({ id: people.id }).from(people).where(and8(eq11(people.familyId, familyId), eq11(people.vinculo, "CONJUGE"))).limit(1);
-  if (existing) {
-    throw new Error(
-      "Este projeto j\xE1 possui um c\xF4njuge. Edite o registro existente."
-    );
-  }
+  const [existing] = await db.select({ id: people.id }).from(people).where(and10(eq15(people.familyId, familyId), eq15(people.vinculo, "CONJUGE"))).limit(1);
+  if (existing) throw new Error("Este projeto j\xE1 possui um c\xF4njuge. Edite o registro existente.");
 }
 async function assertTitularExistsForDependent(familyId) {
-  const titular = await getPrimaryContact(familyId);
-  if (!titular) {
-    throw new Error(
-      "Esta fam\xEDlia ainda n\xE3o tem titular marcado. Defina o titular antes de marcar um dependente."
-    );
+  if (!await getPrimaryContact(familyId)) {
+    throw new Error("Esta fam\xEDlia ainda n\xE3o tem titular marcado. Defina o titular antes de marcar um dependente.");
   }
 }
 async function assertBirthAfterParent(familyId, parentPersonId, birthDate) {
   const db = await requireDatabase();
-  const [parent] = await db.select({ birthDate: people.birthDate, fullName: people.fullName }).from(people).where(
-    and8(eq11(people.id, parentPersonId), eq11(people.familyId, familyId))
-  ).limit(1);
+  const [parent] = await db.select({ birthDate: people.birthDate, fullName: people.fullName }).from(people).where(and10(eq15(people.id, parentPersonId), eq15(people.familyId, familyId))).limit(1);
   if (parent?.birthDate && birthDate < parent.birthDate) {
-    throw new Error(
-      `Data de nascimento anterior \xE0 do pai/m\xE3e (${parent.fullName}). Confira as datas.`
-    );
+    throw new Error(`Data de nascimento anterior \xE0 do pai/m\xE3e (${parent.fullName}). Confira as datas.`);
   }
+}
+
+// server/features/people/person-create-repository.ts
+function buildAddressFields(input) {
+  const same = Boolean(input.addressSameAsPrimary);
+  return {
+    addressSameAsPrimary: same,
+    cep: same ? null : input.cep || null,
+    street: same ? null : input.street || null,
+    number: same ? null : input.number || null,
+    complement: same ? null : input.complement || null,
+    district: same ? null : input.district || null,
+    city: same ? null : input.city || null,
+    uf: same ? null : input.uf || null
+  };
+}
+function buildPersonInsertValues(id, input, targetVinculo, isPrimary, civil) {
+  return {
+    id,
+    familyId: input.familyId,
+    fullName: input.fullName,
+    email: input.email || null,
+    taxId: input.taxId || null,
+    birthDate: input.birthDate || null,
+    civilStatus: civil.civilStatus,
+    maritalRegime: civil.maritalRegime,
+    exSpouseNote: input.exSpouseNote || null,
+    vinculo: targetVinculo,
+    parentPersonId: input.parentPersonId || null,
+    spouseName: input.spouseName?.trim() || null,
+    spouseCpf: input.spouseCpf?.trim() || null,
+    isPrimaryContact: isPrimary,
+    isDependent: input.isDependent ?? false,
+    phone: input.phone || null,
+    ...buildAddressFields(input)
+  };
+}
+async function resolveSpouseInheritance(db, input) {
+  if (input.vinculo !== "CONJUGE") return { civilStatus: input.civilStatus, maritalRegime: input.maritalRegime };
+  await assertConjugeNotDuplicated(input.familyId);
+  const titular = await getPrimaryContact(input.familyId);
+  if (titular?.spouseName && normalizePersonName(input.fullName) !== normalizePersonName(titular.spouseName)) {
+    throw new Error(`O c\xF4njuge cadastrado deve ter o mesmo nome informado no cadastro do titular (\xAB${titular.spouseName}\xBB).`);
+  }
+  if (titular && !titular.spouseName && input.fullName) {
+    await db.update(people).set({ spouseName: input.fullName.trim() }).where(eq16(people.id, titular.id));
+  }
+  return { civilStatus: input.civilStatus ?? titular?.civilStatus, maritalRegime: input.maritalRegime ?? titular?.maritalRegime };
+}
+async function validatePersonCreation(input) {
+  const issues = collectPersonIssues(input);
+  if (issues.length) throw new Error(issues[0].message);
+  if (input.vinculo === "NETO" && input.parentPersonId) await assertParentMatches(input.familyId, input.parentPersonId, "FILHO");
+  if (input.vinculo === "BISNETO" && input.parentPersonId) await assertParentMatches(input.familyId, input.parentPersonId, "NETO");
+  if (input.parentPersonId && input.birthDate) await assertBirthAfterParent(input.familyId, input.parentPersonId, input.birthDate);
+  await assertCpfNotDuplicatedInFamily(input.familyId, input.taxId);
 }
 async function addPersonRecord(input) {
   const db = await requireDatabase();
   const id = createId();
-  const issues = collectPersonIssues(input);
-  if (issues.length) throw new Error(issues[0].message);
-  if (input.vinculo === "NETO" && input.parentPersonId) {
-    await assertParentMatches(input.familyId, input.parentPersonId, "FILHO");
-  }
-  if (input.vinculo === "BISNETO" && input.parentPersonId) {
-    await assertParentMatches(input.familyId, input.parentPersonId, "NETO");
-  }
-  if (input.parentPersonId && input.birthDate) {
-    await assertBirthAfterParent(
-      input.familyId,
-      input.parentPersonId,
-      input.birthDate
-    );
-  }
-  await assertCpfNotDuplicatedInFamily(input.familyId, input.taxId);
-  let inheritedCivilStatus = input.civilStatus;
-  let inheritedMaritalRegime = input.maritalRegime;
-  if (input.vinculo === "CONJUGE") {
-    await assertConjugeNotDuplicated(input.familyId);
-    const titular = await getPrimaryContact(input.familyId);
-    if (titular?.spouseName) {
-      if (normalizePersonName(input.fullName) !== normalizePersonName(titular.spouseName)) {
-        throw new Error(
-          `O c\xF4njuge cadastrado deve ter o mesmo nome informado no cadastro do titular (\xAB${titular.spouseName}\xBB).`
-        );
-      }
-    }
-    if (titular) {
-      inheritedCivilStatus = inheritedCivilStatus ?? titular.civilStatus;
-      inheritedMaritalRegime = inheritedMaritalRegime ?? titular.maritalRegime;
-      if (!titular.spouseName && input.fullName) {
-        await db.update(people).set({ spouseName: input.fullName.trim() }).where(eq11(people.id, titular.id));
-      }
-    }
-  }
-  const { civilStatus, maritalRegime } = resolveCivilFields({
-    ...input,
-    civilStatus: inheritedCivilStatus,
-    maritalRegime: inheritedMaritalRegime
-  });
-  if (input.isDependent && input.vinculo !== "TITULAR") {
-    await assertTitularExistsForDependent(input.familyId);
-  }
+  await validatePersonCreation(input);
+  const civil = resolveCivilFields({ ...input, ...await resolveSpouseInheritance(db, input) });
+  if (input.isDependent && input.vinculo !== "TITULAR") await assertTitularExistsForDependent(input.familyId);
   await db.transaction(async (tx) => {
-    const [existingPrimary] = await tx.select({ id: people.id }).from(people).where(
-      and8(eq11(people.familyId, input.familyId), eq11(people.isPrimaryContact, true))
-    ).limit(1);
+    const [existingPrimary] = await tx.select({ id: people.id }).from(people).where(and11(eq16(people.familyId, input.familyId), eq16(people.isPrimaryContact, true))).limit(1);
     const isTitularVinculo = input.vinculo === "TITULAR" || !input.vinculo;
     const targetVinculo = isTitularVinculo ? "TITULAR" : input.vinculo;
     const isPrimary = Boolean(input.isPrimaryContact) || input.vinculo === "TITULAR" || isTitularVinculo && !existingPrimary;
     if (isPrimary) {
-      if (input.taxId) {
-        await assertCpfNotUsedByAnotherFamily(input.taxId, input.familyId);
-      }
-      await tx.update(people).set({ isPrimaryContact: false }).where(eq11(people.familyId, input.familyId));
+      if (input.taxId) await assertCpfNotUsedByAnotherFamily(input.taxId, input.familyId);
+      await tx.update(people).set({ isPrimaryContact: false }).where(eq16(people.familyId, input.familyId));
       if (targetVinculo === "TITULAR") {
-        await tx.update(people).set({ vinculo: null }).where(
-          and8(
-            eq11(people.familyId, input.familyId),
-            eq11(people.vinculo, "TITULAR")
-          )
-        );
+        await tx.update(people).set({ vinculo: null }).where(and11(eq16(people.familyId, input.familyId), eq16(people.vinculo, "TITULAR")));
       }
     }
-    await tx.insert(people).values({
-      id,
-      familyId: input.familyId,
-      fullName: input.fullName,
-      email: input.email || null,
-      taxId: input.taxId || null,
-      birthDate: input.birthDate || null,
-      civilStatus,
-      maritalRegime,
-      exSpouseNote: input.exSpouseNote || null,
-      vinculo: targetVinculo,
-      parentPersonId: input.parentPersonId || null,
-      spouseName: input.spouseName?.trim() || null,
-      spouseCpf: input.spouseCpf?.trim() || null,
-      isPrimaryContact: isPrimary,
-      isDependent: input.isDependent ?? false,
-      phone: input.phone || null,
-      addressSameAsPrimary: input.addressSameAsPrimary ?? false,
-      cep: input.addressSameAsPrimary ? null : input.cep || null,
-      street: input.addressSameAsPrimary ? null : input.street || null,
-      number: input.addressSameAsPrimary ? null : input.number || null,
-      complement: input.addressSameAsPrimary ? null : input.complement || null,
-      district: input.addressSameAsPrimary ? null : input.district || null,
-      city: input.addressSameAsPrimary ? null : input.city || null,
-      uf: input.addressSameAsPrimary ? null : input.uf || null
-    });
+    await tx.insert(people).values(buildPersonInsertValues(id, input, targetVinculo, isPrimary, civil));
     await tx.insert(documents).values(
-      computePersonCategories({
-        vinculo: targetVinculo,
-        civilStatus
-      }).map((category) => ({
+      computePersonCategories({ vinculo: targetVinculo, civilStatus: civil.civilStatus }).map((category) => ({
         id: createId(),
         familyId: input.familyId,
         entityType: "PESSOA",
@@ -3016,187 +2906,151 @@ async function addPersonRecord(input) {
       }))
     );
   });
-  if (input.isDependent && input.vinculo !== "TITULAR") {
-    await syncDependentIrpfStatus(input.familyId);
-  }
+  if (input.isDependent && input.vinculo !== "TITULAR") await syncDependentIrpfStatus(input.familyId);
   return id;
 }
-async function updatePersonRecord(input) {
+
+// server/features/people/person-legacy-delete.ts
+init_schema();
+init_database();
+import { and as and12, eq as eq17 } from "drizzle-orm";
+
+// server/features/people/person-primary-repository.ts
+init_schema();
+import { and as and13, eq as eq19, ne as ne4 } from "drizzle-orm";
+
+// server/lib/family-storage-migration.ts
+init_schema();
+init_database();
+import { eq as eq18, inArray as inArray6 } from "drizzle-orm";
+async function migrateFamilyStorageFolder(familyId, oldFolder, newFolder) {
+  if (oldFolder === newFolder) return { migratedFiles: 0 };
   const db = await requireDatabase();
-  const [person] = await db.select().from(people).where(
-    and8(eq11(people.id, input.personId), eq11(people.familyId, input.familyId))
-  ).limit(1);
-  if (!person) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
+  const familyDocs = await db.select({ id: documents.id }).from(documents).where(eq18(documents.familyId, familyId));
+  const docIds = familyDocs.map((doc) => doc.id);
+  if (docIds.length === 0) return { migratedFiles: 0 };
+  const versions = await db.select({ id: documentVersions.id, storageKey: documentVersions.storageKey }).from(documentVersions).where(inArray6(documentVersions.documentId, docIds));
+  const prefix = `${oldFolder}/`;
+  const toMigrate = versions.filter((version) => version.storageKey.startsWith(prefix));
+  if (toMigrate.length === 0) return { migratedFiles: 0 };
+  await moveFolder(oldFolder, newFolder);
+  let migratedCount = 0;
+  try {
+    for (const version of toMigrate) {
+      const newKey = `${newFolder}/${version.storageKey.slice(prefix.length)}`;
+      await db.update(documentVersions).set({ storageKey: newKey }).where(eq18(documentVersions.id, version.id));
+      migratedCount++;
+    }
+  } catch {
+    try {
+      await moveFolder(newFolder, oldFolder);
+    } catch {
+    }
+    throw new Error(`Migra\xE7\xE3o de storage falhou ap\xF3s mover arquivos. ${migratedCount}/${toMigrate.length} registros atualizados. Pasta revertida.`);
+  }
+  return { migratedFiles: migratedCount };
+}
+
+// server/features/people/person-primary-repository.ts
+init_family_storage_path();
+init_database();
+async function setPrimaryContact(input) {
+  const db = await requireDatabase();
+  let oldFolder = "";
+  await db.transaction(async (tx) => {
+    const [candidate] = await tx.select({ id: people.id, taxId: people.taxId, familyId: people.familyId }).from(people).where(and13(eq19(people.id, input.personId), eq19(people.familyId, input.familyId))).limit(1);
+    if (!candidate) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
+    if (candidate.taxId) await assertCpfNotUsedByAnotherFamily(candidate.taxId, input.familyId);
+    oldFolder = await resolveFamilyStorageFolder(input.familyId);
+    await tx.update(people).set({ isPrimaryContact: false }).where(eq19(people.familyId, input.familyId));
+    await tx.update(people).set({ vinculo: null }).where(and13(eq19(people.familyId, input.familyId), eq19(people.vinculo, "TITULAR"), ne4(people.id, input.personId)));
+    await tx.update(people).set({ isPrimaryContact: true, vinculo: "TITULAR" }).where(and13(eq19(people.familyId, input.familyId), eq19(people.id, input.personId)));
+  });
+  const newFolder = await resolveFamilyStorageFolder(input.familyId);
+  return migrateFamilyStorageFolder(input.familyId, oldFolder, newFolder);
+}
+
+// server/features/people/person-update-repository.ts
+init_schema();
+import { and as and14, eq as eq20 } from "drizzle-orm";
+init_family_storage_path();
+init_database();
+function buildAddressPatch(input) {
+  if (input.addressSameAsPrimary) {
+    return { addressSameAsPrimary: true, cep: null, street: null, number: null, complement: null, district: null, city: null, uf: null };
+  }
+  return {
+    addressSameAsPrimary: false,
+    cep: input.cep || null,
+    street: input.street || null,
+    number: input.number || null,
+    complement: input.complement || null,
+    district: input.district || null,
+    city: input.city || null,
+    uf: input.uf || null
+  };
+}
+function buildUpdatePayload(input, civil, isDependent) {
+  return {
+    fullName: input.fullName,
+    email: input.email || null,
+    taxId: input.taxId || null,
+    birthDate: input.birthDate || null,
+    civilStatus: civil.civilStatus,
+    maritalRegime: civil.maritalRegime,
+    exSpouseNote: input.exSpouseNote || null,
+    spouseName: input.spouseName?.trim() || null,
+    spouseCpf: input.spouseCpf?.trim() || null,
+    isDependent,
+    phone: input.phone || null,
+    ...buildAddressPatch(input)
+  };
+}
+async function assertSpouseNameMatchesTitular(familyId, fullName) {
+  const titular = await getPrimaryContact(familyId);
+  if (titular?.spouseName && normalizePersonName(fullName) !== normalizePersonName(titular.spouseName)) {
+    throw new Error(`O c\xF4njuge cadastrado deve ter o mesmo nome informado no cadastro do titular (\xAB${titular.spouseName}\xBB).`);
+  }
+}
+async function validatePersonUpdate(input, person) {
   const issues = collectPersonIssues({ ...input, vinculo: person.vinculo ?? "" });
   if (issues.length) throw new Error(issues[0].message);
   if (person.parentPersonId && input.birthDate) {
-    await assertBirthAfterParent(
-      input.familyId,
-      person.parentPersonId,
-      input.birthDate
-    );
+    await assertBirthAfterParent(input.familyId, person.parentPersonId, input.birthDate);
   }
   if (input.taxId && input.taxId !== person.taxId) {
-    await assertCpfNotDuplicatedInFamily(
-      input.familyId,
-      input.taxId,
-      input.personId
-    );
+    await assertCpfNotDuplicatedInFamily(input.familyId, input.taxId, input.personId);
   }
-  const { civilStatus, maritalRegime } = resolveCivilFields({
+  if (person.vinculo === "CONJUGE" && input.fullName) {
+    await assertSpouseNameMatchesTitular(input.familyId, input.fullName);
+  }
+  const isDependent = input.isDependent ?? person.isDependent;
+  if (isDependent && person.vinculo !== "TITULAR") await assertTitularExistsForDependent(input.familyId);
+  return isDependent;
+}
+async function updatePersonRecord(input) {
+  const db = await requireDatabase();
+  const [person] = await db.select().from(people).where(and14(eq20(people.id, input.personId), eq20(people.familyId, input.familyId))).limit(1);
+  if (!person) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
+  const isDependent = await validatePersonUpdate(input, person);
+  const civil = resolveCivilFields({
     vinculo: person.vinculo ?? "",
     civilStatus: input.civilStatus ?? person.civilStatus,
     maritalRegime: input.maritalRegime ?? person.maritalRegime,
     birthDate: input.birthDate
   });
-  if (person.vinculo === "CONJUGE" && input.fullName) {
-    const titular = await getPrimaryContact(input.familyId);
-    if (titular?.spouseName) {
-      if (normalizePersonName(input.fullName) !== normalizePersonName(titular.spouseName)) {
-        throw new Error(
-          `O c\xF4njuge cadastrado deve ter o mesmo nome informado no cadastro do titular (\xAB${titular.spouseName}\xBB).`
-        );
-      }
-    }
-  }
-  const isDependent = input.isDependent ?? person.isDependent ?? false;
-  if (isDependent && person.vinculo !== "TITULAR") {
-    await assertTitularExistsForDependent(input.familyId);
-  }
-  const taxChanged = Boolean(input.taxId) && input.taxId !== person.taxId;
-  const needsMigration = taxChanged && person.isPrimaryContact && Boolean(input.taxId);
+  const needsMigration = Boolean(input.taxId) && input.taxId !== person.taxId && Boolean(person.isPrimaryContact);
   let oldFolder = "";
-  let migratedFiles = 0;
   await db.transaction(async (tx) => {
     if (needsMigration && input.taxId) {
       await assertCpfNotUsedByAnotherFamily(input.taxId, input.familyId);
       oldFolder = await resolveFamilyStorageFolder(input.familyId);
     }
-    await tx.update(people).set({
-      fullName: input.fullName,
-      email: input.email || null,
-      taxId: input.taxId || null,
-      birthDate: input.birthDate || null,
-      civilStatus,
-      maritalRegime,
-      exSpouseNote: input.exSpouseNote || null,
-      spouseName: input.spouseName?.trim() || null,
-      spouseCpf: input.spouseCpf?.trim() || null,
-      isDependent,
-      phone: input.phone || null,
-      addressSameAsPrimary: input.addressSameAsPrimary ?? false,
-      cep: input.addressSameAsPrimary ? null : input.cep || null,
-      street: input.addressSameAsPrimary ? null : input.street || null,
-      number: input.addressSameAsPrimary ? null : input.number || null,
-      complement: input.addressSameAsPrimary ? null : input.complement || null,
-      district: input.addressSameAsPrimary ? null : input.district || null,
-      city: input.addressSameAsPrimary ? null : input.city || null,
-      uf: input.addressSameAsPrimary ? null : input.uf || null
-    }).where(eq11(people.id, input.personId));
+    await tx.update(people).set(buildUpdatePayload(input, civil, isDependent)).where(eq20(people.id, input.personId));
   });
-  if (needsMigration) {
-    const newFolder = await resolveFamilyStorageFolder(input.familyId);
-    migratedFiles = (await migrateFamilyStorageFolder(
-      input.familyId,
-      oldFolder,
-      newFolder
-    )).migratedFiles;
-  }
-  if (isDependent && person.vinculo !== "TITULAR") {
-    await syncDependentIrpfStatus(input.familyId);
-  }
+  const migratedFiles = needsMigration ? (await migrateFamilyStorageFolder(input.familyId, oldFolder, await resolveFamilyStorageFolder(input.familyId))).migratedFiles : 0;
+  if (isDependent && person.vinculo !== "TITULAR") await syncDependentIrpfStatus(input.familyId);
   return { personId: input.personId, migratedFiles };
-}
-async function removePersonRecord(familyId, personId) {
-  const db = await requireDatabase();
-  const [person] = await db.select().from(people).where(and8(eq11(people.id, personId), eq11(people.familyId, familyId))).limit(1);
-  if (!person) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
-  if (person.isPrimaryContact) {
-    throw new Error(
-      "N\xE3o \xE9 poss\xEDvel excluir o titular do projeto. Defina outro titular antes."
-    );
-  }
-  const [child] = await db.select({ id: people.id }).from(people).where(eq11(people.parentPersonId, personId)).limit(1);
-  if (child) {
-    throw new Error(
-      "N\xE3o \xE9 poss\xEDvel excluir: existem filhos/netos dependentes desta pessoa na \xE1rvore."
-    );
-  }
-  const [owner] = await db.select({ id: propertyOwners.id }).from(propertyOwners).where(eq11(propertyOwners.personId, personId)).limit(1);
-  if (owner) {
-    throw new Error(
-      "N\xE3o \xE9 poss\xEDvel excluir: a pessoa \xE9 titular de im\xF3vel."
-    );
-  }
-  const [stakeholder] = await db.select({ id: companyStakeholders.id }).from(companyStakeholders).where(eq11(companyStakeholders.personId, personId)).limit(1);
-  if (stakeholder) {
-    throw new Error(
-      "N\xE3o \xE9 poss\xEDvel excluir: a pessoa tem participa\xE7\xE3o em sociedade."
-    );
-  }
-  const [asset] = await db.select({ id: otherAssets.id }).from(otherAssets).where(eq11(otherAssets.ownerPersonId, personId)).limit(1);
-  if (asset) {
-    throw new Error(
-      "N\xE3o \xE9 poss\xEDvel excluir: a pessoa \xE9 respons\xE1vel por ativos."
-    );
-  }
-  const documentsToArchive = await db.select({ id: documents.id }).from(documents).where(
-    and8(eq11(documents.familyId, familyId), eq11(documents.entityId, personId))
-  );
-  if (documentsToArchive.length) {
-    await db.update(documents).set({ status: "DISPENSADO" }).where(
-      and8(eq11(documents.familyId, familyId), eq11(documents.entityId, personId))
-    );
-  }
-  await db.delete(people).where(eq11(people.id, personId));
-  return { archivedDocuments: documentsToArchive.length };
-}
-async function getPersonRecord(personId) {
-  const db = await requireDatabase();
-  const result = await db.select().from(people).where(eq11(people.id, personId)).limit(1);
-  return result[0] ?? null;
-}
-async function listPeopleByFamily(familyId) {
-  const db = await requireDatabase();
-  return db.select().from(people).where(eq11(people.familyId, familyId));
-}
-async function getPrimaryContact(familyId) {
-  const db = await requireDatabase();
-  const [primary] = await db.select().from(people).where(
-    and8(eq11(people.familyId, familyId), eq11(people.isPrimaryContact, true))
-  ).limit(1);
-  if (primary) return primary;
-  const [byVinculo] = await db.select().from(people).where(
-    and8(eq11(people.familyId, familyId), eq11(people.vinculo, "TITULAR"))
-  ).limit(1);
-  return byVinculo ?? null;
-}
-async function setPrimaryContact(input) {
-  const db = await requireDatabase();
-  let oldFolder = "";
-  await db.transaction(async (tx) => {
-    const [candidate] = await tx.select({ id: people.id, taxId: people.taxId, familyId: people.familyId }).from(people).where(
-      and8(eq11(people.id, input.personId), eq11(people.familyId, input.familyId))
-    ).limit(1);
-    if (!candidate) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
-    if (candidate.taxId) {
-      await assertCpfNotUsedByAnotherFamily(candidate.taxId, input.familyId);
-    }
-    oldFolder = await resolveFamilyStorageFolder(input.familyId);
-    await tx.update(people).set({ isPrimaryContact: false }).where(eq11(people.familyId, input.familyId));
-    await tx.update(people).set({ vinculo: null }).where(
-      and8(
-        eq11(people.familyId, input.familyId),
-        eq11(people.vinculo, "TITULAR"),
-        ne2(people.id, input.personId)
-      )
-    );
-    await tx.update(people).set({ isPrimaryContact: true, vinculo: "TITULAR" }).where(
-      and8(eq11(people.familyId, input.familyId), eq11(people.id, input.personId))
-    );
-  });
-  const newFolder = await resolveFamilyStorageFolder(input.familyId);
-  return migrateFamilyStorageFolder(input.familyId, oldFolder, newFolder);
 }
 
 // server/features/access/entity-guards.ts
@@ -3237,232 +3091,185 @@ async function recordAuditSafe(input) {
   }
 }
 
-// server/features/documents/document-requirements.ts
-init_schema();
-init_database();
-import { and as and9, eq as eq12, inArray as inArray5 } from "drizzle-orm";
-
-// shared/domain/balance-documents.ts
-var COMPANY_BALANCE_CATEGORIES = [
-  "Balan\xE7o Fechado",
-  "Balancete Atualizado"
-];
-var OFFSHORE_BALANCE_CATEGORY = "Balance Sheet";
-var BALANCE_DOCUMENT_CATEGORIES = [
-  ...COMPANY_BALANCE_CATEGORIES,
-  OFFSHORE_BALANCE_CATEGORY
-];
-function requiresReferenceDate(document) {
-  return document.entityType === "SOCIEDADE" && BALANCE_DOCUMENT_CATEGORIES.includes(document.category ?? "");
-}
-
-// server/features/documents/document-requirements.ts
-function computePropertyCategories(property) {
-  const registrationDoc = property.hasRegistration === false ? "Escritura ou contrato de compra e venda" : "Matr\xEDcula atualizada";
-  if (property.kind === "RURAL") {
-    return ["ITR", registrationDoc, "CAR", "CCIR"];
-  }
-  if (property.kind === "URBANO") {
-    return ["IPTU", registrationDoc];
-  }
-  return property.hasRegistration === false ? ["Escritura ou contrato de compra e venda", "IPTU ou ITR"] : ["Matr\xEDcula atualizada", "IPTU ou ITR"];
-}
-var COMPANY_LTD_CATEGORIES = [
-  "Comprovante de Inscri\xE7\xE3o no CNPJ",
-  "Contrato Social Consolidado",
-  ...COMPANY_BALANCE_CATEGORIES,
-  "Acordo de S\xF3cios",
-  "Livro Raz\xE3o do Imobilizado"
-];
-var COMPANY_SA_EXTRA_CATEGORIES = [
-  "Livro de Registro de A\xE7\xF5es Nominativas",
-  "Livro de Transfer\xEAncia de A\xE7\xF5es"
-];
-var COMPANY_OFFSHORE_CATEGORIES = [
-  "Certificate of Incorporation",
-  "Memorandum & Articles of Association",
-  "Register of Members",
-  "Register of Directors",
-  "Share Certificate(s)",
-  "Certificate of Good Standing",
-  "Balance Sheet"
-];
-function computeCompanyCategories(company) {
-  if (company.isOffshore) return [...COMPANY_OFFSHORE_CATEGORIES];
-  if (company.societaryType === "SA") {
-    return [...COMPANY_LTD_CATEGORIES, ...COMPANY_SA_EXTRA_CATEGORIES];
-  }
-  return [...COMPANY_LTD_CATEGORIES];
-}
-async function reconcileEntityDocuments(input) {
-  const db = await requireDatabase();
-  const existing = await db.select({
-    id: documents.id,
-    category: documents.category,
-    status: documents.status,
-    currentVersion: documents.currentVersion
-  }).from(documents).where(
-    and9(
-      eq12(documents.familyId, input.familyId),
-      eq12(documents.entityType, input.entityType),
-      eq12(documents.entityId, input.entityId)
-    )
-  );
-  const required = Array.from(new Set(input.categories));
-  const known = new Set(existing.map((row) => row.category));
-  const missing = required.filter((category) => !known.has(category));
-  let created = 0;
-  if (missing.length) {
-    const ids2 = missing.map(() => createId());
-    await db.insert(documents).values(
-      missing.map((category, index2) => ({
-        id: ids2[index2],
-        familyId: input.familyId,
-        entityType: input.entityType,
-        entityId: input.entityId,
-        category,
-        status: "PENDENTE",
-        currentVersion: 0,
-        createdAt: /* @__PURE__ */ new Date(),
-        updatedAt: /* @__PURE__ */ new Date()
-      }))
-    );
-    created = missing.length;
-  }
-  const requiredSet = new Set(required);
-  const staleIds = existing.filter(
-    (row) => !requiredSet.has(row.category) && row.status === "PENDENTE" && row.currentVersion === 0
-  ).map((row) => row.id);
-  let removed = 0;
-  if (staleIds.length) {
-    await db.delete(documents).where(inArray5(documents.id, staleIds));
-    removed = staleIds.length;
-  }
-  return { created, removed };
-}
-async function reconcileFamilyDocumentRequirements(familyId) {
-  const db = await requireDatabase();
-  const [peopleRows, propertyRows, companyRows] = await Promise.all([
-    db.select({
-      id: people.id,
-      vinculo: people.vinculo,
-      civilStatus: people.civilStatus
-    }).from(people).where(eq12(people.familyId, familyId)),
-    db.select({
-      id: properties.id,
-      kind: properties.kind,
-      hasRegistration: properties.hasRegistration
-    }).from(properties).where(eq12(properties.familyId, familyId)),
-    db.select({ id: companies.id, isOffshore: companies.isOffshore }).from(companies).where(eq12(companies.familyId, familyId))
-  ]);
-  const detailRows = companyRows.length ? await db.select({
-    companyId: companyDetails.companyId,
-    societaryType: companyDetails.societaryType
-  }).from(companyDetails).where(inArray5(companyDetails.companyId, companyRows.map((row) => row.id))) : [];
-  const societaryByCompany = new Map(
-    detailRows.map((row) => [row.companyId, row.societaryType])
-  );
-  let created = 0;
-  let removed = 0;
-  const reconcile = async (input) => {
-    const result = await reconcileEntityDocuments({ familyId, ...input });
-    created += result.created;
-    removed += result.removed;
-  };
-  for (const person of peopleRows) {
-    await reconcile({
-      entityType: "PESSOA",
-      entityId: person.id,
-      categories: computePersonCategories({
-        vinculo: person.vinculo,
-        civilStatus: person.civilStatus
-      })
-    });
-  }
-  for (const property of propertyRows) {
-    await reconcile({
-      entityType: "IMOVEL",
-      entityId: property.id,
-      categories: computePropertyCategories(property)
-    });
-  }
-  for (const company of companyRows) {
-    await reconcile({
-      entityType: "SOCIEDADE",
-      entityId: company.id,
-      categories: computeCompanyCategories({
-        isOffshore: company.isOffshore,
-        societaryType: societaryByCompany.get(company.id) ?? null
-      })
-    });
-  }
-  return { created, removed };
-}
-
 // server/features/companies/company-repository.ts
 init_schema();
-import { and as and10, count as count2, eq as eq13, isNotNull, sql as sql5 } from "drizzle-orm";
+import { and as and17, count as count2, eq as eq23, isNotNull, sql as sql6 } from "drizzle-orm";
 init_database();
 
-// server/_shared/advisory-lock.ts
-import { sql as sql4 } from "drizzle-orm";
-var AdvisoryLockKey = {
-  FIRST_ACCESS: 1e3,
-  // first-access-router: setPassword
-  DOCUMENT_UPLOAD: 2e3,
-  // document-upload: storeDocumentVersion
-  LWR_CREATE: 3e3,
-  // lwr-router: create
-  STAKEHOLDER_PERCENT: 4e3
-  // company-repository: stakeholder soma ≤100%
-};
-async function withAdvisoryLock(dbOrPromise, lockName, discriminator, fn) {
-  const db = dbOrPromise instanceof Promise ? await dbOrPromise : dbOrPromise;
-  const key = AdvisoryLockKey[lockName];
-  const disc = typeof discriminator === "string" ? hashString(discriminator) : discriminator;
-  if (typeof db.transaction !== "function") {
-    return fn(db);
+// server/features/companies/company-delete-repository.ts
+init_schema();
+init_database();
+import { and as and15, eq as eq21 } from "drizzle-orm";
+
+// server/features/_shared/transaction.ts
+async function runInTransaction(db, operation) {
+  if (typeof db.transaction === "function") {
+    return db.transaction(
+      operation
+    );
   }
-  return db.transaction(async (tx) => {
-    const lockResult = await tx.execute(sql4`
-      SELECT pg_try_advisory_xact_lock(${key}, ${disc}) as acquired
-    `);
-    const lockRows = Array.isArray(lockResult) ? lockResult : lockResult?.rows ?? [];
-    const acquired = Boolean(lockRows[0]?.acquired);
-    if (!acquired) {
-      throw new Error("Opera\xE7\xE3o concorrente em andamento. Tente novamente.");
+  return operation(db);
+}
+
+// server/features/companies/company-delete-repository.ts
+async function removeCompanyRecord(familyId, companyId) {
+  const db = await requireDatabase();
+  return runInTransaction(db, async (tx) => {
+    const [company] = await tx.select().from(companies).where(and15(eq21(companies.id, companyId), eq21(companies.familyId, familyId))).limit(1);
+    if (!company) throw notFound("Sociedade n\xE3o encontrada nesta fam\xEDlia.");
+    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq21(propertyOwners.companyId, companyId)).limit(1);
+    if (owner) {
+      throw conflict(
+        "N\xE3o \xE9 poss\xEDvel excluir: a sociedade \xE9 titular de im\xF3vel. Remova a titularidade antes."
+      );
     }
-    return fn(tx);
+    const docsToArchive = await tx.select({ id: documents.id }).from(documents).where(
+      and15(
+        eq21(documents.familyId, familyId),
+        eq21(documents.entityType, "SOCIEDADE"),
+        eq21(documents.entityId, companyId)
+      )
+    );
+    if (docsToArchive.length) {
+      await tx.update(documents).set({ status: "DISPENSADO" }).where(
+        and15(
+          eq21(documents.familyId, familyId),
+          eq21(documents.entityType, "SOCIEDADE"),
+          eq21(documents.entityId, companyId)
+        )
+      );
+    }
+    await tx.delete(certidoes).where(
+      and15(
+        eq21(certidoes.familyId, familyId),
+        eq21(certidoes.scope, "SOCIEDADE"),
+        eq21(certidoes.subjectId, companyId)
+      )
+    );
+    await tx.delete(companyStakeholders).where(eq21(companyStakeholders.companyId, companyId));
+    await tx.delete(companyDetails).where(eq21(companyDetails.companyId, companyId));
+    await tx.delete(companies).where(eq21(companies.id, companyId));
+    return { archivedDocuments: docsToArchive.length };
   });
 }
-function hashString(str) {
+
+// server/features/companies/company-stakeholder-repository.ts
+init_schema();
+import { and as and16, eq as eq22 } from "drizzle-orm";
+
+// server/_shared/advisory-lock.ts
+import { sql as sql5 } from "drizzle-orm";
+var AdvisoryLockKey = {
+  FIRST_ACCESS: 1e3,
+  DOCUMENT_UPLOAD: 2e3,
+  LWR_CREATE: 3e3,
+  STAKEHOLDER_PERCENT: 4e3,
+  PROPERTY_OWNER_PERCENT: 5e3,
+  COMPANY_DETAILS_UPSERT: 6e3
+};
+function hashString(input) {
   let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash << 5) - hash + str.charCodeAt(i);
+  for (let index2 = 0; index2 < input.length; index2++) {
+    hash = (hash << 5) - hash + input.charCodeAt(index2);
     hash |= 0;
   }
   return Math.abs(hash);
 }
+async function withAdvisoryLock(dbOrPromise, lockName, discriminator, operation) {
+  const db = dbOrPromise instanceof Promise ? await dbOrPromise : dbOrPromise;
+  const key = AdvisoryLockKey[lockName];
+  const disc = typeof discriminator === "string" ? hashString(discriminator) : discriminator;
+  if (typeof db.transaction !== "function") {
+    return operation(db);
+  }
+  return db.transaction(async (tx) => {
+    if (typeof tx.execute !== "function") {
+      return operation(tx);
+    }
+    const lockResult = await tx.execute(sql5`
+      SELECT pg_try_advisory_xact_lock(${key}, ${disc}) as acquired
+    `);
+    const lockRows = Array.isArray(lockResult) ? lockResult : lockResult?.rows ?? [];
+    if (!lockRows[0]?.acquired) {
+      throw conflict("Opera\xE7\xE3o concorrente em andamento. Tente novamente.");
+    }
+    return operation(tx);
+  });
+}
+
+// server/features/companies/company-stakeholder-repository.ts
+init_database();
+var PCT_EPSILON = 1e-3;
+var totalPercentage = (rows) => rows.reduce((sum, row) => sum + Number(row.percentage ?? 0), 0);
+function normalizeName(name) {
+  return (name ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLocaleLowerCase("pt-BR").replace(/\s+/g, " ");
+}
+function assertStakeholderRules(existing, personId, externalName, percentage) {
+  if (!personId && !externalName) throw badRequest("Informe um membro da fam\xEDlia ou o nome do n\xE3o-membro.");
+  if (personId && existing.some((row) => row.personId === personId)) {
+    throw conflict("Este membro j\xE1 participa da sociedade.");
+  }
+  if (externalName && existing.some((row) => normalizeName(row.externalName) === normalizeName(externalName))) {
+    throw conflict("Este n\xE3o-membro j\xE1 participa da sociedade.");
+  }
+  const currentTotal = totalPercentage(existing);
+  if (currentTotal + percentage > 100 + PCT_EPSILON) {
+    throw badRequest(`A soma das participa\xE7\xF5es n\xE3o pode passar de 100% (atual ${currentTotal}%).`);
+  }
+}
+async function listStakeholderRecords(companyId) {
+  const db = await requireDatabase();
+  return db.select().from(companyStakeholders).where(eq22(companyStakeholders.companyId, companyId));
+}
+async function createStakeholderRecord(input) {
+  return withAdvisoryLock(requireDatabase(), "STAKEHOLDER_PERCENT", input.companyId, async (tx) => {
+    const id = createId();
+    const externalName = input.externalName?.trim() || null;
+    const existing = await tx.select().from(companyStakeholders).where(eq22(companyStakeholders.companyId, input.companyId));
+    assertStakeholderRules(existing, input.personId ?? null, externalName, input.percentage);
+    const externalCpf = input.externalCpf ? normalizarCpf(input.externalCpf) : null;
+    await tx.insert(companyStakeholders).values({
+      id,
+      companyId: input.companyId,
+      personId: input.personId ?? null,
+      externalName,
+      externalCpf,
+      percentage: input.percentage.toFixed(2)
+    });
+    return id;
+  });
+}
+async function updateStakeholderRecord(input) {
+  return withAdvisoryLock(requireDatabase(), "STAKEHOLDER_PERCENT", input.companyId, async (tx) => {
+    const [stakeholder] = await tx.select().from(companyStakeholders).where(eq22(companyStakeholders.id, input.stakeholderId)).limit(1);
+    if (!stakeholder || stakeholder.companyId !== input.companyId) throw notFound("Participa\xE7\xE3o n\xE3o encontrada.");
+    const others = await tx.select().from(companyStakeholders).where(eq22(companyStakeholders.companyId, input.companyId));
+    const remaining = others.filter((row) => row.id !== input.stakeholderId);
+    const personId = input.personId !== void 0 ? input.personId : stakeholder.personId;
+    const externalName = input.externalName !== void 0 ? input.externalName.trim() || null : stakeholder.externalName;
+    const externalCpf = input.externalCpf !== void 0 ? input.externalCpf ? normalizarCpf(input.externalCpf) : null : stakeholder.externalCpf;
+    const percentage = input.percentage ?? Number(stakeholder.percentage);
+    assertStakeholderRules(remaining, personId, externalName, percentage);
+    await tx.update(companyStakeholders).set({ personId, externalName, externalCpf, percentage: percentage.toFixed(2) }).where(eq22(companyStakeholders.id, input.stakeholderId));
+  });
+}
+async function removeStakeholderRecord(input) {
+  const db = await requireDatabase();
+  const [removed] = await db.delete(companyStakeholders).where(and16(eq22(companyStakeholders.id, input.stakeholderId), eq22(companyStakeholders.companyId, input.companyId))).returning({ id: companyStakeholders.id, companyId: companyStakeholders.companyId });
+  if (!removed || removed.companyId !== input.companyId) throw notFound("Participa\xE7\xE3o n\xE3o encontrada.");
+  return removed.id;
+}
 
 // server/features/companies/company-repository.ts
-var PCT_EPSILON = 1e-3;
-function totalPercentage(rows) {
-  return rows.reduce((sum2, row) => sum2 + Number(row.percentage ?? 0), 0);
-}
-function normalizeName(name) {
-  const withoutAccents = (name ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "");
-  return withoutAccents.trim().toLocaleLowerCase("pt-BR").replace(/\s+/g, " ");
-}
 function normalizeTaxNumber(value) {
-  const digits = onlyDigits(value ?? "");
-  return digits || null;
+  return onlyDigits(value ?? "") || null;
 }
 async function createCompanyRecord(input) {
   const db = await requireDatabase();
   const id = createId();
   const taxNumber = normalizeTaxNumber(input.taxNumber);
   if (taxNumber) {
-    const sameFamily = await db.select({ id: companies.id, taxNumber: companies.taxNumber }).from(companies).where(eq13(companies.familyId, input.familyId));
+    const sameFamily = await db.select({ id: companies.id, taxNumber: companies.taxNumber }).from(companies).where(eq23(companies.familyId, input.familyId));
     if (sameFamily.some((row) => normalizeTaxNumber(row.taxNumber) === taxNumber)) {
       throw conflict("J\xE1 existe uma sociedade com este CNPJ nesta fam\xEDlia.");
     }
@@ -3472,8 +3279,8 @@ async function createCompanyRecord(input) {
 }
 async function getCompanyRecord(companyId) {
   const db = await requireDatabase();
-  const result = await db.select().from(companies).where(eq13(companies.id, companyId)).limit(1);
-  return result[0] ?? null;
+  const [result] = await db.select().from(companies).where(eq23(companies.id, companyId)).limit(1);
+  return result ?? null;
 }
 var EMPTY_PROPERTY_LINK = { propertyCount: 0, propertyValue: 0 };
 async function listCompanyPropertyLinks(familyId) {
@@ -3481,8 +3288,8 @@ async function listCompanyPropertyLinks(familyId) {
   const rows = await db.select({
     companyId: propertyOwners.companyId,
     propertyCount: count2(propertyOwners.id),
-    propertyValue: sql5`sum(${properties.marketValue} * ${propertyOwners.ownershipPercentage} / 100)`
-  }).from(propertyOwners).innerJoin(properties, eq13(properties.id, propertyOwners.propertyId)).where(and10(eq13(properties.familyId, familyId), isNotNull(propertyOwners.companyId))).groupBy(propertyOwners.companyId);
+    propertyValue: sql6`sum(${properties.marketValue} * ${propertyOwners.ownershipPercentage} / 100)`
+  }).from(propertyOwners).innerJoin(properties, eq23(properties.id, propertyOwners.propertyId)).where(and17(eq23(properties.familyId, familyId), isNotNull(propertyOwners.companyId))).groupBy(propertyOwners.companyId);
   const links = /* @__PURE__ */ new Map();
   for (const row of rows) {
     if (!row.companyId) continue;
@@ -3521,146 +3328,9 @@ async function listCompanyRecords(familyId) {
     laborLiabilities: companyDetails.laborLiabilities,
     financing: companyDetails.financing,
     notes: companyDetails.notes
-  }).from(companies).leftJoin(companyDetails, eq13(companyDetails.companyId, companies.id)).where(eq13(companies.familyId, familyId));
+  }).from(companies).leftJoin(companyDetails, eq23(companyDetails.companyId, companies.id)).where(eq23(companies.familyId, familyId));
   const propertyLinks = await listCompanyPropertyLinks(familyId);
-  return rows.map((row) => ({
-    ...row,
-    ...propertyLinks.get(row.id) ?? EMPTY_PROPERTY_LINK
-  }));
-}
-async function listStakeholderRecords(companyId) {
-  const db = await requireDatabase();
-  return db.select().from(companyStakeholders).where(eq13(companyStakeholders.companyId, companyId));
-}
-async function createStakeholderRecord(input) {
-  return withAdvisoryLock(
-    requireDatabase(),
-    "STAKEHOLDER_PERCENT",
-    input.companyId,
-    async (tx) => {
-      const id = createId();
-      const externalName = input.externalName?.trim() || null;
-      const existing = await tx.select().from(companyStakeholders).where(eq13(companyStakeholders.companyId, input.companyId));
-      if (input.personId && existing.some((row) => row.personId === input.personId)) {
-        throw conflict("Este membro j\xE1 participa da sociedade.");
-      }
-      if (externalName && existing.some((row) => normalizeName(row.externalName) === normalizeName(externalName))) {
-        throw conflict("Este n\xE3o-membro j\xE1 participa da sociedade.");
-      }
-      const total = totalPercentage(existing) + input.percentage;
-      if (total > 100 + PCT_EPSILON) {
-        throw badRequest(
-          `A soma das participa\xE7\xF5es n\xE3o pode passar de 100% (atual ${totalPercentage(existing)}%).`
-        );
-      }
-      const externalCpf = input.externalCpf ? normalizarCpf(input.externalCpf) : null;
-      await tx.insert(companyStakeholders).values({
-        id,
-        companyId: input.companyId,
-        personId: input.personId ?? null,
-        externalName,
-        externalCpf,
-        percentage: input.percentage.toFixed(2)
-      });
-      return id;
-    }
-  );
-}
-async function updateStakeholderRecord(input) {
-  return withAdvisoryLock(
-    requireDatabase(),
-    "STAKEHOLDER_PERCENT",
-    input.companyId,
-    async (tx) => {
-      const current = await tx.select().from(companyStakeholders).where(eq13(companyStakeholders.id, input.stakeholderId)).limit(1);
-      const stakeholder = current[0];
-      if (!stakeholder || stakeholder.companyId !== input.companyId) {
-        throw notFound("Participa\xE7\xE3o n\xE3o encontrada.");
-      }
-      const others = await tx.select().from(companyStakeholders).where(eq13(companyStakeholders.companyId, input.companyId));
-      const remaining = others.filter((row) => row.id !== input.stakeholderId);
-      const personId = input.personId !== void 0 ? input.personId : stakeholder.personId;
-      const externalName = input.externalName !== void 0 ? input.externalName.trim() || null : stakeholder.externalName;
-      const externalCpf = input.externalCpf !== void 0 ? input.externalCpf ? normalizarCpf(input.externalCpf) : null : stakeholder.externalCpf;
-      if (!personId && !externalName) {
-        throw badRequest("Informe um membro da fam\xEDlia ou o nome do n\xE3o-membro.");
-      }
-      if (personId && remaining.some((row) => row.personId === personId)) {
-        throw conflict("Este membro j\xE1 participa da sociedade.");
-      }
-      if (externalName && remaining.some((row) => normalizeName(row.externalName) === normalizeName(externalName))) {
-        throw conflict("Este n\xE3o-membro j\xE1 participa da sociedade.");
-      }
-      const percentage = input.percentage ?? Number(stakeholder.percentage);
-      const total = totalPercentage(remaining) + percentage;
-      if (total > 100 + PCT_EPSILON) {
-        throw badRequest(
-          `A soma das participa\xE7\xF5es n\xE3o pode passar de 100% (atual ${totalPercentage(remaining)}%).`
-        );
-      }
-      await tx.update(companyStakeholders).set({
-        personId,
-        externalName,
-        externalCpf,
-        percentage: percentage.toFixed(2)
-      }).where(eq13(companyStakeholders.id, input.stakeholderId));
-    }
-  );
-}
-async function removeStakeholderRecord(input) {
-  const db = await requireDatabase();
-  const removed = await db.delete(companyStakeholders).where(
-    and10(
-      eq13(companyStakeholders.id, input.stakeholderId),
-      eq13(companyStakeholders.companyId, input.companyId)
-    )
-  ).returning({
-    id: companyStakeholders.id,
-    companyId: companyStakeholders.companyId
-  });
-  const row = removed[0];
-  if (!row || row.companyId !== input.companyId) {
-    throw notFound("Participa\xE7\xE3o n\xE3o encontrada.");
-  }
-  return row.id;
-}
-async function removeCompanyRecord(familyId, companyId) {
-  const db = await requireDatabase();
-  const [company] = await db.select().from(companies).where(and10(eq13(companies.id, companyId), eq13(companies.familyId, familyId))).limit(1);
-  if (!company) throw notFound("Sociedade n\xE3o encontrada nesta fam\xEDlia.");
-  const [owner] = await db.select({ id: propertyOwners.id }).from(propertyOwners).where(eq13(propertyOwners.companyId, companyId)).limit(1);
-  if (owner) {
-    throw conflict(
-      "N\xE3o \xE9 poss\xEDvel excluir: a sociedade \xE9 titular de im\xF3vel. Remova a titularidade antes."
-    );
-  }
-  const documentsToArchive = await db.select({ id: documents.id }).from(documents).where(
-    and10(
-      eq13(documents.familyId, familyId),
-      eq13(documents.entityType, "SOCIEDADE"),
-      eq13(documents.entityId, companyId)
-    )
-  );
-  if (documentsToArchive.length) {
-    await db.update(documents).set({ status: "DISPENSADO" }).where(
-      and10(
-        eq13(documents.familyId, familyId),
-        eq13(documents.entityType, "SOCIEDADE"),
-        eq13(documents.entityId, companyId)
-      )
-    );
-  }
-  await db.delete(certidoes).where(
-    and10(
-      eq13(certidoes.familyId, familyId),
-      eq13(certidoes.scope, "SOCIEDADE"),
-      eq13(certidoes.subjectId, companyId)
-    )
-  );
-  await db.delete(companyStakeholders).where(eq13(companyStakeholders.companyId, companyId));
-  await db.delete(companyDetails).where(eq13(companyDetails.companyId, companyId));
-  await db.delete(companies).where(eq13(companies.id, companyId));
-  return { archivedDocuments: documentsToArchive.length };
+  return rows.map((row) => ({ ...row, ...propertyLinks.get(row.id) ?? EMPTY_PROPERTY_LINK }));
 }
 
 // server/features/companies/company-types.ts
@@ -3670,9 +3340,9 @@ var companyInputSchema = z8.object({
   legalName: z8.string().min(3).max(180),
   taxNumber: z8.string().max(20).optional(),
   isOffshore: z8.boolean().default(false)
-}).superRefine((data, ctx) => {
-  const taxNumber = data.taxNumber?.trim() || null;
-  if (data.isOffshore) {
+}).superRefine((input, ctx) => {
+  const taxNumber = input.taxNumber?.trim() || null;
+  if (input.isOffshore) {
     if (taxNumber) {
       ctx.addIssue({
         code: z8.ZodIssueCode.custom,
@@ -3703,76 +3373,269 @@ var removeCompanySchema = z8.object({
   companyId: z8.string().min(1)
 });
 
-// server/features/companies/company-details.ts
-init_schema();
-init_uf();
-import { z as z10 } from "zod";
-
-// shared/validation/dinheiro-schema.ts
+// server/features/companies/company-stakeholder.ts
 import { z as z9 } from "zod";
-var MENSAGEM_FAIXA = "Valor fora da faixa permitida (0 a 9.999.999.999.999,99).";
-var dinheiroSchema = z9.number().finite().min(0, MENSAGEM_FAIXA).max(MAX_DINHEIRO, MENSAGEM_FAIXA);
-var quantidadeQuotasSchema = z9.number().finite().int("A quantidade de quotas/a\xE7\xF5es deve ser um n\xFAmero inteiro.").positive("A quantidade de quotas/a\xE7\xF5es deve ser maior que zero.").max(MAX_DINHEIRO, MENSAGEM_FAIXA);
+var optionalCpf = z9.string().nullish().transform((raw) => raw === void 0 ? void 0 : raw ? normalizarCpf(raw) : null).refine((raw) => raw === void 0 || raw === null || isCpfValido(raw), "CPF inv\xE1lido.").optional();
+var stakeholderInputSchema = z9.object({
+  companyId: z9.string().min(1),
+  // Sócio membro da família (people) OU não-membro informado em externalName.
+  personId: z9.string().min(1).optional(),
+  externalName: z9.string().min(2).max(160).optional(),
+  externalCpf: optionalCpf,
+  percentage: z9.number().min(0).max(100)
+}).refine((input) => Boolean(input.personId || input.externalName?.trim()), {
+  message: "Informe um membro da fam\xEDlia ou o nome do n\xE3o-membro.",
+  path: ["personId"]
+});
+var stakeholderUpdateSchema = z9.object({
+  companyId: z9.string().min(1),
+  stakeholderId: z9.string().min(1),
+  personId: z9.string().min(1).optional(),
+  externalName: z9.string().min(2).max(160).optional(),
+  externalCpf: optionalCpf,
+  percentage: z9.number().min(0).max(100).optional()
+}).refine(
+  (input) => input.percentage !== void 0 || input.personId !== void 0 || input.externalName !== void 0 || input.externalCpf !== void 0,
+  { message: "Nada para atualizar.", path: ["percentage"] }
+);
+var stakeholderDeleteSchema = z9.object({
+  companyId: z9.string().min(1),
+  stakeholderId: z9.string().min(1)
+});
 
-// server/features/companies/company-details.ts
-var text2 = (max) => z10.string().max(max, `M\xE1ximo de ${max} caracteres.`).transform((value) => value.trim() || null).nullish();
-var money = dinheiroSchema.nullish();
-var companyDetailsFieldsSchema = z10.object({
-  nire: text2(20),
-  uf: z10.enum(UFS).nullish(),
-  sede: text2(160),
-  cep: z10.string().max(8).transform((v) => v.replace(/\D/g, "") || null).nullish(),
-  street: text2(160),
-  number: text2(20),
-  complement: text2(80),
-  district: text2(80),
-  city: text2(120),
-  societaryType: z10.enum(societaryTypeValues).nullish(),
-  taxRegime: z10.enum(taxRegimeValues).nullish(),
-  corporatePurpose: text2(4e3),
-  capitalSocial: money,
-  shareQuantity: quantidadeQuotasSchema.nullish(),
-  administrator1PersonId: text2(36),
-  administrator2PersonId: text2(36),
-  administrator1: text2(120),
-  administrator2: text2(120),
-  equity: money,
-  cashAndEquivalents: money,
-  inventory: money,
-  accountsReceivable: money,
-  investments: money,
-  fixedAssets: money,
-  retainedEarnings: money,
-  taxLiabilities: money,
-  laborLiabilities: money,
-  financing: money,
-  // Ignorado no servidor: o valor estimado é derivado do balanço ao salvar
-  // (shared/domain/company-valuation.ts). Mantido aqui só por compatibilidade.
-  estimatedMarketValue: money,
-  companyNumber: text2(60),
-  jurisdiction: z10.enum(companyJurisdictionValues).nullish(),
-  residentAgent: text2(120),
-  notes: text2(8e3)
-}).superRefine((data, ctx) => {
-  if (data.societaryType === "SA" && data.taxRegime === "SIMPLES_NACIONAL") {
-    ctx.addIssue({
-      code: z10.ZodIssueCode.custom,
-      path: ["taxRegime"],
-      message: "S.A. n\xE3o pode optar pelo Simples Nacional (LC 123/2006, art. 3\xBA, \xA74\xBA)."
+// server/features/companies/brasilapi-client.ts
+var BRASIL_API_TIMEOUT_MS = 6e3;
+var BRASIL_API_BASE_URL = "https://brasilapi.com.br/api/cnpj/v1";
+var HTTP_USER_AGENT = "LWOS-App/1.0 (Family Office Platform; contato@lucathi.com.br)";
+async function fetchCompanyByCnpj(rawCnpj) {
+  const digits = rawCnpj.replace(/\D/g, "");
+  if (digits.length !== 14) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), BRASIL_API_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${BRASIL_API_BASE_URL}/${digits}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": HTTP_USER_AGENT
+      },
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = await response.json();
+    return payload && payload.cnpj ? payload : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// server/features/companies/brasilapi-mapper.ts
+init_uf();
+function resolveSocietaryType(code, desc13) {
+  const text3 = (desc13 ?? "").toUpperCase();
+  if (code === 2062 || text3.includes("LIMITADA") || text3.includes("LTDA")) return "LTDA";
+  if (code === 2046 || code === 2054 || text3.includes("ANONIMA") || text3.includes("AN\xD4NIMA")) return "SA";
+  if (text3.includes("CONTA DE PARTICIP") || text3.includes("SCP")) return "SCP";
+  return null;
+}
+function formatSede(payload) {
+  const streetLine = payload.descricao_tipo_de_logradouro ? `${payload.descricao_tipo_de_logradouro} ${payload.logradouro ?? ""}`.trim() : payload.logradouro;
+  const cityLine = payload.municipio && payload.uf ? `${payload.municipio}/${payload.uf}` : payload.municipio;
+  const parts = [
+    streetLine,
+    payload.numero ? `n\xBA ${payload.numero}` : null,
+    payload.complemento,
+    payload.bairro,
+    cityLine,
+    payload.cep ? `CEP ${payload.cep}` : null
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ").slice(0, 160) : null;
+}
+function isAdminRole(qual) {
+  const upper = (qual ?? "").toUpperCase();
+  return upper.includes("ADMINISTRA") || upper.includes("DIRETOR") || upper.includes("PRESIDENTE");
+}
+function extractAdministrators(qsa) {
+  if (!qsa?.length) return [null, null];
+  const admins = qsa.filter((partner) => Boolean(partner.nome_socio?.trim()) && isAdminRole(partner.qualificacao_socio)).map((partner) => partner.nome_socio.trim().slice(0, 120));
+  const fallback = qsa.filter((partner) => Boolean(partner.nome_socio?.trim())).map((partner) => partner.nome_socio.trim().slice(0, 120));
+  const pool = admins.length ? admins : fallback;
+  return [pool[0] ?? null, pool[1] ?? null];
+}
+function trimSlice(value, limit) {
+  const text3 = value ? String(value).trim() : "";
+  return text3 ? text3.slice(0, limit) : null;
+}
+function mapAddress(payload) {
+  const rawStreet = [payload.descricao_tipo_de_logradouro, payload.logradouro].filter(Boolean).join(" ").trim();
+  const digitsCep = payload.cep ? String(payload.cep).replace(/\D/g, "").slice(0, 8) : "";
+  return {
+    uf: payload.uf && UFS.includes(payload.uf) ? payload.uf : null,
+    sede: formatSede(payload),
+    cep: digitsCep || null,
+    street: rawStreet ? rawStreet.slice(0, 160) : null,
+    number: trimSlice(payload.numero, 20),
+    complement: trimSlice(payload.complemento, 80),
+    district: trimSlice(payload.bairro, 80),
+    city: trimSlice(payload.municipio, 120)
+  };
+}
+function mapBrasilApiToCompanyData(payload) {
+  const societaryType = resolveSocietaryType(payload.codigo_natureza_juridica, payload.natureza_juridica);
+  const isSimples = payload.opcao_pelo_simples === true && societaryType !== "SA";
+  const [administrator1, administrator2] = extractAdministrators(payload.qsa);
+  const stakeholders = (payload.qsa ?? []).map((partner) => partner.nome_socio?.trim()).filter((name) => Boolean(name)).map((name) => ({ name: name.slice(0, 160), percentage: 0 }));
+  return {
+    legalName: trimSlice(payload.razao_social, 180),
+    ...mapAddress(payload),
+    societaryType,
+    taxRegime: isSimples ? "SIMPLES_NACIONAL" : null,
+    corporatePurpose: trimSlice(payload.cnae_fiscal_descricao, 4e3),
+    capitalSocial: typeof payload.capital_social === "number" ? payload.capital_social : null,
+    administrator1,
+    administrator2,
+    stakeholders
+  };
+}
+
+// server/features/documents/document-requirements.ts
+init_schema();
+import { and as and18, eq as eq25, inArray as inArray8 } from "drizzle-orm";
+
+// shared/domain/balance-documents.ts
+var COMPANY_BALANCE_CATEGORIES = [
+  "Balan\xE7o Fechado",
+  "Balancete Atualizado"
+];
+var OFFSHORE_BALANCE_CATEGORY = "Balance Sheet";
+var BALANCE_DOCUMENT_CATEGORIES = [
+  ...COMPANY_BALANCE_CATEGORIES,
+  OFFSHORE_BALANCE_CATEGORY
+];
+function requiresReferenceDate(document) {
+  return document.entityType === "SOCIEDADE" && BALANCE_DOCUMENT_CATEGORIES.includes(document.category ?? "");
+}
+
+// server/features/documents/document-requirements.ts
+init_database();
+
+// server/features/documents/document-family-reconcile.ts
+init_schema();
+init_database();
+import { eq as eq24, inArray as inArray7 } from "drizzle-orm";
+async function reconcileFamilyDocumentRequirements(familyId) {
+  const db = await requireDatabase();
+  const [peopleRows, propertyRows, companyRows] = await Promise.all([
+    db.select({ id: people.id, vinculo: people.vinculo, civilStatus: people.civilStatus }).from(people).where(eq24(people.familyId, familyId)),
+    db.select({ id: properties.id, kind: properties.kind, hasRegistration: properties.hasRegistration }).from(properties).where(eq24(properties.familyId, familyId)),
+    db.select({ id: companies.id, isOffshore: companies.isOffshore }).from(companies).where(eq24(companies.familyId, familyId))
+  ]);
+  const detailRows = companyRows.length ? await db.select({ companyId: companyDetails.companyId, societaryType: companyDetails.societaryType }).from(companyDetails).where(inArray7(companyDetails.companyId, companyRows.map((row) => row.id))) : [];
+  const societaryByCompany = new Map(detailRows.map((row) => [row.companyId, row.societaryType]));
+  let created = 0;
+  let removed = 0;
+  const reconcile = async (input) => {
+    const result = await reconcileEntityDocuments({ familyId, ...input });
+    created += result.created;
+    removed += result.removed;
+  };
+  for (const person of peopleRows) {
+    await reconcile({
+      entityType: "PESSOA",
+      entityId: person.id,
+      categories: computePersonCategories({ vinculo: person.vinculo, civilStatus: person.civilStatus })
     });
   }
-});
-var companyDetailsIdSchema = z10.object({
-  companyId: z10.string().min(1, "Informe a sociedade.")
-});
-var companyDetailsUpsertSchema = companyDetailsIdSchema.extend({
-  fields: companyDetailsFieldsSchema
-});
+  for (const property of propertyRows) {
+    await reconcile({ entityType: "IMOVEL", entityId: property.id, categories: computePropertyCategories(property) });
+  }
+  for (const company of companyRows) {
+    await reconcile({
+      entityType: "SOCIEDADE",
+      entityId: company.id,
+      categories: computeCompanyCategories({
+        isOffshore: company.isOffshore,
+        societaryType: societaryByCompany.get(company.id) ?? null
+      })
+    });
+  }
+  return { created, removed };
+}
+
+// server/features/documents/document-requirements.ts
+var COMPANY_LTD_CATEGORIES = [
+  "Comprovante de Inscri\xE7\xE3o no CNPJ",
+  "Contrato Social Consolidado",
+  ...COMPANY_BALANCE_CATEGORIES,
+  "Acordo de S\xF3cios",
+  "Livro Raz\xE3o do Imobilizado"
+];
+var COMPANY_SA_EXTRA_CATEGORIES = [
+  "Livro de Registro de A\xE7\xF5es Nominativas",
+  "Livro de Transfer\xEAncia de A\xE7\xF5es"
+];
+var COMPANY_OFFSHORE_CATEGORIES = [
+  "Certificate of Incorporation",
+  "Memorandum & Articles of Association",
+  "Register of Members",
+  "Register of Directors",
+  "Share Certificate(s)",
+  "Certificate of Good Standing",
+  "Balance Sheet"
+];
+function computePropertyCategories(property) {
+  const registrationDoc = property.hasRegistration === false ? "Escritura ou contrato de compra e venda" : "Matr\xEDcula atualizada";
+  if (property.kind === "RURAL") return ["ITR", registrationDoc, "CAR", "CCIR"];
+  if (property.kind === "URBANO") return ["IPTU", registrationDoc];
+  return [registrationDoc, "IPTU ou ITR"];
+}
+function computeCompanyCategories(company) {
+  if (company.isOffshore) return [...COMPANY_OFFSHORE_CATEGORIES];
+  if (company.societaryType === "SA") return [...COMPANY_LTD_CATEGORIES, ...COMPANY_SA_EXTRA_CATEGORIES];
+  return [...COMPANY_LTD_CATEGORIES];
+}
+async function reconcileEntityDocuments(input) {
+  const db = await requireDatabase();
+  return runInTransaction(db, async (tx) => {
+    const existing = await tx.select({ id: documents.id, category: documents.category, status: documents.status, currentVersion: documents.currentVersion }).from(documents).where(and18(eq25(documents.familyId, input.familyId), eq25(documents.entityType, input.entityType), eq25(documents.entityId, input.entityId)));
+    const required = Array.from(new Set(input.categories));
+    const known = new Set(existing.map((row) => row.category));
+    const missing = required.filter((category) => !known.has(category));
+    if (missing.length) {
+      const now = /* @__PURE__ */ new Date();
+      await tx.insert(documents).values(
+        missing.map((category) => ({
+          id: createId(),
+          familyId: input.familyId,
+          entityType: input.entityType,
+          entityId: input.entityId,
+          category,
+          status: "PENDENTE",
+          currentVersion: 0,
+          createdAt: now,
+          updatedAt: now
+        }))
+      );
+    }
+    const requiredSet = new Set(required);
+    const staleIds = existing.filter((row) => !requiredSet.has(row.category) && row.status === "PENDENTE" && row.currentVersion === 0).map((row) => row.id);
+    if (staleIds.length) {
+      await tx.delete(documents).where(inArray8(documents.id, staleIds));
+    }
+    return { created: missing.length, removed: staleIds.length };
+  });
+}
 
 // server/features/companies/company-details-repository.ts
 init_schema();
+import { eq as eq26 } from "drizzle-orm";
 init_database();
-import { eq as eq14 } from "drizzle-orm";
 function detailValues(fields) {
   const text3 = (value) => value ?? null;
   const amount = (value) => value === void 0 || value === null ? null : value.toFixed(2);
@@ -3814,15 +3677,13 @@ function detailValues(fields) {
 }
 async function getCompanyDetailsRecord(companyId) {
   const db = await requireDatabase();
-  const result = await db.select().from(companyDetails).where(eq14(companyDetails.companyId, companyId)).limit(1);
-  return result[0] ?? null;
+  const [result] = await db.select().from(companyDetails).where(eq26(companyDetails.companyId, companyId)).limit(1);
+  return result ?? null;
 }
 function presentFields(fields) {
   const values = detailValues(fields);
   const sent = fields;
-  return Object.fromEntries(
-    Object.entries(values).filter(([key]) => sent[key] !== void 0)
-  );
+  return Object.fromEntries(Object.entries(values).filter(([key]) => sent[key] !== void 0));
 }
 function withEstimatedValue(current, fields) {
   const sent = fields;
@@ -3833,28 +3694,30 @@ function withEstimatedValue(current, fields) {
   return { ...fields, estimatedMarketValue: computeEstimatedValue(balance) };
 }
 async function upsertCompanyDetailsRecord(input) {
-  const db = await requireDatabase();
-  const current = await getCompanyDetailsRecord(input.companyId);
-  const fields = withEstimatedValue(current, input.fields);
-  const values = detailValues(fields);
-  const now = /* @__PURE__ */ new Date();
-  await db.insert(companyDetails).values({
-    id: createId(),
-    companyId: input.companyId,
-    ...values,
-    createdAt: now,
-    updatedAt: now
-  }).onConflictDoUpdate({
-    target: companyDetails.companyId,
-    // Só atualiza o que veio no payload; ausente = preserva o valor gravado.
-    set: { ...presentFields(fields), updatedAt: now }
-  });
+  await withAdvisoryLock(
+    requireDatabase(),
+    "COMPANY_DETAILS_UPSERT",
+    input.companyId,
+    async (tx) => {
+      const [current] = await tx.select().from(companyDetails).where(eq26(companyDetails.companyId, input.companyId)).limit(1);
+      const fields = withEstimatedValue(
+        current ?? null,
+        input.fields
+      );
+      const values = detailValues(fields);
+      const now = /* @__PURE__ */ new Date();
+      await tx.insert(companyDetails).values({ id: createId(), companyId: input.companyId, ...values, createdAt: now, updatedAt: now }).onConflictDoUpdate({
+        target: companyDetails.companyId,
+        set: { ...presentFields(fields), updatedAt: now }
+      });
+    }
+  );
 }
 function computePerShare(input) {
   const quantity = Number(input.shareQuantity ?? 0);
   const perShare = (amount) => {
     if (!Number.isFinite(quantity) || quantity <= 0) return null;
-    return Number(amount ?? 0) / quantity;
+    return round2(Number(amount ?? 0) / quantity);
   };
   return {
     contabil: perShare(input.capitalSocial),
@@ -3863,128 +3726,201 @@ function computePerShare(input) {
   };
 }
 
-// server/features/companies/company-stakeholder.ts
-import { z as z11 } from "zod";
-var optionalCpf = z11.string().nullish().transform((v) => v === void 0 ? void 0 : v ? normalizarCpf(v) : null).refine((v) => v === void 0 || v === null || isCpfValido(v), "CPF inv\xE1lido.").optional();
-var stakeholderInputSchema = z11.object({
-  companyId: z11.string().min(1),
-  // Sócio membro da família (people) OU não-membro informado em externalName.
-  personId: z11.string().min(1).optional(),
-  externalName: z11.string().min(2).max(160).optional(),
-  externalCpf: optionalCpf,
-  percentage: z11.number().min(0).max(100)
-}).refine((data) => Boolean(data.personId || data.externalName?.trim()), {
-  message: "Informe um membro da fam\xEDlia ou o nome do n\xE3o-membro.",
-  path: ["personId"]
-});
-var stakeholderUpdateSchema = z11.object({
-  companyId: z11.string().min(1),
-  stakeholderId: z11.string().min(1),
-  personId: z11.string().min(1).optional(),
-  externalName: z11.string().min(2).max(160).optional(),
-  externalCpf: optionalCpf,
-  percentage: z11.number().min(0).max(100).optional()
-}).refine(
-  (data) => data.percentage !== void 0 || data.personId !== void 0 || data.externalName !== void 0 || data.externalCpf !== void 0,
-  { message: "Nada para atualizar.", path: ["percentage"] }
-);
-var stakeholderDeleteSchema = z11.object({
-  companyId: z11.string().min(1),
-  stakeholderId: z11.string().min(1)
-});
-
-// server/features/companies/brasilapi-client.ts
-var BRASIL_API_TIMEOUT_MS = 6e3;
-var BRASIL_API_BASE_URL = "https://brasilapi.com.br/api/cnpj/v1";
-var HTTP_USER_AGENT = "LWOS-App/1.0 (Family Office Platform; contato@lucathi.com.br)";
-async function fetchCompanyByCnpj(rawCnpj) {
-  const digits = rawCnpj.replace(/\D/g, "");
-  if (digits.length !== 14) {
-    return null;
-  }
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), BRASIL_API_TIMEOUT_MS);
+// server/features/companies/company-create-service.ts
+async function syncApiDetailsAndStakeholders(familyId, companyId, mapped) {
   try {
-    const response = await fetch(`${BRASIL_API_BASE_URL}/${digits}`, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": HTTP_USER_AGENT
-      },
-      signal: controller.signal
+    await upsertCompanyDetailsRecord({
+      companyId,
+      fields: {
+        uf: mapped.uf,
+        sede: mapped.sede,
+        cep: mapped.cep,
+        street: mapped.street,
+        number: mapped.number,
+        complement: mapped.complement,
+        district: mapped.district,
+        city: mapped.city,
+        societaryType: mapped.societaryType,
+        taxRegime: mapped.taxRegime,
+        corporatePurpose: mapped.corporatePurpose,
+        capitalSocial: mapped.capitalSocial,
+        administrator1: mapped.administrator1,
+        administrator2: mapped.administrator2
+      }
     });
-    if (!response.ok) {
-      return null;
+    if (!mapped.stakeholders.length) return;
+    const people2 = await listPeopleByFamily(familyId) ?? [];
+    for (const stakeholder of mapped.stakeholders) {
+      try {
+        const match = people2.find((person) => normalizeName(person.fullName) === normalizeName(stakeholder.name));
+        await createStakeholderRecord({
+          companyId,
+          personId: match?.id,
+          externalName: match ? void 0 : stakeholder.name,
+          percentage: 0
+        });
+      } catch {
+      }
     }
-    const data = await response.json();
-    return data && data.cnpj ? data : null;
   } catch {
-    return null;
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
+async function createCompanyWithIntegration(userId, input) {
+  const apiPayload = !input.isOffshore && input.taxNumber ? await fetchCompanyByCnpj(input.taxNumber) : null;
+  const mapped = apiPayload ? mapBrasilApiToCompanyData(apiPayload) : null;
+  const fromApi = Boolean(apiPayload);
+  const companyId = await createCompanyRecord({
+    ...input,
+    legalName: mapped?.legalName || input.legalName
+  });
+  if (mapped) await syncApiDetailsAndStakeholders(input.familyId, companyId, mapped);
+  if (!input.isOffshore) {
+    await ensureCertidoesForSubject({ familyId: input.familyId, scope: "SOCIEDADE", subjectId: companyId });
+  }
+  const reconciled = await reconcileEntityDocuments({
+    familyId: input.familyId,
+    entityType: "SOCIEDADE",
+    entityId: companyId,
+    categories: computeCompanyCategories({ isOffshore: input.isOffshore, societaryType: mapped?.societaryType ?? null })
+  });
+  await recordAudit({
+    action: "SOCIEDADE_CRIADA",
+    entityType: "SOCIEDADE",
+    entityId: companyId,
+    actorUserId: userId,
+    familyId: input.familyId,
+    metadata: { isOffshore: input.isOffshore, requirements: reconciled.created, fromApi }
+  });
+  return { companyId, fromApi };
+}
 
-// server/features/companies/brasilapi-mapper.ts
+// server/features/companies/company-details.ts
+init_schema();
 init_uf();
-function resolveSocietaryType(code, desc13) {
-  const text3 = (desc13 ?? "").toUpperCase();
-  if (code === 2062 || text3.includes("LIMITADA") || text3.includes("LTDA")) return "LTDA";
-  if (code === 2046 || code === 2054 || text3.includes("ANONIMA") || text3.includes("AN\xD4NIMA")) return "SA";
-  if (text3.includes("CONTA DE PARTICIP") || text3.includes("SCP")) return "SCP";
-  return null;
+import { z as z11 } from "zod";
+
+// shared/validation/dinheiro-schema.ts
+import { z as z10 } from "zod";
+var MENSAGEM_FAIXA = "Valor fora da faixa permitida (0 a 9.999.999.999.999,99).";
+var dinheiroSchema = z10.number().finite().min(0, MENSAGEM_FAIXA).max(MAX_DINHEIRO, MENSAGEM_FAIXA);
+var quantidadeQuotasSchema = z10.number().finite().int("A quantidade de quotas/a\xE7\xF5es deve ser um n\xFAmero inteiro.").positive("A quantidade de quotas/a\xE7\xF5es deve ser maior que zero.").max(MAX_DINHEIRO, MENSAGEM_FAIXA);
+
+// server/features/companies/company-details.ts
+var text2 = (max) => z11.string().max(max, `M\xE1ximo de ${max} caracteres.`).transform((value) => value.trim() || null).nullish();
+var money = dinheiroSchema.nullish();
+var companyDetailsFieldsSchema = z11.object({
+  nire: text2(20),
+  uf: z11.enum(UFS).nullish(),
+  sede: text2(160),
+  cep: z11.string().max(8).transform((raw) => raw.replace(/\D/g, "") || null).nullish(),
+  street: text2(160),
+  number: text2(20),
+  complement: text2(80),
+  district: text2(80),
+  city: text2(120),
+  societaryType: z11.enum(societaryTypeValues).nullish(),
+  taxRegime: z11.enum(taxRegimeValues).nullish(),
+  corporatePurpose: text2(4e3),
+  capitalSocial: money,
+  shareQuantity: quantidadeQuotasSchema.nullish(),
+  administrator1PersonId: text2(36),
+  administrator2PersonId: text2(36),
+  administrator1: text2(120),
+  administrator2: text2(120),
+  equity: money,
+  cashAndEquivalents: money,
+  inventory: money,
+  accountsReceivable: money,
+  investments: money,
+  fixedAssets: money,
+  retainedEarnings: money,
+  taxLiabilities: money,
+  laborLiabilities: money,
+  financing: money,
+  // Ignorado no servidor: o valor estimado é derivado do balanço ao salvar
+  // (shared/domain/company-valuation.ts). Mantido aqui só por compatibilidade.
+  estimatedMarketValue: money,
+  companyNumber: text2(60),
+  jurisdiction: z11.enum(companyJurisdictionValues).nullish(),
+  residentAgent: text2(120),
+  notes: text2(8e3)
+}).superRefine((fields, ctx) => {
+  if (fields.societaryType === "SA" && fields.taxRegime === "SIMPLES_NACIONAL") {
+    ctx.addIssue({
+      code: z11.ZodIssueCode.custom,
+      path: ["taxRegime"],
+      message: "S.A. n\xE3o pode optar pelo Simples Nacional (LC 123/2006, art. 3\xBA, \xA74\xBA)."
+    });
+  }
+});
+var companyDetailsIdSchema = z11.object({
+  companyId: z11.string().min(1, "Informe a sociedade.")
+});
+var companyDetailsUpsertSchema = companyDetailsIdSchema.extend({
+  fields: companyDetailsFieldsSchema
+});
+
+// server/features/companies/company-details-procedures.ts
+async function requireCompany(companyId) {
+  const company = await getCompanyRecord(companyId);
+  if (!company) throw notFound("Sociedade n\xE3o encontrada.");
+  return company;
 }
-function formatSede(data) {
-  const parts = [
-    data.descricao_tipo_de_logradouro ? `${data.descricao_tipo_de_logradouro} ${data.logradouro ?? ""}`.trim() : data.logradouro,
-    data.numero ? `n\xBA ${data.numero}` : null,
-    data.complemento,
-    data.bairro,
-    data.municipio && data.uf ? `${data.municipio}/${data.uf}` : data.municipio,
-    data.cep ? `CEP ${data.cep}` : null
-  ].filter(Boolean);
-  return parts.length ? parts.join(", ").slice(0, 160) : null;
-}
-function isAdminRole(qual) {
-  const q = (qual ?? "").toUpperCase();
-  return q.includes("ADMINISTRA") || q.includes("DIRETOR") || q.includes("PRESIDENTE");
-}
-function extractAdministrators(qsa) {
-  if (!qsa?.length) return [null, null];
-  const admins = qsa.filter((item) => Boolean(item.nome_socio?.trim()) && isAdminRole(item.qualificacao_socio)).map((item) => item.nome_socio.trim().slice(0, 120));
-  const fallback = qsa.filter((item) => Boolean(item.nome_socio?.trim())).map((item) => item.nome_socio.trim().slice(0, 120));
-  const pool = admins.length ? admins : fallback;
-  return [pool[0] ?? null, pool[1] ?? null];
-}
-function mapBrasilApiToCompanyData(data) {
-  const societaryType = resolveSocietaryType(
-    data.codigo_natureza_juridica,
-    data.natureza_juridica
-  );
-  const isSimples = data.opcao_pelo_simples === true && societaryType !== "SA";
-  const taxRegime = isSimples ? "SIMPLES_NACIONAL" : null;
-  const uf = data.uf && UFS.includes(data.uf) ? data.uf : null;
-  const [administrator1, administrator2] = extractAdministrators(data.qsa);
-  const stakeholders = (data.qsa ?? []).map((item) => item.nome_socio?.trim()).filter((name) => Boolean(name)).map((name) => ({ name: name.slice(0, 160), percentage: 0 }));
-  return {
-    legalName: data.razao_social?.trim() ? data.razao_social.trim().slice(0, 180) : null,
-    uf,
-    sede: formatSede(data),
-    cep: data.cep ? String(data.cep).replace(/\D/g, "").slice(0, 8) || null : null,
-    street: data.logradouro ? [data.descricao_tipo_de_logradouro, data.logradouro].filter(Boolean).join(" ").trim().slice(0, 160) : null,
-    number: data.numero ? String(data.numero).trim().slice(0, 20) : null,
-    complement: data.complemento ? data.complemento.trim().slice(0, 80) : null,
-    district: data.bairro ? data.bairro.trim().slice(0, 80) : null,
-    city: data.municipio ? data.municipio.trim().slice(0, 120) : null,
-    societaryType,
-    taxRegime,
-    corporatePurpose: data.cnae_fiscal_descricao?.trim() ? data.cnae_fiscal_descricao.trim().slice(0, 4e3) : null,
-    capitalSocial: typeof data.capital_social === "number" ? data.capital_social : null,
-    administrator1,
-    administrator2,
-    stakeholders
-  };
-}
+var companyDetailsProcedures = {
+  getDetails: protectedProcedure.input(companyDetailsIdSchema).query(async ({ ctx, input }) => {
+    const company = await requireCompany(input.companyId);
+    await assertFamilyAccess(ctx, company.familyId);
+    const [details, stakeholders, certidoes2, people2, propertyLink] = await Promise.all([
+      getCompanyDetailsRecord(company.id).catch(() => null),
+      listStakeholderRecords(company.id).catch(() => []),
+      listCertidaoRecords(company.familyId).catch(() => []),
+      listPeopleByFamily(company.familyId).catch(() => []),
+      getCompanyPropertyLink(company.familyId, company.id).catch(() => ({ propertyCount: 0, propertyValue: 0 }))
+    ]);
+    const names = new Map(people2.map((person) => [person.id, person.fullName]));
+    return {
+      company: { id: company.id, legalName: company.legalName, taxNumber: company.taxNumber, isOffshore: company.isOffshore },
+      details,
+      propertyCount: propertyLink.propertyCount,
+      propertyValue: propertyLink.propertyValue,
+      stakeholders: stakeholders.map((stakeholder) => ({
+        ...stakeholder,
+        displayName: stakeholder.externalName ?? (stakeholder.personId ? names.get(stakeholder.personId) ?? null : null)
+      })),
+      certidoes: certidoes2.filter((row) => row.scope === "SOCIEDADE" && row.subjectId === company.id),
+      perShare: computePerShare(details ?? {}),
+      people: people2.map((person) => ({ id: person.id, fullName: person.fullName }))
+    };
+  }),
+  upsertDetails: protectedProcedure.input(companyDetailsUpsertSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.COMPANY_UPSERT_DETAILS);
+    const company = await requireCompany(input.companyId);
+    await assertFamilyAccess(ctx, company.familyId);
+    if (input.fields.administrator1PersonId) await assertPersonInFamily(input.fields.administrator1PersonId, company.familyId);
+    if (input.fields.administrator2PersonId) await assertPersonInFamily(input.fields.administrator2PersonId, company.familyId);
+    if (company.isOffshore) {
+      if (!input.fields.jurisdiction) throw badRequest("Informe a jurisdi\xE7\xE3o da sociedade offshore.");
+      if (!input.fields.companyNumber) throw badRequest("Informe o identificador estrangeiro (company number).");
+      if (input.fields.taxRegime) throw badRequest("Sociedade offshore n\xE3o usa regime tribut\xE1rio brasileiro.");
+    }
+    await upsertCompanyDetailsRecord({ companyId: company.id, fields: input.fields });
+    const { created, removed } = await reconcileEntityDocuments({
+      familyId: company.familyId,
+      entityType: "SOCIEDADE",
+      entityId: company.id,
+      categories: computeCompanyCategories({ isOffshore: company.isOffshore, societaryType: input.fields.societaryType ?? null })
+    });
+    await recordAudit({
+      action: "DETALHES_HOLDING_SALVOS",
+      entityType: "SOCIEDADE",
+      entityId: company.id,
+      actorUserId: user.id,
+      familyId: company.familyId,
+      metadata: { isOffshore: company.isOffshore, capitalSocial: input.fields.capitalSocial ?? 0, requirementsCreated: created, requirementsRemoved: removed }
+    });
+    return { success: true };
+  })
+};
 
 // server/features/companies/company-router.ts
 async function requireCompanyFamily(companyId) {
@@ -3994,9 +3930,8 @@ async function requireCompanyFamily(companyId) {
 }
 var companyRouter = router({
   lookupCnpj: protectedProcedure.input(z12.object({ cnpj: z12.string().min(14) })).query(async ({ input }) => {
-    const apiData = await fetchCompanyByCnpj(input.cnpj);
-    if (!apiData) return null;
-    return mapBrasilApiToCompanyData(apiData);
+    const apiPayload = await fetchCompanyByCnpj(input.cnpj);
+    return apiPayload ? mapBrasilApiToCompanyData(apiPayload) : null;
   }),
   list: protectedProcedure.input(z12.object({ familyId: z12.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
@@ -4014,91 +3949,7 @@ var companyRouter = router({
   create: protectedProcedure.input(companyInputSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.COMPANY_CREATE);
     await assertFamilyAccess(ctx, input.familyId);
-    let finalLegalName = input.legalName;
-    let mappedData = null;
-    let fromApi = false;
-    if (!input.isOffshore && input.taxNumber) {
-      const apiData = await fetchCompanyByCnpj(input.taxNumber);
-      if (apiData) {
-        fromApi = true;
-        mappedData = mapBrasilApiToCompanyData(apiData);
-        if (mappedData.legalName) {
-          finalLegalName = mappedData.legalName;
-        }
-      }
-    }
-    const companyId = await createCompanyRecord({
-      ...input,
-      legalName: finalLegalName
-    });
-    if (mappedData) {
-      try {
-        await upsertCompanyDetailsRecord({
-          companyId,
-          fields: {
-            uf: mappedData.uf,
-            sede: mappedData.sede,
-            cep: mappedData.cep,
-            street: mappedData.street,
-            number: mappedData.number,
-            complement: mappedData.complement,
-            district: mappedData.district,
-            city: mappedData.city,
-            societaryType: mappedData.societaryType,
-            taxRegime: mappedData.taxRegime,
-            corporatePurpose: mappedData.corporatePurpose,
-            capitalSocial: mappedData.capitalSocial,
-            administrator1: mappedData.administrator1,
-            administrator2: mappedData.administrator2
-          }
-        });
-        if (mappedData.stakeholders.length) {
-          const people2 = await listPeopleByFamily(input.familyId) ?? [];
-          for (const item of mappedData.stakeholders) {
-            try {
-              const match = people2.find(
-                (p) => normalizeName(p.fullName) === normalizeName(item.name)
-              );
-              await createStakeholderRecord({
-                companyId,
-                personId: match?.id,
-                externalName: match ? void 0 : item.name,
-                percentage: 0
-              });
-            } catch {
-            }
-          }
-        }
-      } catch {
-      }
-    }
-    let requirementsCount = 0;
-    if (!input.isOffshore) {
-      await ensureCertidoesForSubject({
-        familyId: input.familyId,
-        scope: "SOCIEDADE",
-        subjectId: companyId
-      });
-    }
-    const reconciled = await reconcileEntityDocuments({
-      familyId: input.familyId,
-      entityType: "SOCIEDADE",
-      entityId: companyId,
-      categories: computeCompanyCategories({
-        isOffshore: input.isOffshore,
-        societaryType: mappedData?.societaryType ?? null
-      })
-    });
-    requirementsCount = reconciled.created;
-    await recordAudit({
-      action: "SOCIEDADE_CRIADA",
-      entityType: "SOCIEDADE",
-      entityId: companyId,
-      actorUserId: user.id,
-      familyId: input.familyId,
-      metadata: { isOffshore: input.isOffshore, requirements: requirementsCount, fromApi }
-    });
-    return { companyId, fromApi };
+    return createCompanyWithIntegration(user.id, input);
   }),
   remove: protectedProcedure.input(removeCompanySchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.COMPANY_REMOVE);
@@ -4161,173 +4012,11 @@ var companyRouter = router({
     });
     return { success: true };
   }),
-  getDetails: protectedProcedure.input(companyDetailsIdSchema).query(async ({ ctx, input }) => {
-    const company = await requireCompanyFamily(input.companyId);
-    await assertFamilyAccess(ctx, company.familyId);
-    const [details, stakeholders, certidoes2, people2, propertyLink] = await Promise.all([
-      getCompanyDetailsRecord(company.id).catch(() => null),
-      listStakeholderRecords(company.id).catch(() => []),
-      listCertidaoRecords(company.familyId).catch(() => []),
-      listPeopleByFamily(company.familyId).catch(() => []),
-      getCompanyPropertyLink(company.familyId, company.id).catch(() => ({
-        propertyCount: 0,
-        propertyValue: 0
-      }))
-    ]);
-    const names = new Map(people2.map((person) => [person.id, person.fullName]));
-    return {
-      company: {
-        id: company.id,
-        legalName: company.legalName,
-        taxNumber: company.taxNumber,
-        isOffshore: company.isOffshore
-      },
-      details,
-      // Imóveis em nome da sociedade: compõem o valor mercado na leitura.
-      propertyCount: propertyLink.propertyCount,
-      propertyValue: propertyLink.propertyValue,
-      stakeholders: stakeholders.map((stakeholder) => ({
-        ...stakeholder,
-        displayName: stakeholder.externalName ?? (stakeholder.personId ? names.get(stakeholder.personId) ?? null : null)
-      })),
-      certidoes: certidoes2.filter(
-        (row) => row.scope === "SOCIEDADE" && row.subjectId === company.id
-      ),
-      perShare: computePerShare(details ?? {}),
-      people: people2.map((person) => ({
-        id: person.id,
-        fullName: person.fullName
-      }))
-    };
-  }),
-  upsertDetails: protectedProcedure.input(companyDetailsUpsertSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.COMPANY_UPSERT_DETAILS);
-    const company = await requireCompanyFamily(input.companyId);
-    await assertFamilyAccess(ctx, company.familyId);
-    if (input.fields.administrator1PersonId) {
-      await assertPersonInFamily(input.fields.administrator1PersonId, company.familyId);
-    }
-    if (input.fields.administrator2PersonId) {
-      await assertPersonInFamily(input.fields.administrator2PersonId, company.familyId);
-    }
-    if (company.isOffshore) {
-      if (!input.fields.jurisdiction) {
-        throw badRequest("Informe a jurisdi\xE7\xE3o da sociedade offshore.");
-      }
-      if (!input.fields.companyNumber) {
-        throw badRequest("Informe o identificador estrangeiro (company number).");
-      }
-      if (input.fields.taxRegime) {
-        throw badRequest("Sociedade offshore n\xE3o usa regime tribut\xE1rio brasileiro.");
-      }
-    }
-    await upsertCompanyDetailsRecord({ companyId: company.id, fields: input.fields });
-    const { created, removed } = await reconcileEntityDocuments({
-      familyId: company.familyId,
-      entityType: "SOCIEDADE",
-      entityId: company.id,
-      categories: computeCompanyCategories({
-        isOffshore: company.isOffshore,
-        societaryType: input.fields.societaryType ?? null
-      })
-    });
-    await recordAudit({
-      action: "DETALHES_HOLDING_SALVOS",
-      entityType: "SOCIEDADE",
-      entityId: company.id,
-      actorUserId: user.id,
-      familyId: company.familyId,
-      metadata: {
-        isOffshore: company.isOffshore,
-        capitalSocial: input.fields.capitalSocial ?? 0,
-        requirementsCreated: created,
-        requirementsRemoved: removed
-      }
-    });
-    return { success: true };
-  })
+  ...companyDetailsProcedures
 });
 
 // server/features/documents/document-router.ts
 import { z as z14 } from "zod";
-
-// server/features/documents/document-review.ts
-init_schema();
-init_database();
-import { eq as eq16 } from "drizzle-orm";
-
-// server/features/documents/couple-docs.ts
-init_schema();
-init_database();
-import { and as and11, eq as eq15, inArray as inArray6, ne as ne3 } from "drizzle-orm";
-async function releaseSpouseCoupleDocs(sourceDocument) {
-  if (sourceDocument.entityType !== "PESSOA") return 0;
-  if (!isCoupleSharedCategory(sourceDocument.category)) return 0;
-  const db = await requireDatabase();
-  const [spouse] = await db.select({ id: people.id }).from(people).where(
-    and11(
-      eq15(people.familyId, sourceDocument.familyId),
-      eq15(people.vinculo, "CONJUGE"),
-      ne3(people.id, sourceDocument.entityId)
-    )
-  ).limit(1);
-  if (!spouse) return 0;
-  const updated = await db.update(documents).set({
-    status: "DISPENSADO",
-    dispensationReason: "Documento do casal \u2014 apresentado pelo titular (n\xE3o exigido do c\xF4njuge).",
-    dispensationRequestedBy: "SISTEMA",
-    dispensationApprovedBy: "SISTEMA",
-    dispensedAt: /* @__PURE__ */ new Date(),
-    rejectionReason: null
-  }).where(
-    and11(
-      eq15(documents.familyId, sourceDocument.familyId),
-      eq15(documents.entityType, "PESSOA"),
-      eq15(documents.entityId, spouse.id),
-      eq15(documents.category, sourceDocument.category),
-      eq15(documents.status, "PENDENTE"),
-      inArray6(documents.category, [...COUPLE_SHARED_CATEGORIES])
-    )
-  ).returning({ id: documents.id });
-  return updated.length;
-}
-
-// server/features/documents/document-review.ts
-async function reviewDocumentRecord(input) {
-  if (input.status === "REJEITADO" && !input.rejectionReason) {
-    throw badRequest("Motivo da rejei\xE7\xE3o \xE9 obrigat\xF3rio.");
-  }
-  const db = await requireDatabase();
-  const document = await getDocumentRecord(input.documentId);
-  await db.update(documents).set({
-    status: input.status,
-    rejectionReason: input.status === "REJEITADO" ? input.rejectionReason : null
-  }).where(eq16(documents.id, input.documentId));
-  if (document && input.status === "VALIDADO") {
-    await releaseSpouseCoupleDocs({
-      familyId: document.familyId,
-      entityType: document.entityType,
-      entityId: document.entityId,
-      category: document.category
-    });
-  }
-  if (document && document.entityType === "PESSOA" && document.category === "IRPF") {
-    await syncDependentIrpfStatus(document.familyId);
-  }
-}
-async function dispenseDocumentRecord(input) {
-  if (!input.reason || input.reason.trim().length < 3) {
-    throw badRequest("Justificativa da dispensa \xE9 obrigat\xF3ria.");
-  }
-  const db = await requireDatabase();
-  await db.update(documents).set({
-    status: "DISPENSADO",
-    dispensationReason: input.reason.trim(),
-    dispensationRequestedBy: input.requestedBy,
-    dispensationApprovedBy: input.approvedBy,
-    dispensedAt: /* @__PURE__ */ new Date()
-  }).where(eq16(documents.id, input.documentId));
-}
 
 // server/features/documents/document-types.ts
 init_schema();
@@ -4371,12 +4060,92 @@ var dispenseDocumentSchema = z13.object({
   requestedBy: z13.string().optional()
 });
 
+// server/features/documents/document-review.ts
+init_schema();
+init_database();
+import { eq as eq28 } from "drizzle-orm";
+
+// server/features/documents/couple-docs.ts
+init_schema();
+init_database();
+import { and as and19, eq as eq27, inArray as inArray9, ne as ne5 } from "drizzle-orm";
+async function releaseSpouseCoupleDocs(sourceDocument) {
+  if (sourceDocument.entityType !== "PESSOA") return 0;
+  if (!isCoupleSharedCategory(sourceDocument.category)) return 0;
+  const db = await requireDatabase();
+  const [spouse] = await db.select({ id: people.id }).from(people).where(
+    and19(
+      eq27(people.familyId, sourceDocument.familyId),
+      eq27(people.vinculo, "CONJUGE"),
+      ne5(people.id, sourceDocument.entityId)
+    )
+  ).limit(1);
+  if (!spouse) return 0;
+  const updated = await db.update(documents).set({
+    status: "DISPENSADO",
+    dispensationReason: "Documento do casal \u2014 apresentado pelo titular (n\xE3o exigido do c\xF4njuge).",
+    dispensationRequestedBy: "SISTEMA",
+    dispensationApprovedBy: "SISTEMA",
+    dispensedAt: /* @__PURE__ */ new Date(),
+    rejectionReason: null
+  }).where(
+    and19(
+      eq27(documents.familyId, sourceDocument.familyId),
+      eq27(documents.entityType, "PESSOA"),
+      eq27(documents.entityId, spouse.id),
+      eq27(documents.category, sourceDocument.category),
+      eq27(documents.status, "PENDENTE"),
+      inArray9(documents.category, [...COUPLE_SHARED_CATEGORIES])
+    )
+  ).returning({ id: documents.id });
+  return updated.length;
+}
+
+// server/features/documents/document-review.ts
+async function reviewDocumentRecord(input) {
+  if (input.status === "REJEITADO" && !input.rejectionReason) {
+    throw badRequest("Motivo da rejei\xE7\xE3o \xE9 obrigat\xF3rio.");
+  }
+  const db = await requireDatabase();
+  const document = await getDocumentRecord(input.documentId);
+  await db.update(documents).set({
+    status: input.status,
+    rejectionReason: input.status === "REJEITADO" ? input.rejectionReason : null
+  }).where(eq28(documents.id, input.documentId));
+  if (document && input.status === "VALIDADO") {
+    await releaseSpouseCoupleDocs({
+      familyId: document.familyId,
+      entityType: document.entityType,
+      entityId: document.entityId,
+      category: document.category
+    });
+  }
+  if (document && document.entityType === "PESSOA" && document.category === "IRPF") {
+    await syncDependentIrpfStatus(document.familyId);
+  }
+}
+async function dispenseDocumentRecord(input) {
+  if (!input.reason || input.reason.trim().length < 3) {
+    throw badRequest("Justificativa da dispensa \xE9 obrigat\xF3ria.");
+  }
+  const db = await requireDatabase();
+  await db.update(documents).set({
+    status: "DISPENSADO",
+    dispensationReason: input.reason.trim(),
+    dispensationRequestedBy: input.requestedBy,
+    dispensationApprovedBy: input.approvedBy,
+    dispensedAt: /* @__PURE__ */ new Date()
+  }).where(eq28(documents.id, input.documentId));
+}
+
 // server/features/documents/document-upload.ts
 init_schema();
-init_family_storage_path();
 import { createHash as createHash2 } from "node:crypto";
-import { eq as eq17 } from "drizzle-orm";
+import { eq as eq29 } from "drizzle-orm";
+init_family_storage_path();
 init_database();
+
+// server/features/documents/document-mime.ts
 var ALLOWED_MIME_TYPES = /* @__PURE__ */ new Set([
   "application/pdf",
   "image/jpeg",
@@ -4384,30 +4153,27 @@ var ALLOWED_MIME_TYPES = /* @__PURE__ */ new Set([
   "image/webp",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ]);
+var EXT_MIME_MAP = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+};
 function resolveMimeType(fileName, mimeType) {
   if (ALLOWED_MIME_TYPES.has(mimeType)) return mimeType;
   if (!mimeType || mimeType === "application/octet-stream") {
-    const ext = fileName.toLowerCase().split(".").pop();
-    switch (ext) {
-      case "pdf":
-        return "application/pdf";
-      case "jpg":
-      case "jpeg":
-        return "image/jpeg";
-      case "png":
-        return "image/png";
-      case "webp":
-        return "image/webp";
-      case "xlsx":
-        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    }
+    const ext = fileName.toLowerCase().split(".").pop() ?? "";
+    return EXT_MIME_MAP[ext] ?? mimeType;
   }
   return mimeType;
 }
+
+// server/features/documents/document-upload.ts
 async function storeDocumentVersion(input) {
   const mimeType = resolveMimeType(input.fileName, input.mimeType);
-  if (!ALLOWED_MIME_TYPES.has(mimeType))
-    throw badRequest("Tipo de arquivo n\xE3o permitido.");
+  if (!ALLOWED_MIME_TYPES.has(mimeType)) throw badRequest("Tipo de arquivo n\xE3o permitido.");
   const document = await getDocumentRecord(input.documentId);
   if (!document) throw notFound("Documento n\xE3o encontrado.");
   await assertIrpfUploadAllowed(document);
@@ -4415,93 +4181,42 @@ async function storeDocumentVersion(input) {
   try {
     assertStorageSize(bytes);
   } catch (error) {
-    throw badRequest(
-      error instanceof Error ? error.message : "Arquivo inv\xE1lido ou maior que 5 MB."
-    );
+    throw badRequest(error instanceof Error ? error.message : "Arquivo inv\xE1lido ou maior que 5 MB.");
   }
   const sha256 = createHash2("sha256").update(bytes).digest("hex");
-  const nextVersion = document.currentVersion + 1;
   const familyFolder = await resolveFamilyStorageFolder(document.familyId);
-  const relativeKey = `${familyFolder}/${document.id}/v${nextVersion}/${input.fileName}`;
-  const stored = await storagePut(relativeKey, bytes, mimeType);
-  return withAdvisoryLock(
-    requireDatabase(),
-    "DOCUMENT_UPLOAD",
-    document.id,
-    async (tx) => {
-      const [currentDoc] = await tx.select({ currentVersion: documents.currentVersion }).from(documents).where(eq17(documents.id, document.id)).limit(1);
-      if (!currentDoc) throw notFound("Documento n\xE3o encontrado.");
-      const versionNumber = currentDoc.currentVersion + 1;
-      await tx.insert(documentVersions).values({
-        id: createId(),
-        documentId: document.id,
-        versionNumber,
-        originalName: input.fileName,
-        mimeType,
-        storageKey: stored.key,
-        sha256,
-        uploadedBy: String(input.userId)
-      });
-      await tx.update(documents).set({
-        currentVersion: versionNumber,
-        status: "RECEBIDO_EM_ANALISE",
-        rejectionReason: null
-      }).where(eq17(documents.id, document.id));
-      await releaseSpouseCoupleDocs({
-        familyId: document.familyId,
-        entityType: document.entityType,
-        entityId: document.entityId,
-        category: document.category
-      });
-      if (document.entityType === "PESSOA" && document.category === "IRPF") {
-        await syncDependentIrpfStatus(document.familyId);
-      }
-      return { versionNumber, sha256, storageKey: stored.key };
+  return withAdvisoryLock(requireDatabase(), "DOCUMENT_UPLOAD", document.id, async (tx) => {
+    const [currentDoc] = await tx.select({ currentVersion: documents.currentVersion }).from(documents).where(eq29(documents.id, document.id)).limit(1);
+    if (!currentDoc) throw notFound("Documento n\xE3o encontrado.");
+    const versionNumber = currentDoc.currentVersion + 1;
+    const relativeKey = `${familyFolder}/${document.id}/v${versionNumber}/${input.fileName}`;
+    const stored = await storagePut(relativeKey, bytes, mimeType);
+    await tx.insert(documentVersions).values({
+      id: createId(),
+      documentId: document.id,
+      versionNumber,
+      originalName: input.fileName,
+      mimeType,
+      storageKey: stored.key,
+      sha256,
+      uploadedBy: String(input.userId)
+    });
+    await tx.update(documents).set({ currentVersion: versionNumber, status: "RECEBIDO_EM_ANALISE", rejectionReason: null }).where(eq29(documents.id, document.id));
+    await releaseSpouseCoupleDocs({
+      familyId: document.familyId,
+      entityType: document.entityType,
+      entityId: document.entityId,
+      category: document.category
+    });
+    if (document.entityType === "PESSOA" && document.category === "IRPF") {
+      await syncDependentIrpfStatus(document.familyId);
     }
-  );
+    return { versionNumber, sha256, storageKey: stored.key };
+  });
 }
 
-// server/features/documents/document-router.ts
-var documentRouter = router({
-  list: protectedProcedure.input(z14.object({ familyId: z14.string() })).query(async ({ ctx, input }) => {
-    await assertFamilyAccess(ctx, input.familyId);
-    return listDocumentRecords(input.familyId);
-  }),
-  versions: protectedProcedure.input(z14.object({ documentId: z14.string() })).query(async ({ ctx, input }) => {
-    const document = await getDocumentRecord(input.documentId);
-    if (!document) return [];
-    await assertFamilyAccess(ctx, document.familyId);
-    return listVersions(input.documentId);
-  }),
-  create: protectedProcedure.input(createDocumentSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.DOCUMENT_CREATE);
-    await assertFamilyAccess(ctx, input.familyId);
-    const documentId = await findOrCreateDocumentRecord(input);
-    await recordAudit({
-      action: "DOCUMENTO_CRIADO",
-      entityType: "DOCUMENTO",
-      entityId: documentId,
-      actorUserId: user.id,
-      familyId: input.familyId
-    });
-    return { documentId };
-  }),
-  generateRequirements: protectedProcedure.input(z14.object({ familyId: z14.string() })).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.DOCUMENT_GENERATE_REQUIREMENTS);
-    await assertFamilyAccess(ctx, input.familyId);
-    const { created, removed } = await reconcileFamilyDocumentRequirements(
-      input.familyId
-    );
-    await recordAudit({
-      action: "REQUISITOS_DOCUMENTAIS_GERADOS",
-      entityType: "FAMILIA",
-      entityId: input.familyId,
-      actorUserId: user.id,
-      familyId: input.familyId,
-      metadata: { created, removed }
-    });
-    return { created, removed };
-  }),
+// server/features/documents/document-write-procedures.ts
+var documentWriteProcedures = {
   uploadVersion: protectedProcedure.input(uploadVersionSchema).mutation(async ({ ctx, input }) => {
     const document = await getDocumentRecord(input.documentId);
     if (!document) throw notFound("Documento n\xE3o encontrado.");
@@ -4509,16 +4224,12 @@ var documentRouter = router({
     await assertFamilyAccess(ctx, document.familyId);
     const { referenceDate, ...file } = input;
     const isBalance = requiresReferenceDate(document);
-    if (isBalance && !referenceDate) {
-      throw badRequest("Informe a data-base do balan\xE7o/balancete.");
-    }
+    if (isBalance && !referenceDate) throw badRequest("Informe a data-base do balan\xE7o/balancete.");
     if (isBalance && referenceDate && referenceDate > hoje()) {
       throw badRequest("A data-base n\xE3o pode ser uma data futura.");
     }
     const result = await storeDocumentVersion({ ...file, userId: user.id });
-    if (isBalance && referenceDate) {
-      await setDocumentReferenceDate(input.documentId, referenceDate);
-    }
+    if (isBalance && referenceDate) await setDocumentReferenceDate(input.documentId, referenceDate);
     await recordAudit({
       action: "VERSAO_DOCUMENTO_ENVIADA",
       entityType: "DOCUMENTO",
@@ -4559,40 +4270,107 @@ var documentRouter = router({
       entityId: input.documentId,
       actorUserId: user.id,
       familyId: document.familyId,
-      metadata: {
-        reason: input.reason,
-        requestedBy: input.requestedBy || "SOLICITANTE_NAO_INFORMADO"
-      }
+      metadata: { reason: input.reason, requestedBy: input.requestedBy || "SOLICITANTE_NAO_INFORMADO" }
     });
     return { success: true };
   })
+};
+
+// server/features/documents/document-router.ts
+var documentRouter = router({
+  list: protectedProcedure.input(z14.object({ familyId: z14.string() })).query(async ({ ctx, input }) => {
+    await assertFamilyAccess(ctx, input.familyId);
+    return listDocumentRecords(input.familyId);
+  }),
+  versions: protectedProcedure.input(z14.object({ documentId: z14.string() })).query(async ({ ctx, input }) => {
+    const document = await getDocumentRecord(input.documentId);
+    if (!document) return [];
+    await assertFamilyAccess(ctx, document.familyId);
+    return listVersions(input.documentId);
+  }),
+  create: protectedProcedure.input(createDocumentSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.DOCUMENT_CREATE);
+    await assertFamilyAccess(ctx, input.familyId);
+    const documentId = await findOrCreateDocumentRecord(input);
+    await recordAudit({
+      action: "DOCUMENTO_CRIADO",
+      entityType: "DOCUMENTO",
+      entityId: documentId,
+      actorUserId: user.id,
+      familyId: input.familyId
+    });
+    return { documentId };
+  }),
+  generateRequirements: protectedProcedure.input(z14.object({ familyId: z14.string() })).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.DOCUMENT_GENERATE_REQUIREMENTS);
+    await assertFamilyAccess(ctx, input.familyId);
+    const { created, removed } = await reconcileFamilyDocumentRequirements(input.familyId);
+    await recordAudit({
+      action: "REQUISITOS_DOCUMENTAIS_GERADOS",
+      entityType: "FAMILIA",
+      entityId: input.familyId,
+      actorUserId: user.id,
+      familyId: input.familyId,
+      metadata: { created, removed }
+    });
+    return { created, removed };
+  }),
+  ...documentWriteProcedures
 });
 
 // server/features/families/family-router.ts
 init_schema();
-import { createHash as createHash3, randomBytes } from "node:crypto";
-import { and as and13, eq as eq20 } from "drizzle-orm";
-import { z as z15 } from "zod";
-init_database();
+import { eq as eq33 } from "drizzle-orm";
+import { z as z16 } from "zod";
 init_roles();
+init_database();
 
 // server/features/alerts/project-alerts-repository.ts
 init_schema();
 init_database();
-import { eq as eq18, inArray as inArray7 } from "drizzle-orm";
+import { eq as eq30, inArray as inArray10 } from "drizzle-orm";
+
+// server/features/alerts/project-alert-reasons.ts
+function resolveSituation(row, todayIso2) {
+  if (row.status === "POSITIVA") return "positiva";
+  if (row.status === "SOMENTE_FISICA") return "somente f\xEDsica";
+  if (row.status === "PENDENTE") return "pendente";
+  if (!row.validUntil) return "";
+  const iso2 = String(row.validUntil).slice(0, 10);
+  return iso2 < todayIso2 ? `vencida em ${formatDateOnlyBR(iso2)}` : "";
+}
+function computeSubjectReasons(rows, today = /* @__PURE__ */ new Date()) {
+  const todayIso2 = today.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const grouped = {};
+  for (const row of rows) {
+    const level = certidaoAlertLevel(row.status, row.validUntil, today);
+    if (level === "NENHUM") continue;
+    const key = subjectAlertKey(row.scope, row.subjectId);
+    const typeLabel = row.type ? CERTIDAO_TYPE_LABELS[row.type] ?? row.type : "Certid\xE3o";
+    const situation = resolveSituation(row, todayIso2);
+    if (!situation) continue;
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push({ level, reason: `${typeLabel} \u2014 ${situation}` });
+  }
+  const result = {};
+  for (const [key, entries2] of Object.entries(grouped)) {
+    entries2.sort(
+      (left, right) => left.level === "VERMELHO" && right.level !== "VERMELHO" ? -1 : right.level === "VERMELHO" && left.level !== "VERMELHO" ? 1 : 0
+    );
+    result[key] = entries2.map((entry) => entry.reason);
+  }
+  return result;
+}
 
 // server/features/alerts/project-alerts.ts
 var RED_CERTIDAO_STATUSES = /* @__PURE__ */ new Set(["POSITIVA", "SOMENTE_FISICA"]);
 function todayIso(today) {
-  return today.toISOString().slice(0, 10);
+  return today.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 }
 function certidaoAlertLevel(status, validUntil, today = /* @__PURE__ */ new Date()) {
   if (RED_CERTIDAO_STATUSES.has(status)) return "VERMELHO";
   if (status === "PENDENTE") return "AMARELO";
-  if (validUntil) {
-    const expiry = String(validUntil).slice(0, 10);
-    if (expiry < todayIso(today)) return "AMARELO";
-  }
+  if (validUntil && String(validUntil).slice(0, 10) < todayIso(today)) return "AMARELO";
   return "NENHUM";
 }
 function subjectAlertKey(scope, subjectId) {
@@ -4613,38 +4391,6 @@ function computeSubjectAlerts(rows, today = /* @__PURE__ */ new Date()) {
   }
   return bySubject;
 }
-function computeSubjectReasons(rows, today = /* @__PURE__ */ new Date()) {
-  const grouped = {};
-  for (const row of rows) {
-    const level = certidaoAlertLevel(row.status, row.validUntil, today);
-    if (level === "NENHUM") continue;
-    const key = subjectAlertKey(row.scope, row.subjectId);
-    const typeLabel = row.type ? CERTIDAO_TYPE_LABELS[row.type] ?? row.type : "Certid\xE3o";
-    let situation = "";
-    if (row.status === "POSITIVA") situation = "positiva";
-    else if (row.status === "SOMENTE_FISICA") situation = "somente f\xEDsica";
-    else if (row.status === "PENDENTE") situation = "pendente";
-    else if (row.validUntil) {
-      const iso2 = String(row.validUntil).slice(0, 10);
-      if (iso2 < todayIso(today)) {
-        const [y, m, d] = iso2.split("-");
-        situation = `vencida em ${d}/${m}/${y}`;
-      }
-    }
-    if (!situation) continue;
-    const reason = `${typeLabel} \u2014 ${situation}`;
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push({ level, reason });
-  }
-  const result = {};
-  for (const [key, items] of Object.entries(grouped)) {
-    items.sort(
-      (a, b) => a.level === "VERMELHO" && b.level !== "VERMELHO" ? -1 : b.level === "VERMELHO" && a.level !== "VERMELHO" ? 1 : 0
-    );
-    result[key] = items.map((i) => i.reason);
-  }
-  return result;
-}
 function computeAlertCounts(rows, today = /* @__PURE__ */ new Date()) {
   let vermelho = 0;
   let amarelo = 0;
@@ -4663,25 +4409,17 @@ function computeConclusionBlockers(input) {
   const hardBlockers = input.properties.filter((property) => property.encumbranceType === "PENDENTE").map(
     (property) => `Im\xF3vel \xAB${property.description}\xBB com gravame Pendente \u2014 resolva o gravame antes de concluir o projeto.`
   );
-  const redCertidoes = input.certidoes.filter(
-    (row) => certidaoAlertLevel(row.status, row.validUntil, today) === "VERMELHO"
-  ).map(certidaoLabel);
+  const redCertidoes = input.certidoes.filter((row) => certidaoAlertLevel(row.status, row.validUntil, today) === "VERMELHO").map(certidaoLabel);
   const blockers = [...hardBlockers];
   if (redCertidoes.length && !input.justification?.trim()) {
-    blockers.push(
-      `Certid\xE3o em vermelho sem justificativa registrada: ${redCertidoes.join(", ")}.`
-    );
+    blockers.push(`Certid\xE3o em vermelho sem justificativa registrada: ${redCertidoes.join(", ")}.`);
   }
   return { blockers, hardBlockers, redCertidoes };
 }
 
 // server/features/alerts/project-alerts-repository.ts
 var EXEMPT_DOCUMENT_STATUSES = /* @__PURE__ */ new Set(["DISPENSADO", "NAO_POSSUI"]);
-function exemptDocumentIds(rows) {
-  return new Set(
-    rows.filter((row) => EXEMPT_DOCUMENT_STATUSES.has(row.status)).map((row) => row.id)
-  );
-}
+var exemptDocumentIds = (rows) => new Set(rows.filter((row) => EXEMPT_DOCUMENT_STATUSES.has(row.status)).map((row) => row.id));
 async function loadAlertRows(familyId) {
   const db = await requireDatabase();
   const [certidaoRows, propertyRows, peopleRows, companyRows, documentRows] = await Promise.all([
@@ -4692,29 +4430,18 @@ async function loadAlertRows(familyId) {
       type: certidoes.type,
       status: certidoes.status,
       validUntil: certidoes.validUntil
-    }).from(certidoes).where(eq18(certidoes.familyId, familyId)),
-    db.select({
-      id: properties.id,
-      description: properties.description,
-      encumbranceType: properties.encumbranceType
-    }).from(properties).where(eq18(properties.familyId, familyId)),
-    db.select({ id: people.id, fullName: people.fullName }).from(people).where(eq18(people.familyId, familyId)),
-    db.select({ id: companies.id, legalName: companies.legalName }).from(companies).where(eq18(companies.familyId, familyId)),
-    db.select({ id: documents.id, status: documents.status }).from(documents).where(eq18(documents.familyId, familyId))
+    }).from(certidoes).where(eq30(certidoes.familyId, familyId)),
+    db.select({ id: properties.id, description: properties.description, encumbranceType: properties.encumbranceType }).from(properties).where(eq30(properties.familyId, familyId)),
+    db.select({ id: people.id, fullName: people.fullName }).from(people).where(eq30(people.familyId, familyId)),
+    db.select({ id: companies.id, legalName: companies.legalName }).from(companies).where(eq30(companies.familyId, familyId)),
+    db.select({ id: documents.id, status: documents.status }).from(documents).where(eq30(documents.familyId, familyId))
   ]);
   const exempt = exemptDocumentIds(documentRows ?? []);
   const nameByKey = /* @__PURE__ */ new Map();
-  for (const row of peopleRows) {
-    nameByKey.set(`PESSOA:${row.id}`, row.fullName);
-  }
-  for (const row of companyRows) {
-    nameByKey.set(`SOCIEDADE:${row.id}`, row.legalName);
-  }
+  for (const row of peopleRows) nameByKey.set(`PESSOA:${row.id}`, row.fullName);
+  for (const row of companyRows) nameByKey.set(`SOCIEDADE:${row.id}`, row.legalName);
   return {
-    certidoes: certidaoRows.filter((row) => !(row.documentId && exempt.has(row.documentId))).map((row) => ({
-      ...row,
-      subjectName: nameByKey.get(`${row.scope}:${row.subjectId}`) ?? null
-    })),
+    certidoes: certidaoRows.filter((row) => !(row.documentId && exempt.has(row.documentId))).map((row) => ({ ...row, subjectName: nameByKey.get(`${row.scope}:${row.subjectId}`) ?? null })),
     properties: propertyRows
   };
 }
@@ -4725,10 +4452,7 @@ async function getProjectAlertSummary(familyId) {
     certidoes: rows.certidoes,
     properties: rows.properties
   });
-  const pendenteGravames = rows.properties.filter((property) => property.encumbranceType === "PENDENTE").map((property) => ({
-    propertyId: property.id,
-    description: property.description
-  }));
+  const pendenteGravames = rows.properties.filter((property) => property.encumbranceType === "PENDENTE").map((property) => ({ propertyId: property.id, description: property.description }));
   return {
     bySubject,
     reasonsBySubject: computeSubjectReasons(rows.certidoes),
@@ -4742,11 +4466,7 @@ async function getProjectAlertSummary(familyId) {
 }
 async function getConclusionBlockers(familyId, justification) {
   const rows = await loadAlertRows(familyId);
-  return computeConclusionBlockers({
-    certidoes: rows.certidoes,
-    properties: rows.properties,
-    justification
-  }).blockers;
+  return computeConclusionBlockers({ certidoes: rows.certidoes, properties: rows.properties, justification }).blockers;
 }
 async function listProjectAlertLevels(familyIds) {
   if (!familyIds.length) return {};
@@ -4759,37 +4479,118 @@ async function listProjectAlertLevels(familyIds) {
       subjectId: certidoes.subjectId,
       status: certidoes.status,
       validUntil: certidoes.validUntil
-    }).from(certidoes).where(inArray7(certidoes.familyId, familyIds)),
-    db.select({ id: documents.id, status: documents.status }).from(documents).where(inArray7(documents.familyId, familyIds))
+    }).from(certidoes).where(inArray10(certidoes.familyId, familyIds)),
+    db.select({ id: documents.id, status: documents.status }).from(documents).where(inArray10(documents.familyId, familyIds))
   ]);
   const exempt = exemptDocumentIds(documentRows ?? []);
-  const rows = allRows.filter((row) => !(row.documentId && exempt.has(row.documentId)));
   const byFamily = /* @__PURE__ */ new Map();
-  for (const row of rows) {
+  for (const row of allRows) {
+    if (row.documentId && exempt.has(row.documentId)) continue;
     const list = byFamily.get(row.familyId) ?? [];
     list.push(row);
     byFamily.set(row.familyId, list);
   }
   const levels = {};
   for (const familyId of familyIds) {
-    const subjects = computeSubjectAlerts(byFamily.get(familyId) ?? []);
-    let level = "NENHUM";
-    for (const subjectLevel of Object.values(subjects)) {
-      if (subjectLevel === "VERMELHO") {
-        level = "VERMELHO";
-        break;
-      }
-      if (subjectLevel === "AMARELO") level = "AMARELO";
-    }
-    levels[familyId] = level;
+    const subjectLevels = Object.values(computeSubjectAlerts(byFamily.get(familyId) ?? []));
+    levels[familyId] = subjectLevels.includes("VERMELHO") ? "VERMELHO" : subjectLevels.includes("AMARELO") ? "AMARELO" : "NENHUM";
   }
   return levels;
 }
 
+// server/features/families/family-access-procedures.ts
+init_schema();
+import { createHash as createHash3, randomBytes } from "node:crypto";
+import { and as and20, eq as eq31 } from "drizzle-orm";
+import { z as z15 } from "zod";
+init_database();
+var hashToken = (token) => createHash3("sha256").update(token).digest("hex");
+async function hasClientAccess(familyId) {
+  const db = await requireDatabase();
+  const [existing] = await db.select({ id: familyAccess.id }).from(familyAccess).where(and20(eq31(familyAccess.familyId, familyId), eq31(familyAccess.accessRole, "CLIENTE"))).limit(1);
+  return Boolean(existing);
+}
+async function createAccessLink(familyId, personId, userId, action) {
+  const db = await requireDatabase();
+  const token = randomBytes(24).toString("base64url");
+  await db.insert(firstAccessLinks).values({
+    id: createId(),
+    familyId,
+    personId,
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1e3),
+    createdBy: String(userId)
+  });
+  await recordAuditSafe({ action, entityType: "FAMILIA", entityId: familyId, actorUserId: userId, familyId });
+  return token;
+}
+var familyAccessProcedures = {
+  grantClientAccess: protectedProcedure.input(z15.object({ familyId: z15.string(), userId: z15.number().int() })).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.FAMILY_GRANT_CLIENT_ACCESS);
+    await assertFamilyAccess(ctx, input.familyId);
+    const db = await requireDatabase();
+    await db.insert(familyAccess).values({ id: createId(), familyId: input.familyId, userId: input.userId, accessRole: "CLIENTE" }).onConflictDoNothing();
+    await recordAuditSafe({
+      action: "ACESSO_CLIENTE_CONCEDIDO",
+      entityType: "FAMILIA",
+      entityId: input.familyId,
+      actorUserId: user.id,
+      familyId: input.familyId
+    });
+    return { success: true };
+  }),
+  generateFirstAccessLink: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.FAMILY_GENERATE_FIRST_ACCESS_LINK);
+    await assertFamilyAccess(ctx, input.familyId);
+    if (await hasClientAccess(input.familyId)) {
+      throw conflict("Esta fam\xEDlia j\xE1 possui acesso de cliente ativo. N\xE3o \xE9 necess\xE1rio gerar um novo link.");
+    }
+    const contact = await getPrimaryContact(input.familyId);
+    if (!contact) throw badRequest("Fam\xEDlia sem titular. Defina um titular na se\xE7\xE3o Pessoas antes de gerar o link.");
+    if (!contact.taxId) throw badRequest("Titular sem CPF cadastrado.");
+    const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_PRIMEIRO_ACESSO_GERADO");
+    return { token, fullName: contact.fullName };
+  }),
+  generatePasswordResetLink: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.FAMILY_GENERATE_PASSWORD_RESET_LINK);
+    await assertFamilyAccess(ctx, input.familyId);
+    if (!await hasClientAccess(input.familyId)) {
+      throw badRequest("Esta fam\xEDlia n\xE3o possui acesso de cliente ativo. Gere um link de primeiro acesso.");
+    }
+    const contact = await getPrimaryContact(input.familyId);
+    if (!contact) throw badRequest("Fam\xEDlia sem titular.");
+    if (!contact.taxId) throw badRequest("Titular sem CPF cadastrado.");
+    const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_REDEFINICAO_SENHA_GERADO");
+    return { token, fullName: contact.fullName };
+  })
+};
+
+// server/features/families/family-export-procedures.ts
+var familyExportProcedures = {
+  getDashboard: protectedProcedure.query(async ({ ctx }) => {
+    const user = ctx.user;
+    if (user.role === "CLIENTE") return getClientDashboardData(user.id);
+    requirePermission(ctx, Permission.FAMILY_GET_DASHBOARD);
+    return getDashboardData();
+  }),
+  getManagedWealth: protectedProcedure.query(async ({ ctx }) => {
+    const user = ctx.user;
+    if (user.role === "CLIENTE") return getClientManagedWealth(user.id);
+    requirePermission(ctx, Permission.FAMILY_GET_DASHBOARD);
+    return getManagedWealth();
+  }),
+  listStorage: protectedProcedure.query(async ({ ctx }) => {
+    const user = ctx.user;
+    if (user.role === "CLIENTE") return listClientStorageFiles(user.id);
+    requirePermission(ctx, Permission.FAMILY_LIST_STORAGE);
+    return listStorageFiles();
+  })
+};
+
 // server/features/families/family-timeline-repository.ts
 init_schema();
 init_database();
-import { and as and12, count as count3, desc as desc5, eq as eq19, gt, isNull } from "drizzle-orm";
+import { and as and21, count as count3, desc as desc5, eq as eq32, gt as gt2, isNull as isNull2 } from "drizzle-orm";
 
 // shared/domain/document-status.ts
 var RESOLVED_DOCUMENT_STATUSES = [
@@ -4801,15 +4602,10 @@ function isResolvedDocumentStatus(status) {
   return RESOLVED_DOCUMENT_STATUSES.includes(status);
 }
 
-// server/features/families/family-timeline.ts
+// server/features/families/family-timeline-stages.ts
 var iso = (value) => value ? new Date(value).toISOString() : null;
-function stage(partial) {
-  return {
-    ...partial,
-    detail: partial.detail ?? null,
-    progress: partial.progress ?? null,
-    at: iso(partial.at)
-  };
+function makeStage(partial) {
+  return { ...partial, detail: partial.detail ?? null, progress: partial.progress ?? null, at: iso(partial.at) };
 }
 function docDetail(documents2) {
   if (!documents2.total) return "Nenhum requisito documental aberto.";
@@ -4820,155 +4616,135 @@ function patrimonyDetail(patrimony) {
   if (patrimony.properties) parts.push(`${patrimony.properties} im\xF3vel(is)`);
   if (patrimony.companies) parts.push(`${patrimony.companies} sociedade(s)`);
   if (patrimony.assets) parts.push(`${patrimony.assets} ativo(s)`);
-  if (!parts.length) return "Nenhum bem mapeado ainda.";
-  return parts.join(" \xB7 ");
+  return parts.length ? parts.join(" \xB7 ") : "Nenhum bem mapeado ainda.";
 }
-function proposalStatusLabel(status) {
-  const labels = {
-    RASCUNHO: "Rascunho",
-    ENVIADA: "Enviada",
-    ACEITA: "Aceita",
-    CONTRAPROPOSTA_RECEBIDA: "Contraproposta recebida",
-    RECUSADA: "Recusada"
-  };
-  return labels[status] ?? status;
-}
-function buildProcessTimeline(input) {
-  const stages = [];
-  if (input.lead) {
-    const accepted = input.lead.status === "ACEITO";
-    const rejected = input.lead.status === "RECUSADO";
-    stages.push(
-      stage({
-        id: "interesse",
-        title: "Interesse & triagem",
-        description: "Cadastro p\xFAblico do interessado e an\xE1lise do s\xF3cio.",
-        status: accepted ? "CONCLUIDO" : rejected ? "BLOQUEADO" : "EM_ANDAMENTO",
-        detail: accepted ? "Lead aceito \u2014 caso familiar gerado." : rejected ? "Lead recusado." : "Aguardando an\xE1lise do s\xF3cio.",
-        at: accepted ? input.lead.reviewedAt ?? input.lead.createdAt : input.lead.createdAt
-      })
-    );
-  } else {
-    stages.push(
-      stage({
-        id: "interesse",
-        title: "Interesse & triagem",
-        description: "Cadastro p\xFAblico do interessado e an\xE1lise do s\xF3cio.",
-        status: "CONCLUIDO",
-        detail: "Caso aberto sem lead p\xFAblico (cria\xE7\xE3o direta pela equipe).",
-        at: input.family.createdAt
-      })
-    );
+var PROPOSAL_LABELS = {
+  RASCUNHO: "Rascunho",
+  ENVIADA: "Enviada",
+  ACEITA: "Aceita",
+  CONTRAPROPOSTA_RECEBIDA: "Contraproposta recebida",
+  RECUSADA: "Recusada"
+};
+function buildLeadStage(input) {
+  if (!input.lead) {
+    return makeStage({
+      id: "interesse",
+      title: "Interesse & triagem",
+      description: "Cadastro p\xFAblico do interessado e an\xE1lise do s\xF3cio.",
+      status: "CONCLUIDO",
+      detail: "Caso aberto sem lead p\xFAblico (cria\xE7\xE3o direta pela equipe).",
+      at: input.family.createdAt
+    });
   }
-  stages.push(
-    stage({
+  const accepted = input.lead.status === "ACEITO";
+  const rejected = input.lead.status === "RECUSADO";
+  return makeStage({
+    id: "interesse",
+    title: "Interesse & triagem",
+    description: "Cadastro p\xFAblico do interessado e an\xE1lise do s\xF3cio.",
+    status: accepted ? "CONCLUIDO" : rejected ? "BLOQUEADO" : "EM_ANDAMENTO",
+    detail: accepted ? "Lead aceito \u2014 caso familiar gerado." : rejected ? "Lead recusado." : "Aguardando an\xE1lise do s\xF3cio.",
+    at: accepted ? input.lead.reviewedAt ?? input.lead.createdAt : input.lead.createdAt
+  });
+}
+function buildCoreStages(input) {
+  const peopleDone = input.people.hasTitular && input.people.total >= 1;
+  const assetsMapped = input.patrimony.properties + input.patrimony.companies + input.patrimony.assets;
+  const docsDone = input.documents.total > 0 && input.documents.resolved >= input.documents.total;
+  return [
+    makeStage({
       id: "abertura",
       title: "Abertura do caso",
       description: "Fam\xEDlia e projeto criados; situa\xE7\xE3o conjugal e regime registrados.",
       status: "CONCLUIDO",
-      detail: `Caso familiar ativo.`,
+      detail: "Caso familiar ativo.",
       at: input.family.createdAt
-    })
-  );
-  const peopleDone = input.people.hasTitular && input.people.total >= 1;
-  stages.push(
-    stage({
+    }),
+    makeStage({
       id: "familia",
       title: "N\xFAcleo familiar",
       description: "Titular definido e membros (c\xF4njuge, filhos, netos) cadastrados.",
       status: peopleDone ? "CONCLUIDO" : input.people.total > 0 ? "EM_ANDAMENTO" : "PENDENTE",
       detail: !input.people.total ? "Nenhuma pessoa vinculada." : input.people.hasTitular ? `${input.people.total} pessoa(s) \xB7 titular definido.` : `${input.people.total} pessoa(s) \xB7 defina o titular.`,
-      progress: {
-        current: input.people.hasTitular ? 1 : 0,
-        total: 1
-      }
-    })
-  );
-  const assetsMapped = input.patrimony.properties + input.patrimony.companies + input.patrimony.assets;
-  stages.push(
-    stage({
+      progress: { current: input.people.hasTitular ? 1 : 0, total: 1 }
+    }),
+    makeStage({
       id: "patrimonio",
       title: "Due diligence patrimonial",
       description: "Im\xF3veis, holdings/sociedades e demais ativos sob mapeamento.",
       status: assetsMapped > 0 ? "EM_ANDAMENTO" : "PENDENTE",
       detail: assetsMapped > 0 ? `${patrimonyDetail(input.patrimony)} \u2014 continue o mapeamento na aba Due Diligence.` : "Nenhum bem mapeado ainda."
-    })
-  );
-  const docsDone = input.documents.total > 0 && input.documents.resolved >= input.documents.total;
-  stages.push(
-    stage({
+    }),
+    makeStage({
       id: "documentos",
       title: "Matriz documental",
       description: "Coleta, an\xE1lise e dispensas dos requisitos por membro, im\xF3vel e sociedade.",
       status: input.documents.total === 0 ? "PENDENTE" : docsDone ? "CONCLUIDO" : input.documents.resolved > 0 ? "EM_ANDAMENTO" : "PENDENTE",
       detail: docDetail(input.documents),
-      progress: {
-        current: input.documents.resolved,
-        total: input.documents.total
-      }
+      progress: { current: input.documents.resolved, total: input.documents.total }
     })
-  );
-  stages.push(
-    stage({
+  ];
+}
+function buildProposalStage(proposal) {
+  if (!proposal) {
+    return makeStage({
+      id: "proposta",
+      title: "Proposta financeira",
+      description: "Escopo, valor e eventual contraproposta da consultoria.",
+      status: "PENDENTE",
+      detail: "Nenhuma proposta registrada."
+    });
+  }
+  const statusMap = { ACEITA: "CONCLUIDO", RECUSADA: "BLOQUEADO", RASCUNHO: "PENDENTE" };
+  const detailMap = {
+    ACEITA: "Proposta aceita pelo cliente.",
+    RECUSADA: "Proposta recusada.",
+    CONTRAPROPOSTA_RECEBIDA: "Contraproposta aguardando decis\xE3o do s\xF3cio."
+  };
+  return makeStage({
+    id: "proposta",
+    title: "Proposta financeira",
+    description: "Escopo, valor e eventual contraproposta da consultoria.",
+    status: statusMap[proposal.status] ?? "EM_ANDAMENTO",
+    detail: detailMap[proposal.status] ?? `Status: ${PROPOSAL_LABELS[proposal.status] ?? proposal.status}.`,
+    at: proposal.status === "ACEITA" ? proposal.acceptedAt ?? proposal.createdAt : proposal.createdAt
+  });
+}
+
+// server/features/families/family-timeline.ts
+function stageWeight(entry) {
+  if (entry.status === "CONCLUIDO") return 1;
+  if (entry.status === "EM_ANDAMENTO") return 0.5;
+  if (entry.status === "BLOQUEADO") return 0;
+  if (entry.progress && entry.progress.total > 0) {
+    return Math.min(1, entry.progress.current / entry.progress.total) * 0.75;
+  }
+  return 0;
+}
+function buildProcessTimeline(input) {
+  const accessDone = input.access.hasClientAccess;
+  const stages = [
+    buildLeadStage(input),
+    ...buildCoreStages(input),
+    makeStage({
       id: "lwr",
       title: "Lucathi Wealth Report",
       description: "Apresenta\xE7\xE3o executiva (diagn\xF3stico, fragilidades, estrutura proposta).",
       status: input.lwr.versions > 0 ? "CONCLUIDO" : "PENDENTE",
       detail: input.lwr.versions > 0 ? `${input.lwr.versions} vers\xE3o(\xF5es) registrada(s).` : "Nenhuma vers\xE3o do LWR registrada."
-    })
-  );
-  if (input.proposal) {
-    const status = input.proposal.status;
-    const stageStatus = status === "ACEITA" ? "CONCLUIDO" : status === "RECUSADA" ? "BLOQUEADO" : status === "RASCUNHO" ? "PENDENTE" : "EM_ANDAMENTO";
-    stages.push(
-      stage({
-        id: "proposta",
-        title: "Proposta financeira",
-        description: "Escopo, valor e eventual contraproposta da consultoria.",
-        status: stageStatus,
-        detail: status === "ACEITA" ? "Proposta aceita pelo cliente." : status === "RECUSADA" ? "Proposta recusada." : status === "CONTRAPROPOSTA_RECEBIDA" ? "Contraproposta aguardando decis\xE3o do s\xF3cio." : `Status: ${proposalStatusLabel(status)}.`,
-        at: status === "ACEITA" ? input.proposal.acceptedAt ?? input.proposal.createdAt : input.proposal.createdAt
-      })
-    );
-  } else {
-    stages.push(
-      stage({
-        id: "proposta",
-        title: "Proposta financeira",
-        description: "Escopo, valor e eventual contraproposta da consultoria.",
-        status: "PENDENTE",
-        detail: "Nenhuma proposta registrada."
-      })
-    );
-  }
-  const accessDone = input.access.hasClientAccess;
-  stages.push(
-    stage({
+    }),
+    buildProposalStage(input.proposal),
+    makeStage({
       id: "portal",
       title: "Portal do cliente",
       description: "Acesso do titular ao portal seguro e trilha de governan\xE7a.",
       status: accessDone ? "CONCLUIDO" : input.access.activePortalLinks > 0 ? "EM_ANDAMENTO" : "PENDENTE",
       detail: accessDone ? "Conta de cliente ativa." : input.access.activePortalLinks > 0 ? `${input.access.activePortalLinks} link(s) de portal ativo(s) \u2014 aguardando 1\xBA acesso.` : "Nenhum acesso de cliente liberado."
     })
-  );
-  const currentStage = stages.find((s) => s.status !== "CONCLUIDO") ?? stages[stages.length - 1];
-  const weight = (s) => {
-    if (s.status === "CONCLUIDO") return 1;
-    if (s.status === "EM_ANDAMENTO") return 0.5;
-    if (s.status === "BLOQUEADO") return 0;
-    if (s.progress && s.progress.total > 0) {
-      return Math.min(1, s.progress.current / s.progress.total) * 0.75;
-    }
-    return 0;
-  };
-  const overallPercent = stages.length === 0 ? 0 : Math.round(
-    stages.reduce((sum2, s) => sum2 + weight(s), 0) / stages.length * 100
-  );
-  return {
-    stages,
-    currentStageId: currentStage.id,
-    overallPercent
-  };
+  ];
+  const currentStage = stages.find((entry) => entry.status !== "CONCLUIDO") ?? stages[stages.length - 1];
+  const overallPercent = stages.length === 0 ? 0 : Math.round(stages.reduce((sum, entry) => sum + stageWeight(entry), 0) / stages.length * 100);
+  return { stages, currentStageId: currentStage.id, overallPercent };
 }
 
 // server/features/families/family-timeline-repository.ts
@@ -4980,40 +4756,40 @@ async function getFamilyTimelineRecord(familyId) {
   const [family] = await db.select({
     id: families.id,
     createdAt: families.createdAt
-  }).from(families).where(eq19(families.id, familyId)).limit(1);
+  }).from(families).where(eq32(families.id, familyId)).limit(1);
   if (!family) return null;
   const [lead] = await db.select({
     id: leads.id,
     status: leads.status,
     createdAt: leads.createdAt,
     updatedAt: leads.updatedAt
-  }).from(leads).where(eq19(leads.familyId, familyId)).orderBy(desc5(leads.createdAt)).limit(1);
-  const [{ total: peopleTotal }] = await db.select({ total: count3() }).from(people).where(eq19(people.familyId, familyId));
+  }).from(leads).where(eq32(leads.familyId, familyId)).orderBy(desc5(leads.createdAt)).limit(1);
+  const [{ total: peopleTotal }] = await db.select({ total: count3() }).from(people).where(eq32(people.familyId, familyId));
   const [{ total: titularCount }] = await db.select({ total: count3() }).from(people).where(
-    and12(eq19(people.familyId, familyId), eq19(people.isPrimaryContact, true))
+    and21(eq32(people.familyId, familyId), eq32(people.isPrimaryContact, true))
   );
-  const [{ total: propertiesTotal }] = await db.select({ total: count3() }).from(properties).where(eq19(properties.familyId, familyId));
-  const [{ total: companiesTotal }] = await db.select({ total: count3() }).from(companies).where(eq19(companies.familyId, familyId));
-  const [{ total: assetsTotal }] = await db.select({ total: count3() }).from(otherAssets).where(eq19(otherAssets.familyId, familyId));
-  const documentRows = await db.select({ status: documents.status }).from(documents).where(eq19(documents.familyId, familyId));
-  const [{ total: lwrVersions }] = await db.select({ total: count3() }).from(lwrReports).where(eq19(lwrReports.familyId, familyId));
+  const [{ total: propertiesTotal }] = await db.select({ total: count3() }).from(properties).where(eq32(properties.familyId, familyId));
+  const [{ total: companiesTotal }] = await db.select({ total: count3() }).from(companies).where(eq32(companies.familyId, familyId));
+  const [{ total: assetsTotal }] = await db.select({ total: count3() }).from(otherAssets).where(eq32(otherAssets.familyId, familyId));
+  const documentRows = await db.select({ status: documents.status }).from(documents).where(eq32(documents.familyId, familyId));
+  const [{ total: lwrVersions }] = await db.select({ total: count3() }).from(lwrReports).where(eq32(lwrReports.familyId, familyId));
   const [proposal] = await db.select({
     id: financialProposals.id,
     status: financialProposals.status,
     createdAt: financialProposals.createdAt,
     acceptedAt: financialProposals.acceptedAt
-  }).from(financialProposals).where(eq19(financialProposals.familyId, familyId)).orderBy(desc5(financialProposals.createdAt)).limit(1);
+  }).from(financialProposals).where(eq32(financialProposals.familyId, familyId)).orderBy(desc5(financialProposals.createdAt)).limit(1);
   const [{ total: clientAccessCount }] = await db.select({ total: count3() }).from(familyAccess).where(
-    and12(
-      eq19(familyAccess.familyId, familyId),
-      eq19(familyAccess.accessRole, "CLIENTE")
+    and21(
+      eq32(familyAccess.familyId, familyId),
+      eq32(familyAccess.accessRole, "CLIENTE")
     )
   );
   const [{ total: activePortalLinks }] = await db.select({ total: count3() }).from(portalLinks).where(
-    and12(
-      eq19(portalLinks.familyId, familyId),
-      isNull(portalLinks.revokedAt),
-      gt(portalLinks.expiresAt, /* @__PURE__ */ new Date())
+    and21(
+      eq32(portalLinks.familyId, familyId),
+      isNull2(portalLinks.revokedAt),
+      gt2(portalLinks.expiresAt, /* @__PURE__ */ new Date())
     )
   );
   const resolved = documentRows.filter((row) => isResolved(row.status)).length;
@@ -5049,57 +4825,32 @@ async function getFamilyTimelineRecord(familyId) {
 }
 
 // server/features/families/family-router.ts
-function hashToken(token) {
-  return createHash3("sha256").update(token).digest("hex");
-}
+var FAMILY_VIEWERS = [...TEAM_ROLES, "CLIENTE"];
 async function withAlerts(records) {
   const alerts = await listProjectAlertLevels(records.map((record) => record.id));
-  return records.map((record) => ({
-    ...record,
-    alerts: alerts[record.id] ?? "NENHUM"
-  }));
+  return records.map((record) => ({ ...record, alerts: alerts[record.id] ?? "NENHUM" }));
 }
-var FAMILY_VIEWERS = [...TEAM_ROLES, "CLIENTE"];
 var familyRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     requireRole(ctx, FAMILY_VIEWERS);
     const user = ctx.user;
     if (user.role !== "CLIENTE") return withAlerts(await listFamilyRecords());
     const db = await requireDatabase();
-    const access = await db.select().from(familyAccess).where(eq20(familyAccess.userId, user.id));
-    const records = await Promise.all(
-      access.map((item) => getFamilyRecord(item.familyId))
-    );
-    return withAlerts(
-      records.filter(
-        (record) => record !== null
-      )
-    );
+    const accessRows = await db.select().from(familyAccess).where(eq33(familyAccess.userId, user.id));
+    const records = await Promise.all(accessRows.map((entry) => getFamilyRecord(entry.familyId)));
+    return withAlerts(records.filter((record) => record !== null));
   }),
-  get: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).query(async ({ ctx, input }) => {
+  get: protectedProcedure.input(z16.object({ familyId: z16.string().min(1) })).query(async ({ ctx, input }) => {
     requireRole(ctx, FAMILY_VIEWERS);
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyRecord(input.familyId);
   }),
-  updateStatus: protectedProcedure.input(
-    z15.object({
-      familyId: z15.string().min(1),
-      status: z15.enum(projectStatusValues),
-      justification: z15.string().max(2e3).optional()
-    })
-  ).mutation(async ({ ctx, input }) => {
+  updateStatus: protectedProcedure.input(z16.object({ familyId: z16.string().min(1), status: z16.enum(projectStatusValues), justification: z16.string().max(2e3).optional() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.FAMILY_UPDATE_STATUS);
     await assertFamilyAccess(ctx, input.familyId);
     if (input.status === "CONCLUIDO") {
-      const blockers = await getConclusionBlockers(
-        input.familyId,
-        input.justification
-      );
-      if (blockers.length) {
-        throw new Error(
-          `O projeto n\xE3o pode ser conclu\xEDdo: ${blockers.join(" ")}`
-        );
-      }
+      const blockers = await getConclusionBlockers(input.familyId, input.justification);
+      if (blockers.length) throw badRequest(`O projeto n\xE3o pode ser conclu\xEDdo: ${blockers.join(" ")}`);
     }
     await setProjectStatusRecord(input.familyId, input.status);
     await recordAudit({
@@ -5108,14 +4859,11 @@ var familyRouter = router({
       entityId: input.familyId,
       actorUserId: user.id,
       familyId: input.familyId,
-      metadata: {
-        status: input.status,
-        justification: input.justification ?? ""
-      }
+      metadata: { status: input.status, justification: input.justification ?? "" }
     });
     return { success: true, status: input.status };
   }),
-  timeline: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).query(async ({ ctx, input }) => {
+  timeline: protectedProcedure.input(z16.object({ familyId: z16.string().min(1) })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyTimelineRecord(input.familyId);
   }),
@@ -5131,148 +4879,34 @@ var familyRouter = router({
     });
     return result;
   }),
-  grantClientAccess: protectedProcedure.input(z15.object({ familyId: z15.string(), userId: z15.number().int() })).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.FAMILY_GRANT_CLIENT_ACCESS);
-    await assertFamilyAccess(ctx, input.familyId);
-    const db = await requireDatabase();
-    await db.insert(familyAccess).values({
-      id: createId(),
-      familyId: input.familyId,
-      userId: input.userId,
-      accessRole: "CLIENTE"
-    }).onConflictDoNothing();
-    await recordAuditSafe({
-      action: "ACESSO_CLIENTE_CONCEDIDO",
-      entityType: "FAMILIA",
-      entityId: input.familyId,
-      actorUserId: user.id,
-      familyId: input.familyId
-    });
-    return { success: true };
-  }),
-  generateFirstAccessLink: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.FAMILY_GENERATE_FIRST_ACCESS_LINK);
-    await assertFamilyAccess(ctx, input.familyId);
-    const db = await requireDatabase();
-    const existingAccess = await db.select({ id: familyAccess.id }).from(familyAccess).where(
-      and13(
-        eq20(familyAccess.familyId, input.familyId),
-        eq20(familyAccess.accessRole, "CLIENTE")
-      )
-    ).limit(1);
-    if (existingAccess[0])
-      throw new Error(
-        "Esta fam\xEDlia j\xE1 possui acesso de cliente ativo. N\xE3o \xE9 necess\xE1rio gerar um novo link."
-      );
-    const contact = await getPrimaryContact(input.familyId);
-    if (!contact)
-      throw new Error(
-        "Fam\xEDlia sem titular. Defina um titular na se\xE7\xE3o Pessoas antes de gerar o link."
-      );
-    if (!contact.taxId) throw new Error("Titular sem CPF cadastrado.");
-    const token = randomBytes(24).toString("base64url");
-    const linkId = createId();
-    await db.insert(firstAccessLinks).values({
-      id: linkId,
-      familyId: input.familyId,
-      personId: contact.id,
-      tokenHash: hashToken(token),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1e3),
-      createdBy: String(user.id)
-    });
-    await recordAuditSafe({
-      action: "LINK_PRIMEIRO_ACESSO_GERADO",
-      entityType: "FAMILIA",
-      entityId: input.familyId,
-      actorUserId: user.id,
-      familyId: input.familyId
-    });
-    return { token, fullName: contact.fullName };
-  }),
-  generatePasswordResetLink: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.FAMILY_GENERATE_PASSWORD_RESET_LINK);
-    await assertFamilyAccess(ctx, input.familyId);
-    const db = await requireDatabase();
-    const existingAccess = await db.select({ id: familyAccess.id }).from(familyAccess).where(
-      and13(
-        eq20(familyAccess.familyId, input.familyId),
-        eq20(familyAccess.accessRole, "CLIENTE")
-      )
-    ).limit(1);
-    if (!existingAccess[0])
-      throw new Error(
-        "Esta fam\xEDlia n\xE3o possui acesso de cliente ativo. Gere um link de primeiro acesso."
-      );
-    const contact = await getPrimaryContact(input.familyId);
-    if (!contact)
-      throw new Error(
-        "Fam\xEDlia sem titular."
-      );
-    if (!contact.taxId) throw new Error("Titular sem CPF cadastrado.");
-    const token = randomBytes(24).toString("base64url");
-    const linkId = createId();
-    await db.insert(firstAccessLinks).values({
-      id: linkId,
-      familyId: input.familyId,
-      personId: contact.id,
-      tokenHash: hashToken(token),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1e3),
-      createdBy: String(user.id)
-    });
-    await recordAuditSafe({
-      action: "LINK_REDEFINICAO_SENHA_GERADO",
-      entityType: "FAMILIA",
-      entityId: input.familyId,
-      actorUserId: user.id,
-      familyId: input.familyId
-    });
-    return { token, fullName: contact.fullName };
-  }),
-  getDashboard: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user;
-    if (user.role === "CLIENTE") return getClientDashboardData(user.id);
-    requirePermission(ctx, Permission.FAMILY_GET_DASHBOARD);
-    return getDashboardData();
-  }),
-  /** Patrimônio sob Gestão da Home: imóveis + sociedades + demais ativos. */
-  getManagedWealth: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user;
-    if (user.role === "CLIENTE") return getClientManagedWealth(user.id);
-    requirePermission(ctx, Permission.FAMILY_GET_DASHBOARD);
-    return getManagedWealth();
-  }),
-  listStorage: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user;
-    if (user.role === "CLIENTE") return listClientStorageFiles(user.id);
-    requirePermission(ctx, Permission.FAMILY_LIST_STORAGE);
-    return listStorageFiles();
-  })
+  ...familyAccessProcedures,
+  ...familyExportProcedures
 });
 
 // server/features/reports/lwr-router.ts
 init_schema();
-import { desc as desc6, eq as eq21 } from "drizzle-orm";
-import { z as z17 } from "zod";
+import { desc as desc6, eq as eq34 } from "drizzle-orm";
+import { z as z18 } from "zod";
 init_database();
 
 // server/features/reports/lwr-types.ts
-import { z as z16 } from "zod";
-var lwrInputSchema = z16.object({
-  familyId: z16.string().min(1),
-  baseDate: z16.string().min(10),
-  proposedStructure: z16.string().min(10).max(12e3),
-  financialProposal: z16.string().max(12e3).optional().default("Proposta financeira gerenciada no m\xF3dulo aut\xF4nomo."),
-  canvaUrl: z16.string().max(1e3).optional(),
-  presentationFileKey: z16.string().max(500).optional()
+import { z as z17 } from "zod";
+var lwrInputSchema = z17.object({
+  familyId: z17.string().min(1),
+  baseDate: z17.string().min(10),
+  proposedStructure: z17.string().min(10).max(12e3),
+  financialProposal: z17.string().max(12e3).optional().default("Proposta financeira gerenciada no m\xF3dulo aut\xF4nomo."),
+  canvaUrl: z17.string().max(1e3).optional(),
+  presentationFileKey: z17.string().max(500).optional()
 });
 
 // server/features/reports/lwr-router.ts
 var lwrRouter = router({
-  list: protectedProcedure.input(z17.object({ familyId: z17.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z18.object({ familyId: z18.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.LWR_CREATE);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(lwrReports).where(eq21(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version));
+    return db.select().from(lwrReports).where(eq34(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version));
   }),
   create: protectedProcedure.input(lwrInputSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.LWR_CREATE);
@@ -5282,7 +4916,7 @@ var lwrRouter = router({
       "LWR_CREATE",
       input.familyId,
       async (tx) => {
-        const previous = await tx.select({ version: lwrReports.version }).from(lwrReports).where(eq21(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version)).limit(1);
+        const previous = await tx.select({ version: lwrReports.version }).from(lwrReports).where(eq34(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version)).limit(1);
         const version = (previous[0]?.version ?? 0) + 1;
         const reportId = createId();
         await tx.insert(lwrReports).values({
@@ -5304,106 +4938,16 @@ var lwrRouter = router({
 });
 
 // server/features/people/person-router.ts
-import { z as z18 } from "zod";
-import { TRPCError as TRPCError5 } from "@trpc/server";
-var personRouter = router({
-  list: protectedProcedure.input(z18.object({ familyId: z18.string() })).query(async ({ ctx, input }) => {
-    await assertFamilyAccess(ctx, input.familyId);
-    return listPeopleByFamily(input.familyId);
-  }),
-  create: protectedProcedure.input(personInputSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.PEOPLE_CREATE);
-    await assertFamilyAccess(ctx, input.familyId);
-    let personId;
-    try {
-      personId = await addPersonRecord(input);
-    } catch (err) {
-      if (err instanceof TRPCError5) throw err;
-      throw new TRPCError5({
-        code: "BAD_REQUEST",
-        message: err instanceof Error ? err.message : "Erro ao cadastrar pessoa."
-      });
-    }
-    await ensureCertidoesForSubject({
-      familyId: input.familyId,
-      scope: "PESSOA",
-      subjectId: personId
-    });
-    const person = await getPersonRecord(personId);
-    await recordAudit({
-      action: "PESSOA_CRIADA",
-      entityType: "PESSOA",
-      entityId: personId,
-      actorUserId: user.id,
-      familyId: input.familyId,
-      metadata: { isDependent: person?.isDependent ?? false }
-    });
-    return { personId };
-  }),
-  update: protectedProcedure.input(personUpdateSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.PEOPLE_UPDATE);
-    await assertFamilyAccess(ctx, input.familyId);
-    let result;
-    try {
-      result = await updatePersonRecord(input);
-    } catch (err) {
-      if (err instanceof TRPCError5) throw err;
-      throw new TRPCError5({
-        code: "BAD_REQUEST",
-        message: err instanceof Error ? err.message : "Erro ao atualizar pessoa."
-      });
-    }
-    const person = await getPersonRecord(input.personId);
-    let requirementsCreated = 0;
-    let requirementsRemoved = 0;
-    if (person) {
-      const { created, removed } = await reconcileEntityDocuments({
-        familyId: input.familyId,
-        entityType: "PESSOA",
-        entityId: input.personId,
-        categories: computePersonCategories({
-          vinculo: person.vinculo,
-          civilStatus: person.civilStatus
-        })
-      });
-      requirementsCreated = created;
-      requirementsRemoved = removed;
-    }
-    await recordAudit({
-      action: "PESSOA_ATUALIZADA",
-      entityType: "PESSOA",
-      entityId: input.personId,
-      actorUserId: user.id,
-      familyId: input.familyId,
-      metadata: {
-        migratedFiles: result.migratedFiles,
-        requirementsCreated,
-        requirementsRemoved,
-        isDependent: person?.isDependent ?? false
-      }
-    });
-    return result;
-  }),
-  remove: protectedProcedure.input(removePersonSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.PEOPLE_REMOVE);
-    await assertFamilyAccess(ctx, input.familyId);
-    const result = await removePersonRecord(input.familyId, input.personId);
-    await recordAudit({
-      action: "PESSOA_EXCLUIDA",
-      entityType: "PESSOA",
-      entityId: input.personId,
-      actorUserId: user.id,
-      familyId: input.familyId,
-      metadata: { archivedDocuments: result.archivedDocuments }
-    });
-    return result;
-  }),
+import { z as z19 } from "zod";
+
+// server/features/people/person-attachments-procedure.ts
+var personAttachmentsProcedure = {
   attachDocuments: protectedProcedure.input(attachDocumentsSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PEOPLE_ATTACH_DOCUMENTS);
     await assertFamilyAccess(ctx, input.familyId);
     const person = await getPersonRecord(input.personId);
     if (!person || person.familyId !== input.familyId) {
-      throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
+      throw notFound("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
     }
     const stored = [];
     for (const attachment of input.attachments) {
@@ -5432,13 +4976,111 @@ var personRouter = router({
       entityId: input.personId,
       actorUserId: user.id,
       familyId: input.familyId,
-      metadata: { count: stored.length, categories: stored.map((item) => item.category).join(", ") }
+      metadata: {
+        count: stored.length,
+        categories: stored.map((entry) => entry.category).join(", ")
+      }
     });
     return { stored };
+  })
+};
+
+// server/features/people/person-write-procedures.ts
+import { TRPCError as TRPCError5 } from "@trpc/server";
+
+// server/features/people/person-delete-repository.ts
+init_schema();
+init_database();
+import { and as and22, eq as eq35 } from "drizzle-orm";
+async function removePersonRecord2(familyId, personId) {
+  const db = await requireDatabase();
+  return runInTransaction(db, async (tx) => {
+    const [person] = await tx.select().from(people).where(and22(eq35(people.id, personId), eq35(people.familyId, familyId))).limit(1);
+    if (!person) throw notFound("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
+    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq35(propertyOwners.personId, personId)).limit(1);
+    if (owner) throw conflict("N\xE3o \xE9 poss\xEDvel excluir: a pessoa \xE9 titular de im\xF3vel.");
+    const [stakeholder] = await tx.select({ id: companyStakeholders.id }).from(companyStakeholders).where(eq35(companyStakeholders.personId, personId)).limit(1);
+    if (stakeholder) throw conflict("N\xE3o \xE9 poss\xEDvel excluir: a pessoa tem participa\xE7\xE3o em sociedade.");
+    const [asset] = await tx.select({ id: otherAssets.id }).from(otherAssets).where(eq35(otherAssets.ownerPersonId, personId)).limit(1);
+    if (asset) throw conflict("N\xE3o \xE9 poss\xEDvel excluir: a pessoa \xE9 respons\xE1vel por ativos.");
+    const docsToArchive = await tx.select({ id: documents.id }).from(documents).where(and22(eq35(documents.familyId, familyId), eq35(documents.entityId, personId)));
+    if (docsToArchive.length) {
+      await tx.update(documents).set({ status: "DISPENSADO" }).where(and22(eq35(documents.familyId, familyId), eq35(documents.entityId, personId)));
+    }
+    await tx.delete(people).where(eq35(people.id, personId));
+    return { archivedDocuments: docsToArchive.length };
+  });
+}
+
+// server/features/people/person-write-procedures.ts
+async function runPersonMutation(action, fallback) {
+  try {
+    return await action();
+  } catch (error) {
+    if (error instanceof TRPCError5) throw error;
+    throw badRequest(error instanceof Error ? error.message : fallback);
+  }
+}
+var personWriteProcedures = {
+  create: protectedProcedure.input(personInputSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PEOPLE_CREATE);
+    await assertFamilyAccess(ctx, input.familyId);
+    const personId = await runPersonMutation(() => addPersonRecord(input), "Erro ao cadastrar pessoa.");
+    await ensureCertidoesForSubject({ familyId: input.familyId, scope: "PESSOA", subjectId: personId });
+    const person = await getPersonRecord(personId);
+    await recordAudit({
+      action: "PESSOA_CRIADA",
+      entityType: "PESSOA",
+      entityId: personId,
+      actorUserId: user.id,
+      familyId: input.familyId,
+      metadata: { isDependent: person?.isDependent ?? false }
+    });
+    return { personId };
+  }),
+  update: protectedProcedure.input(personUpdateSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PEOPLE_UPDATE);
+    await assertFamilyAccess(ctx, input.familyId);
+    const result = await runPersonMutation(() => updatePersonRecord(input), "Erro ao atualizar pessoa.");
+    const person = await getPersonRecord(input.personId);
+    const reconciled = person ? await reconcileEntityDocuments({
+      familyId: input.familyId,
+      entityType: "PESSOA",
+      entityId: input.personId,
+      categories: computePersonCategories({ vinculo: person.vinculo, civilStatus: person.civilStatus })
+    }) : { created: 0, removed: 0 };
+    await recordAudit({
+      action: "PESSOA_ATUALIZADA",
+      entityType: "PESSOA",
+      entityId: input.personId,
+      actorUserId: user.id,
+      familyId: input.familyId,
+      metadata: {
+        migratedFiles: result.migratedFiles,
+        requirementsCreated: reconciled.created,
+        requirementsRemoved: reconciled.removed,
+        isDependent: person?.isDependent ?? false
+      }
+    });
+    return result;
+  }),
+  remove: protectedProcedure.input(removePersonSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PEOPLE_REMOVE);
+    await assertFamilyAccess(ctx, input.familyId);
+    const result = await runPersonMutation(() => removePersonRecord2(input.familyId, input.personId), "Erro ao excluir pessoa.");
+    await recordAudit({
+      action: "PESSOA_EXCLUIDA",
+      entityType: "PESSOA",
+      entityId: input.personId,
+      actorUserId: user.id,
+      familyId: input.familyId,
+      metadata: { archivedDocuments: result.archivedDocuments }
+    });
+    return result;
   }),
   setPrimaryContact: protectedProcedure.input(setPrimaryContactSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PEOPLE_SET_PRIMARY_CONTACT);
-    const { migratedFiles } = await setPrimaryContact(input);
+    const { migratedFiles } = await runPersonMutation(() => setPrimaryContact(input), "Erro ao definir titular.");
     await recordAudit({
       action: "TITULAR_FAMILIA_DEFINIDO",
       entityType: "PESSOA",
@@ -5449,29 +5091,34 @@ var personRouter = router({
     });
     return { success: true, migratedFiles };
   })
+};
+
+// server/features/people/person-router.ts
+var personRouter = router({
+  list: protectedProcedure.input(z19.object({ familyId: z19.string() })).query(async ({ ctx, input }) => {
+    await assertFamilyAccess(ctx, input.familyId);
+    return listPeopleByFamily(input.familyId);
+  }),
+  ...personWriteProcedures,
+  ...personAttachmentsProcedure
 });
 
 // server/features/portal/portal-router.ts
 init_schema();
 import { createHash as createHash4, randomBytes as randomBytes2 } from "node:crypto";
-import { and as and14, desc as desc7, eq as eq22, gt as gt3, isNull as isNull3 } from "drizzle-orm";
-import { z as z19 } from "zod";
+import { and as and23, desc as desc7, eq as eq36, gt as gt3, isNull as isNull3 } from "drizzle-orm";
+import { z as z20 } from "zod";
 init_database();
-function hashToken2(token) {
-  return createHash4("sha256").update(token).digest("hex");
-}
+var hashToken2 = (token) => createHash4("sha256").update(token).digest("hex");
 async function getActivePortalLink(token) {
   const db = await requireDatabase();
-  const result = await db.select().from(portalLinks).where(and14(
-    eq22(portalLinks.tokenHash, hashToken2(token)),
-    isNull3(portalLinks.revokedAt),
-    gt3(portalLinks.expiresAt, /* @__PURE__ */ new Date())
-  )).limit(1);
-  return result[0] ?? null;
+  const [link] = await db.select().from(portalLinks).where(and23(eq36(portalLinks.tokenHash, hashToken2(token)), isNull3(portalLinks.revokedAt), gt3(portalLinks.expiresAt, /* @__PURE__ */ new Date()))).limit(1);
+  return link ?? null;
 }
 var portalRouter = router({
-  createLink: protectedProcedure.input(z19.object({ familyId: z19.string(), origin: z19.string().url() })).mutation(async ({ ctx, input }) => {
+  createLink: protectedProcedure.input(z20.object({ familyId: z20.string(), origin: z20.string().url() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PORTAL_CREATE_LINK);
+    await assertFamilyAccess(ctx, input.familyId);
     const token = randomBytes2(24).toString("base64url");
     const db = await requireDatabase();
     const linkId = createId();
@@ -5485,35 +5132,37 @@ var portalRouter = router({
     await recordAudit({ action: "LINK_PORTAL_GERADO", entityType: "FAMILIA", entityId: input.familyId, actorUserId: user.id, familyId: input.familyId });
     return { id: linkId, url: `${input.origin}/portal/${token}`, expiresInDays: 7 };
   }),
-  listLinks: protectedProcedure.input(z19.object({ familyId: z19.string() })).query(async ({ ctx, input }) => {
+  listLinks: protectedProcedure.input(z20.object({ familyId: z20.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.PORTAL_LIST_LINKS);
+    await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select({ id: portalLinks.id, expiresAt: portalLinks.expiresAt, revokedAt: portalLinks.revokedAt, createdAt: portalLinks.createdAt }).from(portalLinks).where(eq22(portalLinks.familyId, input.familyId)).orderBy(desc7(portalLinks.createdAt));
+    return db.select({ id: portalLinks.id, expiresAt: portalLinks.expiresAt, revokedAt: portalLinks.revokedAt, createdAt: portalLinks.createdAt }).from(portalLinks).where(eq36(portalLinks.familyId, input.familyId)).orderBy(desc7(portalLinks.createdAt));
   }),
-  revokeLink: protectedProcedure.input(z19.object({ linkId: z19.string() })).mutation(async ({ ctx, input }) => {
+  revokeLink: protectedProcedure.input(z20.object({ linkId: z20.string() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PORTAL_REVOKE_LINK);
     const db = await requireDatabase();
-    const [link] = await db.select().from(portalLinks).where(eq22(portalLinks.id, input.linkId)).limit(1);
-    if (!link) throw new Error("Link n\xE3o encontrado.");
-    await db.update(portalLinks).set({ revokedAt: /* @__PURE__ */ new Date() }).where(eq22(portalLinks.id, input.linkId));
+    const [link] = await db.select().from(portalLinks).where(eq36(portalLinks.id, input.linkId)).limit(1);
+    if (!link) throw notFound("Link n\xE3o encontrado.");
+    await assertFamilyAccess(ctx, link.familyId);
+    await db.update(portalLinks).set({ revokedAt: /* @__PURE__ */ new Date() }).where(eq36(portalLinks.id, input.linkId));
     await recordAudit({ action: "LINK_PORTAL_REVOGADO", entityType: "FAMILIA", entityId: link.familyId, actorUserId: user.id, familyId: link.familyId });
     return { success: true };
   }),
-  status: publicProcedure.input(z19.object({ token: z19.string().min(16) })).query(async ({ input }) => {
+  status: publicProcedure.input(z20.object({ token: z20.string().min(16) })).query(async ({ input }) => {
     const link = await getActivePortalLink(input.token);
-    if (!link) throw new Error("Link inv\xE1lido, revogado ou expirado.");
+    if (!link) throw notFound("Link inv\xE1lido, revogado ou expirado.");
     const db = await requireDatabase();
-    const [family] = await db.select().from(families).where(eq22(families.id, link.familyId)).limit(1);
-    const [project] = await db.select().from(projects).where(eq22(projects.familyId, link.familyId)).limit(1);
-    const documentList = await db.select().from(documents).where(eq22(documents.familyId, link.familyId));
-    const reports = await db.select().from(lwrReports).where(eq22(lwrReports.familyId, link.familyId));
+    const [family] = await db.select().from(families).where(eq36(families.id, link.familyId)).limit(1);
+    const [project] = await db.select().from(projects).where(eq36(projects.familyId, link.familyId)).limit(1);
+    const documentList = await db.select().from(documents).where(eq36(documents.familyId, link.familyId));
+    const reports = await db.select().from(lwrReports).where(eq36(lwrReports.familyId, link.familyId));
     return { family, project, documents: documentList, reports };
   }),
-  uploadDocument: publicProcedure.input(z19.object({ token: z19.string().min(16), documentId: z19.string(), fileName: z19.string(), mimeType: z19.string(), base64Data: z19.string() })).mutation(async ({ input }) => {
+  uploadDocument: publicProcedure.input(z20.object({ token: z20.string().min(16), documentId: z20.string(), fileName: z20.string(), mimeType: z20.string(), base64Data: z20.string() })).mutation(async ({ input }) => {
     const link = await getActivePortalLink(input.token);
-    if (!link) throw new Error("Link inv\xE1lido, revogado ou expirado.");
+    if (!link) throw notFound("Link inv\xE1lido, revogado ou expirado.");
     const document = await getDocumentRecord(input.documentId);
-    if (!document || document.familyId !== link.familyId) throw new Error("Documento n\xE3o autorizado.");
+    if (!document || document.familyId !== link.familyId) throw badRequest("Documento n\xE3o autorizado.");
     const result = await storeDocumentVersion({ ...input, userId: 0 });
     await recordAudit({ action: "VERSAO_DOCUMENTO_ENVIADA_PORTAL", entityType: "DOCUMENTO", entityId: input.documentId, familyId: link.familyId, metadata: { version: result.versionNumber } });
     return result;
@@ -5521,67 +5170,173 @@ var portalRouter = router({
 });
 
 // server/features/properties/property-router.ts
-import { z as z21 } from "zod";
+import { z as z24 } from "zod";
+
+// server/features/properties/property-delete-repository.ts
+init_schema();
+init_database();
+import { and as and24, eq as eq37 } from "drizzle-orm";
+async function removePropertyRecord(familyId, propertyId) {
+  const db = await requireDatabase();
+  return runInTransaction(db, async (tx) => {
+    const [property] = await tx.select().from(properties).where(and24(eq37(properties.id, propertyId), eq37(properties.familyId, familyId))).limit(1);
+    if (!property) throw notFound("Im\xF3vel n\xE3o encontrado nesta fam\xEDlia.");
+    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq37(propertyOwners.propertyId, propertyId)).limit(1);
+    if (owner) {
+      throw conflict("N\xE3o \xE9 poss\xEDvel excluir: remova as titularidades do im\xF3vel antes.");
+    }
+    const docs = await tx.select({ id: documents.id }).from(documents).where(and24(eq37(documents.familyId, familyId), eq37(documents.entityId, propertyId)));
+    if (docs.length) {
+      await tx.update(documents).set({ status: "DISPENSADO" }).where(and24(eq37(documents.familyId, familyId), eq37(documents.entityId, propertyId)));
+    }
+    await tx.delete(properties).where(eq37(properties.id, propertyId));
+    return { archivedDocuments: docs.length };
+  });
+}
+
+// server/features/properties/property-owner-procedures.ts
+import { z as z23 } from "zod";
 
 // server/features/properties/property-repository.ts
 init_schema();
 init_database();
-import { desc as desc8, eq as eq23, and as and15 } from "drizzle-orm";
+import { and as and25, desc as desc8, eq as eq39 } from "drizzle-orm";
+
+// server/features/properties/property-owner-repository.ts
+init_schema();
+import { eq as eq38 } from "drizzle-orm";
+init_database();
 var PCT_EPSILON2 = 1e-3;
 function totalOwnership(rows) {
-  return rows.reduce((sum2, row) => sum2 + Number(row.ownershipPercentage ?? 0), 0);
+  return rows.reduce((sum, row) => sum + Number(row.ownershipPercentage ?? 0), 0);
 }
-function money2(value) {
-  return value === void 0 ? null : value.toFixed(2);
+async function addPropertyOwnerRecord(input) {
+  const id = createId();
+  await withAdvisoryLock(
+    requireDatabase(),
+    "PROPERTY_OWNER_PERCENT",
+    input.propertyId,
+    async (tx) => {
+      const existing = await tx.select().from(propertyOwners).where(eq38(propertyOwners.propertyId, input.propertyId));
+      const duplicate = input.personId && existing.some((row) => row.personId === input.personId) || input.companyId && existing.some((row) => row.companyId === input.companyId);
+      if (duplicate) {
+        throw conflict("Este membro j\xE1 est\xE1 vinculado a este im\xF3vel.");
+      }
+      const currentTotal = totalOwnership(existing);
+      if (currentTotal + input.ownershipPercentage > 100 + PCT_EPSILON2) {
+        throw conflict(
+          `A soma das titularidades n\xE3o pode passar de 100% (atual ${currentTotal}%).`
+        );
+      }
+      await tx.insert(propertyOwners).values({
+        ...input,
+        id,
+        personId: input.personId ?? null,
+        companyId: input.companyId ?? null,
+        ownershipPercentage: input.ownershipPercentage.toFixed(2)
+      });
+    }
+  );
+  return id;
 }
-function propertyValues(input) {
+async function updatePropertyOwnerRecord(input) {
+  await withAdvisoryLock(
+    requireDatabase(),
+    "PROPERTY_OWNER_PERCENT",
+    input.propertyId,
+    async (tx) => {
+      const [owner] = await tx.select().from(propertyOwners).where(eq38(propertyOwners.id, input.ownerId)).limit(1);
+      if (!owner || owner.propertyId !== input.propertyId) {
+        throw notFound("Titularidade n\xE3o encontrada.");
+      }
+      const others = await tx.select().from(propertyOwners).where(eq38(propertyOwners.propertyId, input.propertyId));
+      const remaining = others.filter((row) => row.id !== input.ownerId);
+      const personId = input.personId ?? owner.personId;
+      const companyId = input.companyId ?? owner.companyId;
+      if (Boolean(personId) === Boolean(companyId)) {
+        throw badRequest("A titularidade exige exatamente um dono: pessoa ou sociedade.");
+      }
+      const duplicate = personId && remaining.some((row) => row.personId === personId) || companyId && remaining.some((row) => row.companyId === companyId);
+      if (duplicate) {
+        throw conflict("Este membro j\xE1 est\xE1 vinculado a este im\xF3vel.");
+      }
+      const percentage = input.ownershipPercentage ?? Number(owner.ownershipPercentage);
+      const remainingTotal = totalOwnership(remaining);
+      if (remainingTotal + percentage > 100 + PCT_EPSILON2) {
+        throw conflict(
+          `A soma das titularidades n\xE3o pode passar de 100% (atual ${remainingTotal}%).`
+        );
+      }
+      await tx.update(propertyOwners).set({
+        personId: personId ?? null,
+        companyId: companyId ?? null,
+        ownershipPercentage: percentage.toFixed(2),
+        rightType: input.rightType ?? owner.rightType
+      }).where(eq38(propertyOwners.id, input.ownerId));
+    }
+  );
+}
+async function removePropertyOwnerRecord(input) {
+  const db = await requireDatabase();
+  const [removed] = await db.delete(propertyOwners).where(eq38(propertyOwners.id, input.ownerId)).returning({ id: propertyOwners.id, propertyId: propertyOwners.propertyId });
+  if (!removed || removed.propertyId !== input.propertyId) {
+    throw notFound("Titularidade n\xE3o encontrada.");
+  }
+  return removed.id;
+}
+async function listPropertyOwners(propertyId) {
+  const db = await requireDatabase();
+  return db.select().from(propertyOwners).where(eq38(propertyOwners.propertyId, propertyId));
+}
+
+// server/features/properties/property-repository.ts
+var formatMoney = (value) => value === void 0 ? null : value.toFixed(2);
+var cleanText = (value) => value || null;
+function buildPropertyIdentity(input) {
   return {
     description: input.description,
     kind: input.kind ?? null,
     uf: input.uf ?? null,
     cep: input.cep ? input.cep.replace(/\D/g, "").slice(0, 8) || null : null,
     hasRegistration: input.hasRegistration,
-    registrationNumber: input.hasRegistration ? input.registrationNumber || null : null,
-    alternativeDocType: input.hasRegistration ? null : input.alternativeDocType || null,
-    noRegistrationReason: input.hasRegistration ? null : input.noRegistrationReason || null,
+    registrationNumber: input.hasRegistration ? cleanText(input.registrationNumber) : null,
+    alternativeDocType: input.hasRegistration ? null : cleanText(input.alternativeDocType),
+    noRegistrationReason: input.hasRegistration ? null : cleanText(input.noRegistrationReason),
     registryOfficeNumber: input.registryOfficeNumber ?? null,
     registryUf: input.registryUf ?? null,
-    registryCity: input.registryCity || null,
+    registryCity: cleanText(input.registryCity),
     propertyCity: input.propertyCity,
-    inscricaoImobiliaria: input.inscricaoImobiliaria || null,
-    ccir: input.ccir || null,
-    nirf: input.nirf || null,
-    notes: input.notes || null,
-    acquisitionDate: input.acquisitionDate || null,
-    irpfBalanceValue: money2(input.declaredValue),
-    marketValue: money2(input.marketValue),
-    venalValue: money2(input.venalValue),
-    irGcapValue: money2(input.irGcapValue),
-    emolumentsValue: money2(input.emolumentsValue),
-    itbiRate: money2(input.itbiRate),
+    inscricaoImobiliaria: cleanText(input.inscricaoImobiliaria),
+    ccir: cleanText(input.ccir),
+    nirf: cleanText(input.nirf)
+  };
+}
+function buildPropertyFinancials(input) {
+  return {
+    notes: cleanText(input.notes),
+    acquisitionDate: cleanText(input.acquisitionDate),
+    irpfBalanceValue: formatMoney(input.declaredValue),
+    marketValue: formatMoney(input.marketValue),
+    venalValue: formatMoney(input.venalValue),
+    irGcapValue: formatMoney(input.irGcapValue),
+    emolumentsValue: formatMoney(input.emolumentsValue),
+    itbiRate: formatMoney(input.itbiRate),
     hasLaudemio: input.hasLaudemio,
-    laudemioRate: input.hasLaudemio ? money2(input.laudemioRate) : null,
+    laudemioRate: input.hasLaudemio ? formatMoney(input.laudemioRate) : null,
     utility: input.utility,
-    rentValue: input.utility === "LOCACAO_ARRENDAMENTO" ? money2(input.rentValue) : null,
+    rentValue: input.utility === "LOCACAO_ARRENDAMENTO" ? formatMoney(input.rentValue) : null,
     encumbranceType: input.encumbranceType,
-    encumbranceNote: input.encumbranceNote || null
+    encumbranceNote: cleanText(input.encumbranceNote)
   };
 }
 async function createPropertyRecord(input) {
   const db = await requireDatabase();
+  const [existing] = await db.select().from(properties).where(and25(eq39(properties.familyId, input.familyId), eq39(properties.description, input.description), eq39(properties.propertyCity, input.propertyCity))).limit(1);
+  if (existing) return existing.id;
   const id = createId();
-  const existingProperty = await db.select().from(properties).where(
-    and15(
-      eq23(properties.familyId, input.familyId),
-      eq23(properties.description, input.description),
-      eq23(properties.propertyCity, input.propertyCity)
-    )
-  ).limit(1);
-  if (existingProperty.length > 0) {
-    return existingProperty[0].id;
-  }
   await db.insert(properties).values({
-    ...propertyValues(input),
+    ...buildPropertyIdentity(input),
+    ...buildPropertyFinancials(input),
     id,
     familyId: input.familyId
   });
@@ -5589,254 +5344,170 @@ async function createPropertyRecord(input) {
 }
 async function updatePropertyRecord(input) {
   const db = await requireDatabase();
-  const [current] = await db.select().from(properties).where(eq23(properties.id, input.propertyId)).limit(1);
-  if (!current) throw new Error("Im\xF3vel n\xE3o encontrado.");
-  await db.update(properties).set({ ...propertyValues(input), updatedAt: /* @__PURE__ */ new Date() }).where(eq23(properties.id, input.propertyId));
+  const [current] = await db.select().from(properties).where(eq39(properties.id, input.propertyId)).limit(1);
+  if (!current) throw notFound("Im\xF3vel n\xE3o encontrado.");
+  await db.update(properties).set({ ...buildPropertyIdentity(input), ...buildPropertyFinancials(input), updatedAt: /* @__PURE__ */ new Date() }).where(eq39(properties.id, input.propertyId));
   return { propertyId: input.propertyId };
-}
-async function removePropertyRecord(familyId, propertyId) {
-  const db = await requireDatabase();
-  const [property] = await db.select().from(properties).where(and15(eq23(properties.id, propertyId), eq23(properties.familyId, familyId))).limit(1);
-  if (!property) throw new Error("Im\xF3vel n\xE3o encontrado nesta fam\xEDlia.");
-  const [owner] = await db.select({ id: propertyOwners.id }).from(propertyOwners).where(eq23(propertyOwners.propertyId, propertyId)).limit(1);
-  if (owner) {
-    throw new Error(
-      "N\xE3o \xE9 poss\xEDvel excluir: remova as titularidades do im\xF3vel antes."
-    );
-  }
-  const documentsToArchive = await db.select({ id: documents.id }).from(documents).where(
-    and15(eq23(documents.familyId, familyId), eq23(documents.entityId, propertyId))
-  );
-  if (documentsToArchive.length) {
-    await db.update(documents).set({ status: "DISPENSADO" }).where(
-      and15(
-        eq23(documents.familyId, familyId),
-        eq23(documents.entityId, propertyId)
-      )
-    );
-  }
-  await db.delete(properties).where(eq23(properties.id, propertyId));
-  return { archivedDocuments: documentsToArchive.length };
 }
 async function listPropertyRecords(familyId) {
   const db = await requireDatabase();
-  return db.select().from(properties).where(eq23(properties.familyId, familyId)).orderBy(desc8(properties.updatedAt));
+  return db.select().from(properties).where(eq39(properties.familyId, familyId)).orderBy(desc8(properties.updatedAt));
 }
 async function getPropertyRecord(propertyId) {
   const db = await requireDatabase();
-  const result = await db.select().from(properties).where(eq23(properties.id, propertyId)).limit(1);
-  return result[0] ?? null;
-}
-async function addPropertyOwnerRecord(input) {
-  const db = await requireDatabase();
-  const id = createId();
-  await db.transaction(async (tx) => {
-    const existing = await tx.select().from(propertyOwners).where(eq23(propertyOwners.propertyId, input.propertyId));
-    const duplicate = input.personId && existing.some((row) => row.personId === input.personId) || input.companyId && existing.some((row) => row.companyId === input.companyId);
-    if (duplicate) {
-      throw new Error("Este membro j\xE1 est\xE1 vinculado a este im\xF3vel.");
-    }
-    const total = totalOwnership(existing) + input.ownershipPercentage;
-    if (total > 100 + PCT_EPSILON2) {
-      throw new Error(
-        `A soma das titularidades n\xE3o pode passar de 100% (atual ${totalOwnership(existing)}%).`
-      );
-    }
-    await tx.insert(propertyOwners).values({
-      ...input,
-      id,
-      personId: input.personId ?? null,
-      companyId: input.companyId ?? null,
-      ownershipPercentage: input.ownershipPercentage.toFixed(2)
-    });
-  });
-  return id;
-}
-async function updatePropertyOwnerRecord(input) {
-  const db = await requireDatabase();
-  await db.transaction(async (tx) => {
-    const current = await tx.select().from(propertyOwners).where(eq23(propertyOwners.id, input.ownerId)).limit(1);
-    const owner = current[0];
-    if (!owner || owner.propertyId !== input.propertyId) {
-      throw new Error("Titularidade n\xE3o encontrada.");
-    }
-    const others = await tx.select().from(propertyOwners).where(eq23(propertyOwners.propertyId, input.propertyId));
-    const remaining = others.filter((row) => row.id !== input.ownerId);
-    const personId = input.personId ?? owner.personId;
-    const companyId = input.companyId ?? owner.companyId;
-    if (Boolean(personId) === Boolean(companyId)) {
-      throw new Error(
-        "A titularidade exige exatamente um dono: pessoa ou sociedade."
-      );
-    }
-    const duplicate = personId && remaining.some((row) => row.personId === personId) || companyId && remaining.some((row) => row.companyId === companyId);
-    if (duplicate) {
-      throw new Error("Este membro j\xE1 est\xE1 vinculado a este im\xF3vel.");
-    }
-    const percentage = input.ownershipPercentage ?? Number(owner.ownershipPercentage);
-    const total = totalOwnership(remaining) + percentage;
-    if (total > 100 + PCT_EPSILON2) {
-      throw new Error(
-        `A soma das titularidades n\xE3o pode passar de 100% (atual ${totalOwnership(remaining)}%).`
-      );
-    }
-    await tx.update(propertyOwners).set({
-      personId: personId ?? null,
-      companyId: companyId ?? null,
-      ownershipPercentage: percentage.toFixed(2),
-      rightType: input.rightType ?? owner.rightType
-    }).where(eq23(propertyOwners.id, input.ownerId));
-  });
-}
-async function removePropertyOwnerRecord(input) {
-  const db = await requireDatabase();
-  const removed = await db.delete(propertyOwners).where(eq23(propertyOwners.id, input.ownerId)).returning({ id: propertyOwners.id, propertyId: propertyOwners.propertyId });
-  const row = removed[0];
-  if (!row || row.propertyId !== input.propertyId) {
-    throw new Error("Titularidade n\xE3o encontrada.");
-  }
-  return row.id;
-}
-async function listPropertyOwners(propertyId) {
-  const db = await requireDatabase();
-  return db.select().from(propertyOwners).where(eq23(propertyOwners.propertyId, propertyId));
+  const [result] = await db.select().from(properties).where(eq39(properties.id, propertyId)).limit(1);
+  return result ?? null;
 }
 
 // server/features/properties/property-types.ts
-import { z as z20 } from "zod";
+import { z as z22 } from "zod";
 init_schema();
-var propertyKindSchema = z20.enum(propertyKindValues);
-var propertyUtilitySchema = z20.enum(propertyUtilityValues);
-var encumbranceTypeSchema = z20.enum(encumbranceTypeValues);
-var moneySchema = z20.number().nonnegative();
-var propertyInputSchema = z20.object({
-  familyId: z20.string().min(1, "Projeto obrigat\xF3rio."),
-  description: z20.string().min(3, "Informe a descri\xE7\xE3o (m\xEDnimo 3 caracteres).").max(240),
+
+// server/features/properties/property-owner-schemas.ts
+import { z as z21 } from "zod";
+var propertyOwnerInputSchema = z21.object({
+  propertyId: z21.string().min(1),
+  personId: z21.string().min(1).optional(),
+  companyId: z21.string().min(1).optional(),
+  ownershipPercentage: z21.number().positive("Percentual deve ser maior que zero.").max(100, "Percentual deve estar entre 0 e 100."),
+  rightType: z21.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"])
+}).refine((input) => Boolean(input.personId) !== Boolean(input.companyId), {
+  message: "A titularidade exige exatamente um dono: pessoa ou sociedade.",
+  path: ["personId"]
+});
+var propertyOwnerUpdateSchema = z21.object({
+  propertyId: z21.string().min(1),
+  ownerId: z21.string().min(1),
+  personId: z21.string().min(1).optional(),
+  companyId: z21.string().min(1).optional(),
+  ownershipPercentage: z21.number().positive().max(100).optional(),
+  rightType: z21.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"]).optional()
+}).refine(
+  (input) => input.personId === void 0 && input.companyId === void 0 || Boolean(input.personId) !== Boolean(input.companyId),
+  { message: "A titularidade exige exatamente um dono: pessoa ou sociedade.", path: ["personId"] }
+);
+var propertyOwnerDeleteSchema = z21.object({ propertyId: z21.string().min(1), ownerId: z21.string().min(1) });
+var removePropertySchema = z21.object({ familyId: z21.string().min(1), propertyId: z21.string().min(1) });
+
+// server/features/properties/property-types.ts
+var propertyKindSchema = z22.enum(propertyKindValues);
+var propertyUtilitySchema = z22.enum(propertyUtilityValues);
+var encumbranceTypeSchema = z22.enum(encumbranceTypeValues);
+var moneySchema = z22.number().nonnegative();
+var propertyInputSchema = z22.object({
+  familyId: z22.string().min(1, "Projeto obrigat\xF3rio."),
+  description: z22.string().min(3, "Informe a descri\xE7\xE3o (m\xEDnimo 3 caracteres).").max(240),
   kind: propertyKindSchema.optional(),
   uf: ufSchema.optional(),
-  cep: z20.string().max(8).optional().or(z20.literal("")),
-  hasRegistration: z20.boolean().default(true),
-  registrationNumber: z20.string().max(120).optional(),
-  alternativeDocType: z20.enum(["ESCRITURA_PUBLICA", "CONTRATO_COMPRA_VENDA"]).optional(),
-  noRegistrationReason: z20.string().max(1e3).optional(),
-  registryOfficeNumber: z20.number().int().min(1).max(55).optional(),
+  cep: z22.string().max(8).optional().or(z22.literal("")),
+  hasRegistration: z22.boolean().default(true),
+  registrationNumber: z22.string().max(120).optional(),
+  alternativeDocType: z22.enum(["ESCRITURA_PUBLICA", "CONTRATO_COMPRA_VENDA"]).optional(),
+  noRegistrationReason: z22.string().max(1e3).optional(),
+  registryOfficeNumber: z22.number().int().min(1).max(55).optional(),
   registryUf: ufSchema.optional(),
-  registryCity: z20.string().max(120).optional(),
-  propertyCity: z20.string().min(2, "Informe a cidade do im\xF3vel.").max(120),
-  inscricaoImobiliaria: z20.string().max(120).optional(),
-  ccir: z20.string().max(40).optional(),
-  nirf: z20.string().max(40).optional(),
-  notes: z20.string().max(4e3).optional(),
+  registryCity: z22.string().max(120).optional(),
+  propertyCity: z22.string().min(2, "Informe a cidade do im\xF3vel.").max(120),
+  inscricaoImobiliaria: z22.string().max(120).optional(),
+  ccir: z22.string().max(40).optional(),
+  nirf: z22.string().max(40).optional(),
+  notes: z22.string().max(4e3).optional(),
   acquisitionDate: isoDateSchema("Data de aquisi\xE7\xE3o inv\xE1lida (use AAAA-MM-DD).").optional(),
   declaredValue: moneySchema.optional(),
   marketValue: moneySchema.optional(),
   venalValue: moneySchema.optional(),
   irGcapValue: moneySchema.optional(),
   emolumentsValue: moneySchema.optional(),
-  itbiRate: z20.number().min(0, "Al\xEDquota de ITBI n\xE3o pode ser negativa.").max(100, "Al\xEDquota de ITBI deve estar entre 0 e 100.").optional(),
-  hasLaudemio: z20.boolean().default(false),
-  laudemioRate: z20.number().min(0, "Al\xEDquota de laudemio n\xE3o pode ser negativa.").max(100, "Al\xEDquota de laudemio deve estar entre 0 e 100.").optional(),
+  itbiRate: z22.number().min(0, "Al\xEDquota de ITBI n\xE3o pode ser negativa.").max(100, "Al\xEDquota de ITBI deve estar entre 0 e 100.").optional(),
+  hasLaudemio: z22.boolean().default(false),
+  laudemioRate: z22.number().min(0, "Al\xEDquota de laudemio n\xE3o pode ser negativa.").max(100, "Al\xEDquota de laudemio deve estar entre 0 e 100.").optional(),
   utility: propertyUtilitySchema.default("PENDENTE"),
   rentValue: moneySchema.optional(),
   encumbranceType: encumbranceTypeSchema.default("PENDENTE"),
-  encumbranceNote: z20.string().max(1e3).optional()
+  encumbranceNote: z22.string().max(1e3).optional()
 }).refine(
-  (data) => {
-    if (!data.hasRegistration) {
-      return Boolean(
-        data.alternativeDocType && data.noRegistrationReason && data.noRegistrationReason.trim().length >= 3
-      );
-    }
-    return true;
-  },
-  {
-    message: "Im\xF3veis sem matr\xEDcula exigem documento alternativo (Escritura P\xFAblica ou Contrato de Compra e Venda) e justificativa.",
-    path: ["alternativeDocType"]
-  }
+  (input) => input.hasRegistration || Boolean(input.alternativeDocType && input.noRegistrationReason && input.noRegistrationReason.trim().length >= 3),
+  { message: "Im\xF3veis sem matr\xEDcula exigem documento alternativo (Escritura P\xFAblica ou Contrato de Compra e Venda) e justificativa.", path: ["alternativeDocType"] }
 ).refine(
-  (data) => {
-    if (data.kind === "RURAL") {
-      return Boolean(data.ccir?.trim() && data.nirf?.trim());
-    }
-    return true;
-  },
-  {
-    message: "Im\xF3vel rural exige CCIR e NIRF.",
-    path: ["ccir"]
-  }
+  (input) => input.kind !== "RURAL" || Boolean(input.ccir?.trim() && input.nirf?.trim()),
+  { message: "Im\xF3vel rural exige CCIR e NIRF.", path: ["ccir"] }
 ).refine(
-  (data) => {
-    if (data.hasLaudemio) {
-      return data.laudemioRate !== void 0 && data.laudemioRate > 0;
-    }
-    return true;
-  },
-  {
-    message: "Laud\xEAmio confirmado exige al\xEDquota maior que zero.",
-    path: ["laudemioRate"]
-  }
+  (input) => !input.hasLaudemio || input.laudemioRate !== void 0 && input.laudemioRate > 0,
+  { message: "Laud\xEAmio confirmado exige al\xEDquota maior que zero.", path: ["laudemioRate"] }
 ).refine(
-  (data) => {
-    if (data.utility === "LOCACAO_ARRENDAMENTO") {
-      return data.rentValue !== void 0 && data.rentValue > 0;
-    }
-    return true;
-  },
-  {
-    message: "Loca\xE7\xE3o/Arrendamento exige valor de loca\xE7\xE3o maior que zero.",
-    path: ["rentValue"]
-  }
+  (input) => input.utility !== "LOCACAO_ARRENDAMENTO" || input.rentValue !== void 0 && input.rentValue > 0,
+  { message: "Loca\xE7\xE3o/Arrendamento exige valor de loca\xE7\xE3o maior que zero.", path: ["rentValue"] }
 );
-var propertyUpdateSchema = propertyInputSchema.omit({ familyId: true }).extend({ propertyId: z20.string().min(1) });
-var propertyOwnerInputSchema = z20.object({
-  propertyId: z20.string().min(1),
-  personId: z20.string().min(1).optional(),
-  companyId: z20.string().min(1).optional(),
-  ownershipPercentage: z20.number().positive("Percentual deve ser maior que zero.").max(100, "Percentual deve estar entre 0 e 100."),
-  rightType: z20.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"])
-}).refine((data) => Boolean(data.personId) !== Boolean(data.companyId), {
-  message: "A titularidade exige exatamente um dono: pessoa ou sociedade.",
-  path: ["personId"]
-});
-var propertyOwnerUpdateSchema = z20.object({
-  propertyId: z20.string().min(1),
-  ownerId: z20.string().min(1),
-  personId: z20.string().min(1).optional(),
-  companyId: z20.string().min(1).optional(),
-  ownershipPercentage: z20.number().positive().max(100).optional(),
-  rightType: z20.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"]).optional()
-}).refine(
-  (data) => {
-    if (data.personId === void 0 && data.companyId === void 0) {
-      return true;
-    }
-    return Boolean(data.personId) !== Boolean(data.companyId);
-  },
-  {
-    message: "A titularidade exige exatamente um dono: pessoa ou sociedade.",
-    path: ["personId"]
-  }
-);
-var propertyOwnerDeleteSchema = z20.object({
-  propertyId: z20.string().min(1),
-  ownerId: z20.string().min(1)
-});
-var removePropertySchema = z20.object({
-  familyId: z20.string().min(1),
-  propertyId: z20.string().min(1)
-});
+var propertyUpdateSchema = propertyInputSchema.omit({ familyId: true }).extend({ propertyId: z22.string().min(1) });
 
-// server/features/properties/property-router.ts
-var propertyRouter = router({
-  list: protectedProcedure.input(z21.object({ familyId: z21.string() })).query(async ({ ctx, input }) => {
-    await assertFamilyAccess(ctx, input.familyId);
-    return listPropertyRecords(input.familyId);
-  }),
-  owners: protectedProcedure.input(z21.object({ propertyId: z21.string() })).query(async ({ ctx, input }) => {
+// server/features/properties/property-owner-procedures.ts
+var propertyOwnerProcedures = {
+  owners: protectedProcedure.input(z23.object({ propertyId: z23.string() })).query(async ({ ctx, input }) => {
     const property = await getPropertyRecord(input.propertyId);
     if (!property) return [];
     await assertFamilyAccess(ctx, property.familyId);
     return listPropertyOwners(input.propertyId);
+  }),
+  addOwner: protectedProcedure.input(propertyOwnerInputSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPERTY_ADD_OWNER);
+    const property = await getPropertyRecord(input.propertyId);
+    if (!property) throw notFound("Im\xF3vel n\xE3o encontrado.");
+    await assertFamilyAccess(ctx, property.familyId);
+    const ownerId = await addPropertyOwnerRecord(input);
+    await recordAudit({
+      action: "TITULARIDADE_REGISTRADA",
+      entityType: "IMOVEL",
+      entityId: input.propertyId,
+      actorUserId: user.id,
+      familyId: property.familyId,
+      metadata: {
+        ownerId,
+        personId: input.personId ?? "",
+        companyId: input.companyId ?? "",
+        ownershipPercentage: input.ownershipPercentage
+      }
+    });
+    return { ownerId };
+  }),
+  updateOwner: protectedProcedure.input(propertyOwnerUpdateSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPERTY_UPDATE_OWNER);
+    const property = await getPropertyRecord(input.propertyId);
+    if (!property) throw notFound("Im\xF3vel n\xE3o encontrado.");
+    await assertFamilyAccess(ctx, property.familyId);
+    await updatePropertyOwnerRecord(input);
+    await recordAudit({
+      action: "TITULARIDADE_ATUALIZADA",
+      entityType: "IMOVEL",
+      entityId: input.propertyId,
+      actorUserId: user.id,
+      familyId: property.familyId,
+      metadata: { ownerId: input.ownerId }
+    });
+    return { success: true };
+  }),
+  removeOwner: protectedProcedure.input(propertyOwnerDeleteSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPERTY_REMOVE_OWNER);
+    const property = await getPropertyRecord(input.propertyId);
+    if (!property) throw notFound("Im\xF3vel n\xE3o encontrado.");
+    await assertFamilyAccess(ctx, property.familyId);
+    await removePropertyOwnerRecord(input);
+    await recordAudit({
+      action: "TITULARIDADE_REMOVIDA",
+      entityType: "IMOVEL",
+      entityId: input.propertyId,
+      actorUserId: user.id,
+      familyId: property.familyId,
+      metadata: { ownerId: input.ownerId }
+    });
+    return { success: true };
+  })
+};
+
+// server/features/properties/property-router.ts
+var propertyRouter = router({
+  list: protectedProcedure.input(z24.object({ familyId: z24.string() })).query(async ({ ctx, input }) => {
+    await assertFamilyAccess(ctx, input.familyId);
+    return listPropertyRecords(input.familyId);
   }),
   create: protectedProcedure.input(propertyInputSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPERTY_CREATE);
@@ -5861,29 +5532,23 @@ var propertyRouter = router({
   update: protectedProcedure.input(propertyUpdateSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPERTY_UPDATE);
     const property = await getPropertyRecord(input.propertyId);
-    if (!property) throw new Error("Im\xF3vel n\xE3o encontrado.");
+    if (!property) throw notFound("Im\xF3vel n\xE3o encontrado.");
     await assertFamilyAccess(ctx, property.familyId);
     const result = await updatePropertyRecord(input);
     const updated = await getPropertyRecord(input.propertyId);
-    let requirementsCreated = 0;
-    let requirementsRemoved = 0;
-    if (updated) {
-      const reconciled = await reconcileEntityDocuments({
-        familyId: property.familyId,
-        entityType: "IMOVEL",
-        entityId: input.propertyId,
-        categories: computePropertyCategories(updated)
-      });
-      requirementsCreated = reconciled.created;
-      requirementsRemoved = reconciled.removed;
-    }
+    const reconciled = updated ? await reconcileEntityDocuments({
+      familyId: property.familyId,
+      entityType: "IMOVEL",
+      entityId: input.propertyId,
+      categories: computePropertyCategories(updated)
+    }) : { created: 0, removed: 0 };
     await recordAudit({
       action: "IMOVEL_ATUALIZADO",
       entityType: "IMOVEL",
       entityId: input.propertyId,
       actorUserId: user.id,
       familyId: property.familyId,
-      metadata: { requirementsCreated, requirementsRemoved }
+      metadata: { requirementsCreated: reconciled.created, requirementsRemoved: reconciled.removed }
     });
     return result;
   }),
@@ -5901,40 +5566,14 @@ var propertyRouter = router({
     });
     return result;
   }),
-  addOwner: protectedProcedure.input(propertyOwnerInputSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.PROPERTY_ADD_OWNER);
-    const property = await getPropertyRecord(input.propertyId);
-    if (!property) throw new Error("Im\xF3vel n\xE3o encontrado.");
-    await assertFamilyAccess(ctx, property.familyId);
-    const ownerId = await addPropertyOwnerRecord(input);
-    await recordAudit({ action: "TITULARIDADE_REGISTRADA", entityType: "IMOVEL", entityId: input.propertyId, actorUserId: user.id, familyId: property.familyId, metadata: { ownerId, personId: input.personId ?? "", companyId: input.companyId ?? "", ownershipPercentage: input.ownershipPercentage } });
-    return { ownerId };
-  }),
-  updateOwner: protectedProcedure.input(propertyOwnerUpdateSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.PROPERTY_UPDATE_OWNER);
-    const property = await getPropertyRecord(input.propertyId);
-    if (!property) throw new Error("Im\xF3vel n\xE3o encontrado.");
-    await assertFamilyAccess(ctx, property.familyId);
-    await updatePropertyOwnerRecord(input);
-    await recordAudit({ action: "TITULARIDADE_ATUALIZADA", entityType: "IMOVEL", entityId: input.propertyId, actorUserId: user.id, familyId: property.familyId, metadata: { ownerId: input.ownerId } });
-    return { success: true };
-  }),
-  removeOwner: protectedProcedure.input(propertyOwnerDeleteSchema).mutation(async ({ ctx, input }) => {
-    const user = requirePermission(ctx, Permission.PROPERTY_REMOVE_OWNER);
-    const property = await getPropertyRecord(input.propertyId);
-    if (!property) throw new Error("Im\xF3vel n\xE3o encontrado.");
-    await assertFamilyAccess(ctx, property.familyId);
-    await removePropertyOwnerRecord(input);
-    await recordAudit({ action: "TITULARIDADE_REMOVIDA", entityType: "IMOVEL", entityId: input.propertyId, actorUserId: user.id, familyId: property.familyId, metadata: { ownerId: input.ownerId } });
-    return { success: true };
-  })
+  ...propertyOwnerProcedures
 });
 
 // server/features/users/user-router.ts
 init_schema();
+import { desc as desc9, eq as eq40 } from "drizzle-orm";
+import { z as z25 } from "zod";
 init_roles();
-import { desc as desc9, eq as eq24 } from "drizzle-orm";
-import { z as z22 } from "zod";
 init_database();
 var userRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
@@ -5942,145 +5581,157 @@ var userRouter = router({
     const db = await requireDatabase();
     return db.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).orderBy(desc9(users.lastSignedIn));
   }),
-  changeRole: protectedProcedure.input(z22.object({ userId: z22.number().int(), role: z22.enum(APP_ROLES) })).mutation(async ({ ctx, input }) => {
+  changeRole: protectedProcedure.input(z25.object({ userId: z25.number().int(), role: z25.enum(APP_ROLES) })).mutation(async ({ ctx, input }) => {
     const actor = requirePermission(ctx, Permission.USER_CHANGE_ROLE);
-    if (input.userId === actor.id && input.role !== "SOCIO") throw new Error("O SOCIO respons\xE1vel n\xE3o pode remover o pr\xF3prio papel.");
+    if (input.userId === actor.id && input.role !== "SOCIO") {
+      throw badRequest("O SOCIO respons\xE1vel n\xE3o pode remover o pr\xF3prio papel.");
+    }
     const db = await requireDatabase();
-    await db.update(users).set({ role: input.role }).where(eq24(users.id, input.userId));
-    await recordAudit({ action: "PAPEL_ALTERADO", entityType: "USUARIO", entityId: String(input.userId), actorUserId: actor.id, metadata: { role: input.role } });
+    await db.update(users).set({ role: input.role }).where(eq40(users.id, input.userId));
+    await recordAudit({
+      action: "PAPEL_ALTERADO",
+      entityType: "USUARIO",
+      entityId: String(input.userId),
+      actorUserId: actor.id,
+      metadata: { role: input.role }
+    });
     return { success: true };
   })
 });
 
 // server/features/audit/audit-router.ts
 init_schema();
-import { desc as desc10, eq as eq25 } from "drizzle-orm";
-import { z as z23 } from "zod";
+import { desc as desc10, eq as eq41 } from "drizzle-orm";
+import { z as z26 } from "zod";
 init_database();
 var auditRouter = router({
-  listByFamily: protectedProcedure.input(z23.object({ familyId: z23.string() })).query(async ({ ctx, input }) => {
+  listByFamily: protectedProcedure.input(z26.object({ familyId: z26.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.AUDIT_LIST_BY_FAMILY);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(auditLogs).where(eq25(auditLogs.familyId, input.familyId)).orderBy(desc10(auditLogs.createdAt));
+    return db.select().from(auditLogs).where(eq41(auditLogs.familyId, input.familyId)).orderBy(desc10(auditLogs.createdAt));
   })
 });
 
 // server/features/people/first-access-router.ts
-import { createHash as createHash5 } from "node:crypto";
-import { and as and16, eq as eq26, isNull as isNull4, gt as gt4 } from "drizzle-orm";
-import { z as z24 } from "zod";
+init_schema();
 import bcrypt2 from "bcryptjs";
+import { eq as eq43 } from "drizzle-orm";
+import { z as z27 } from "zod";
 init_db();
 init_database();
+
+// server/features/people/first-access-service.ts
 init_schema();
-var BCRYPT_ROUNDS2 = 12;
-function hashToken3(token) {
+import { createHash as createHash5 } from "node:crypto";
+import { and as and26, eq as eq42, gt as gt4, isNull as isNull4 } from "drizzle-orm";
+function hashFirstAccessToken(token) {
   return createHash5("sha256").update(token).digest("hex");
+}
+async function findActiveFirstAccessLink(db, token) {
+  const [link] = await db.select().from(firstAccessLinks).where(
+    and26(
+      eq42(firstAccessLinks.tokenHash, hashFirstAccessToken(token)),
+      isNull4(firstAccessLinks.consumedAt),
+      gt4(firstAccessLinks.expiresAt, /* @__PURE__ */ new Date())
+    )
+  ).limit(1);
+  if (!link) throw notFound("Link inv\xE1lido, expirado ou j\xE1 utilizado.");
+  return link;
 }
 async function assertExistingClientUsable(db, existing, familyId) {
   if (existing.role !== "CLIENTE") {
-    throw new Error("J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la.");
+    throw conflict(
+      "J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la."
+    );
   }
-  const linked = await db.select({ id: familyAccess.id }).from(familyAccess).where(and16(eq26(familyAccess.userId, existing.id), eq26(familyAccess.familyId, familyId))).limit(1);
-  if (!linked[0]) {
-    throw new Error("J\xE1 existe uma conta com este e-mail sem v\xEDnculo com esta fam\xEDlia. Contate o s\xF3cio respons\xE1vel.");
+  const [linked] = await db.select({ id: familyAccess.id }).from(familyAccess).where(
+    and26(
+      eq42(familyAccess.userId, existing.id),
+      eq42(familyAccess.familyId, familyId)
+    )
+  ).limit(1);
+  if (!linked) {
+    throw conflict(
+      "J\xE1 existe uma conta com este e-mail sem v\xEDnculo com esta fam\xEDlia. Contate o s\xF3cio respons\xE1vel."
+    );
   }
   return existing.id;
 }
+
+// server/features/people/first-access-router.ts
+var BCRYPT_ROUNDS2 = 12;
 var firstAccessRouter = router({
-  verifyToken: publicProcedure.input(z24.object({ token: z24.string().min(16) })).query(async ({ input }) => {
+  verifyToken: publicProcedure.input(z27.object({ token: z27.string().min(16) })).query(async ({ input }) => {
     checkRateLimit(`verify:${input.token}`);
     const db = await requireDatabase();
-    const [link] = await db.select().from(firstAccessLinks).where(
-      and16(
-        eq26(firstAccessLinks.tokenHash, hashToken3(input.token)),
-        isNull4(firstAccessLinks.consumedAt),
-        gt4(firstAccessLinks.expiresAt, /* @__PURE__ */ new Date())
-      )
-    ).limit(1);
-    if (!link) throw new Error("Link inv\xE1lido, expirado ou j\xE1 utilizado.");
+    const link = await findActiveFirstAccessLink(db, input.token);
     const person = await getPersonRecord(link.personId);
-    if (!person) throw new Error("Pessoa n\xE3o encontrada.");
+    if (!person) throw notFound("Pessoa n\xE3o encontrada.");
     return {
       personId: person.id,
       fullName: person.fullName,
       email: person.email ?? null
     };
   }),
-  setPassword: publicProcedure.input(z24.object({ token: z24.string().min(16), password: z24.string().min(6) })).mutation(async ({ input }) => {
+  setPassword: publicProcedure.input(z27.object({ token: z27.string().min(16), password: z27.string().min(6) })).mutation(async ({ input }) => {
     checkRateLimit(`setpwd:${input.token}`);
-    return withAdvisoryLock(
-      requireDatabase(),
-      "FIRST_ACCESS",
-      input.token,
-      // discriminator: token único por link
-      async (tx) => {
-        const [link] = await tx.select().from(firstAccessLinks).where(
-          and16(
-            eq26(firstAccessLinks.tokenHash, hashToken3(input.token)),
-            isNull4(firstAccessLinks.consumedAt),
-            gt4(firstAccessLinks.expiresAt, /* @__PURE__ */ new Date())
-          )
-        ).limit(1);
-        if (!link) throw new Error("Link inv\xE1lido, expirado ou j\xE1 utilizado.");
-        const person = await getPersonRecord(link.personId);
-        if (!person) throw new Error("Pessoa n\xE3o encontrada.");
-        if (!person.email) throw new Error("Pessoa sem e-mail cadastrado. Contate o s\xF3cio.");
-        let userId;
-        const existing = await getUserByEmail(person.email);
-        if (existing) {
-          userId = await assertExistingClientUsable(tx, existing, person.familyId);
-          const passwordHash = await bcrypt2.hash(input.password, BCRYPT_ROUNDS2);
-          await tx.update(users).set({ passwordHash }).where(eq26(users.id, userId));
+    return withAdvisoryLock(requireDatabase(), "FIRST_ACCESS", input.token, async (tx) => {
+      const link = await findActiveFirstAccessLink(tx, input.token);
+      const person = await getPersonRecord(link.personId);
+      if (!person) throw notFound("Pessoa n\xE3o encontrada.");
+      if (!person.email) throw badRequest("Pessoa sem e-mail cadastrado. Contate o s\xF3cio.");
+      const normalizedEmail = person.email.trim().toLowerCase();
+      const existing = await getUserByEmail(normalizedEmail);
+      let userId;
+      if (existing) {
+        userId = await assertExistingClientUsable(tx, existing, person.familyId);
+        const passwordHash = await bcrypt2.hash(input.password, BCRYPT_ROUNDS2);
+        await tx.update(users).set({ passwordHash }).where(eq43(users.id, userId));
+      } else {
+        const passwordHash = await bcrypt2.hash(input.password, BCRYPT_ROUNDS2);
+        const inserted = await tx.insert(users).values({
+          name: person.fullName ?? null,
+          email: normalizedEmail,
+          passwordHash,
+          role: "CLIENTE",
+          lastSignedIn: /* @__PURE__ */ new Date()
+        }).onConflictDoNothing().returning({ id: users.id });
+        if (inserted[0]) {
+          userId = inserted[0].id;
         } else {
-          const passwordHash = await bcrypt2.hash(input.password, BCRYPT_ROUNDS2);
-          try {
-            const created = await createUser({
-              name: person.fullName ?? void 0,
-              email: person.email,
-              passwordHash,
-              role: "CLIENTE",
-              lastSignedIn: /* @__PURE__ */ new Date()
-            });
-            userId = created.id;
-          } catch (error) {
-            const raced = await getUserByEmail(person.email);
-            if (!raced) throw error;
-            if (raced.role !== "CLIENTE") {
-              throw new Error("J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la.");
-            }
-            userId = raced.id;
+          const [raced] = await tx.select().from(users).where(eq43(users.email, normalizedEmail)).limit(1);
+          if (!raced) throw conflict("N\xE3o foi poss\xEDvel concluir o primeiro acesso. Tente novamente.");
+          if (raced.role !== "CLIENTE") {
+            throw conflict(
+              "J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la."
+            );
           }
+          userId = raced.id;
         }
-        await tx.insert(familyAccess).values({
-          id: createId(),
-          familyId: person.familyId,
-          userId,
-          accessRole: "CLIENTE"
-        }).onConflictDoNothing();
-        await tx.update(firstAccessLinks).set({ consumedAt: /* @__PURE__ */ new Date() }).where(eq26(firstAccessLinks.id, link.id));
-        await recordAuditSafe({
-          action: "PRIMEIRO_ACESSO_SENHA_DEFINIDA",
-          entityType: "USUARIO",
-          entityId: String(userId),
-          actorUserId: userId,
-          familyId: person.familyId,
-          metadata: { personId: person.id, tokenHash: hashToken3(input.token) }
-        });
-        return { success: true };
       }
-    );
+      await tx.insert(familyAccess).values({ id: createId(), familyId: person.familyId, userId, accessRole: "CLIENTE" }).onConflictDoNothing();
+      await tx.update(firstAccessLinks).set({ consumedAt: /* @__PURE__ */ new Date() }).where(eq43(firstAccessLinks.id, link.id));
+      await recordAuditSafe({
+        action: "PRIMEIRO_ACESSO_SENHA_DEFINIDA",
+        entityType: "USUARIO",
+        entityId: String(userId),
+        actorUserId: userId,
+        familyId: person.familyId,
+        metadata: { personId: person.id, tokenHash: hashFirstAccessToken(input.token) }
+      });
+      return { success: true };
+    });
   })
 });
 
 // server/features/assets/assets-router.ts
-import { z as z26 } from "zod";
+import { z as z29 } from "zod";
 
 // server/features/assets/assets-repository.ts
 init_schema();
 init_database();
-import { and as and17, desc as desc11, eq as eq27 } from "drizzle-orm";
+import { and as and27, desc as desc11, eq as eq44 } from "drizzle-orm";
 async function createAssetRecord(input) {
   const db = await requireDatabase();
   const id = createId();
@@ -6094,11 +5745,11 @@ async function createAssetRecord(input) {
 }
 async function listAssetRecords(familyId) {
   const db = await requireDatabase();
-  return db.select().from(otherAssets).where(eq27(otherAssets.familyId, familyId)).orderBy(desc11(otherAssets.updatedAt));
+  return db.select().from(otherAssets).where(eq44(otherAssets.familyId, familyId)).orderBy(desc11(otherAssets.updatedAt));
 }
 async function getAssetRecord(assetId) {
   const db = await requireDatabase();
-  const [result] = await db.select().from(otherAssets).where(eq27(otherAssets.id, assetId)).limit(1);
+  const [result] = await db.select().from(otherAssets).where(eq44(otherAssets.id, assetId)).limit(1);
   return result ?? null;
 }
 async function updateAssetRecord(input) {
@@ -6112,44 +5763,44 @@ async function updateAssetRecord(input) {
     ownerPersonId: input.ownerPersonId,
     notes: input.notes || null,
     updatedAt: /* @__PURE__ */ new Date()
-  }).where(eq27(otherAssets.id, input.assetId));
+  }).where(eq44(otherAssets.id, input.assetId));
   return { assetId: input.assetId };
 }
 async function removeAssetRecord(familyId, assetId) {
   const db = await requireDatabase();
-  const [asset] = await db.select().from(otherAssets).where(and17(eq27(otherAssets.id, assetId), eq27(otherAssets.familyId, familyId))).limit(1);
+  const [asset] = await db.select().from(otherAssets).where(and27(eq44(otherAssets.id, assetId), eq44(otherAssets.familyId, familyId))).limit(1);
   if (!asset) throw notFound("Ativo n\xE3o encontrado nesta fam\xEDlia.");
   const docs = await db.select({ id: documents.id }).from(documents).where(
-    and17(eq27(documents.entityType, "ATIVO"), eq27(documents.entityId, assetId))
+    and27(eq44(documents.entityType, "ATIVO"), eq44(documents.entityId, assetId))
   );
   for (const doc of docs) {
-    await db.update(documents).set({ status: "DISPENSADO" }).where(eq27(documents.id, doc.id));
+    await db.update(documents).set({ status: "DISPENSADO" }).where(eq44(documents.id, doc.id));
   }
-  await db.delete(otherAssets).where(eq27(otherAssets.id, assetId));
+  await db.delete(otherAssets).where(eq44(otherAssets.id, assetId));
   return { archivedDocuments: docs.length };
 }
 
 // server/features/assets/assets-types.ts
 init_schema();
-import { z as z25 } from "zod";
-var assetCategorySchema = z25.enum(assetCategoryValues);
-var createAssetSchema = z25.object({
-  familyId: z25.string().min(1),
+import { z as z28 } from "zod";
+var assetCategorySchema = z28.enum(assetCategoryValues);
+var createAssetSchema = z28.object({
+  familyId: z28.string().min(1),
   category: assetCategorySchema,
-  description: z25.string().min(2).max(240),
-  declaredValue: z25.number().finite().positive("Informe o valor declarado (> 0).").max(MAX_DINHEIRO, "Valor declarado acima do limite permitido."),
-  ownerPersonId: z25.string().min(1, "Informe o respons\xE1vel pelo ativo."),
-  notes: z25.string().max(8e3).optional()
+  description: z28.string().min(2).max(240),
+  declaredValue: z28.number().finite().positive("Informe o valor declarado (> 0).").max(MAX_DINHEIRO, "Valor declarado acima do limite permitido."),
+  ownerPersonId: z28.string().min(1, "Informe o respons\xE1vel pelo ativo."),
+  notes: z28.string().max(8e3).optional()
 });
-var updateAssetSchema = createAssetSchema.omit({ familyId: true }).extend({ assetId: z25.string().min(1) });
-var removeAssetSchema = z25.object({
-  familyId: z25.string().min(1),
-  assetId: z25.string().min(1)
+var updateAssetSchema = createAssetSchema.omit({ familyId: true }).extend({ assetId: z28.string().min(1) });
+var removeAssetSchema = z28.object({
+  familyId: z28.string().min(1),
+  assetId: z28.string().min(1)
 });
 
 // server/features/assets/assets-router.ts
 var assetRouter = router({
-  list: protectedProcedure.input(z26.object({ familyId: z26.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z29.object({ familyId: z29.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listAssetRecords(input.familyId);
   }),
@@ -6202,12 +5853,24 @@ var assetRouter = router({
 });
 
 // server/features/proposals/proposal-router.ts
-import { z as z28 } from "zod";
+import { z as z31 } from "zod";
 
 // server/features/proposals/proposal-repository.ts
 init_schema();
 init_database();
-import { desc as desc12, eq as eq28 } from "drizzle-orm";
+import { and as and28, desc as desc12, eq as eq45, inArray as inArray11 } from "drizzle-orm";
+async function transitionProposal(proposalId, allowedFrom, values) {
+  const db = await requireDatabase();
+  const updated = await db.update(financialProposals).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(
+    and28(
+      eq45(financialProposals.id, proposalId),
+      inArray11(financialProposals.status, allowedFrom)
+    )
+  ).returning({ id: financialProposals.id });
+  if (updated.length === 0) {
+    throw conflict("Transi\xE7\xE3o de status inv\xE1lida para esta proposta.");
+  }
+}
 async function createProposalRecord(input) {
   const db = await requireDatabase();
   const id = createId();
@@ -6222,93 +5885,161 @@ async function createProposalRecord(input) {
 }
 async function listProposalRecords(familyId) {
   const db = await requireDatabase();
-  return db.select().from(financialProposals).where(eq28(financialProposals.familyId, familyId)).orderBy(desc12(financialProposals.createdAt));
+  return db.select().from(financialProposals).where(eq45(financialProposals.familyId, familyId)).orderBy(desc12(financialProposals.createdAt));
 }
 async function getProposalRecord(proposalId) {
   const db = await requireDatabase();
-  const [result] = await db.select().from(financialProposals).where(eq28(financialProposals.id, proposalId)).limit(1);
+  const [result] = await db.select().from(financialProposals).where(eq45(financialProposals.id, proposalId)).limit(1);
   return result ?? null;
 }
 async function acceptProposalRecord(proposalId, clientNotes) {
-  const db = await requireDatabase();
-  await db.update(financialProposals).set({
+  await transitionProposal(proposalId, ["ENVIADA"], {
     status: "ACEITA",
     clientNotes: clientNotes || null,
     acceptedAt: /* @__PURE__ */ new Date()
-  }).where(eq28(financialProposals.id, proposalId));
+  });
+}
+async function declineProposalRecord(proposalId, clientNotes) {
+  await transitionProposal(proposalId, ["ENVIADA"], {
+    status: "RECUSADA",
+    clientNotes: clientNotes || null
+  });
 }
 async function submitCounterProposalRecord(input) {
-  const db = await requireDatabase();
-  await db.update(financialProposals).set({
+  await transitionProposal(input.proposalId, ["ENVIADA"], {
     status: "CONTRAPROPOSTA_RECEBIDA",
     counterProposalValue: input.counterProposalValue.toFixed(2),
     counterProposalNotes: input.counterProposalNotes
-  }).where(eq28(financialProposals.id, input.proposalId));
+  });
 }
 async function reviewCounterProposalRecord(input) {
-  const db = await requireDatabase();
   const status = input.decision === "ACEITAR" ? "ACEITA" : "RECUSADA";
-  await db.update(financialProposals).set({
+  await transitionProposal(input.proposalId, ["CONTRAPROPOSTA_RECEBIDA"], {
     status,
     approvedBySocioId: String(input.socioUserId),
     acceptedAt: input.decision === "ACEITAR" ? /* @__PURE__ */ new Date() : null,
     clientNotes: input.notes || null
-  }).where(eq28(financialProposals.id, input.proposalId));
+  });
 }
 async function updateProposalRecord(input) {
-  const db = await requireDatabase();
   const setValues = {};
-  if (input.status !== void 0) setValues.status = input.status;
-  if (input.scopeDescription !== void 0) setValues.scopeDescription = input.scopeDescription;
-  if (input.proposedValue !== void 0) setValues.proposedValue = input.proposedValue.toFixed(2);
-  await db.update(financialProposals).set(setValues).where(eq28(financialProposals.id, input.proposalId));
+  if (input.scopeDescription !== void 0) {
+    setValues.scopeDescription = input.scopeDescription;
+  }
+  if (input.proposedValue !== void 0) {
+    setValues.proposedValue = input.proposedValue.toFixed(2);
+  }
+  await transitionProposal(input.proposalId, ["RASCUNHO", "ENVIADA"], setValues);
+}
+async function reopenProposalRecord(proposalId) {
+  await transitionProposal(proposalId, ["ACEITA", "RECUSADA"], {
+    status: "ENVIADA",
+    acceptedAt: null,
+    approvedBySocioId: null
+  });
 }
 async function removeProposalRecord(proposalId) {
   const db = await requireDatabase();
-  await db.delete(financialProposals).where(eq28(financialProposals.id, proposalId));
+  await db.delete(financialProposals).where(eq45(financialProposals.id, proposalId));
 }
 
 // server/features/proposals/proposal-types.ts
-import { z as z27 } from "zod";
-var proposalStatusSchema = z27.enum([
+import { z as z30 } from "zod";
+var proposalStatusSchema = z30.enum([
   "RASCUNHO",
   "ENVIADA",
   "ACEITA",
   "CONTRAPROPOSTA_RECEBIDA",
   "RECUSADA"
 ]);
-var createProposalSchema = z27.object({
-  familyId: z27.string().min(1),
-  scopeDescription: z27.string().min(10, "Descri\xE7\xE3o do escopo de trabalho deve ter ao menos 10 caracteres."),
-  proposedValue: z27.number().positive("Valor da proposta deve ser maior que zero.")
+var createProposalSchema = z30.object({
+  familyId: z30.string().min(1),
+  scopeDescription: z30.string().min(10, "Descri\xE7\xE3o do escopo de trabalho deve ter ao menos 10 caracteres."),
+  proposedValue: z30.number().positive("Valor da proposta deve ser maior que zero.")
 });
-var acceptProposalSchema = z27.object({
-  proposalId: z27.string().min(1),
-  clientNotes: z27.string().max(1e3).optional()
+var acceptProposalSchema = z30.object({
+  proposalId: z30.string().min(1),
+  clientNotes: z30.string().max(1e3).optional()
 });
-var counterProposalSchema = z27.object({
-  proposalId: z27.string().min(1),
-  counterProposalValue: z27.number().positive("Valor da contraproposta deve ser maior que zero."),
-  counterProposalNotes: z27.string().min(3, "Justificativa da contraproposta \xE9 obrigat\xF3ria.").max(1e3)
+var declineProposalSchema = z30.object({
+  proposalId: z30.string().min(1),
+  clientNotes: z30.string().max(1e3).optional()
 });
-var reviewCounterProposalSchema = z27.object({
-  proposalId: z27.string().min(1),
-  decision: z27.enum(["ACEITAR", "RECUSAR"]),
-  notes: z27.string().max(1e3).optional()
+var counterProposalSchema = z30.object({
+  proposalId: z30.string().min(1),
+  counterProposalValue: z30.number().positive("Valor da contraproposta deve ser maior que zero."),
+  counterProposalNotes: z30.string().min(3, "Justificativa da contraproposta \xE9 obrigat\xF3ria.").max(1e3)
 });
-var updateProposalSchema = z27.object({
-  proposalId: z27.string().min(1),
-  status: proposalStatusSchema.optional(),
-  scopeDescription: z27.string().min(10).optional(),
-  proposedValue: z27.number().positive().optional()
+var reviewCounterProposalSchema = z30.object({
+  proposalId: z30.string().min(1),
+  decision: z30.enum(["ACEITAR", "RECUSAR"]),
+  notes: z30.string().max(1e3).optional()
 });
-var removeProposalSchema = z27.object({
-  proposalId: z27.string().min(1)
+var updateProposalSchema = z30.object({
+  proposalId: z30.string().min(1),
+  scopeDescription: z30.string().min(10).optional(),
+  proposedValue: z30.number().positive().optional()
 });
+var reopenProposalSchema = z30.object({
+  proposalId: z30.string().min(1)
+});
+var removeProposalSchema = z30.object({
+  proposalId: z30.string().min(1)
+});
+
+// server/features/proposals/proposal-client-procedures.ts
+var proposalClientProcedures = {
+  accept: protectedProcedure.input(acceptProposalSchema).mutation(async ({ ctx, input }) => {
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
+    const user = await assertFamilyAccess(ctx, proposal.familyId);
+    await acceptProposalRecord(input.proposalId, input.clientNotes);
+    await recordAudit({
+      action: "PROPOSTA_FINANCEIRA_ACEITA",
+      entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId,
+      actorUserId: user.id,
+      familyId: proposal.familyId
+    });
+    return { success: true };
+  }),
+  decline: protectedProcedure.input(declineProposalSchema).mutation(async ({ ctx, input }) => {
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
+    const user = await assertFamilyAccess(ctx, proposal.familyId);
+    await declineProposalRecord(input.proposalId, input.clientNotes);
+    await recordAudit({
+      action: "PROPOSTA_FINANCEIRA_RECUSADA",
+      entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId,
+      actorUserId: user.id,
+      familyId: proposal.familyId
+    });
+    return { success: true };
+  }),
+  counterProposal: protectedProcedure.input(counterProposalSchema).mutation(async ({ ctx, input }) => {
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
+    const user = await assertFamilyAccess(ctx, proposal.familyId);
+    await submitCounterProposalRecord(input);
+    await recordAudit({
+      action: "CONTRAPROPOSTA_ENVIADA",
+      entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId,
+      actorUserId: user.id,
+      familyId: proposal.familyId,
+      metadata: {
+        counterProposalValue: input.counterProposalValue,
+        notes: input.counterProposalNotes
+      }
+    });
+    return { success: true };
+  })
+};
 
 // server/features/proposals/proposal-router.ts
 var proposalRouter = router({
-  list: protectedProcedure.input(z28.object({ familyId: z28.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z31.object({ familyId: z31.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listProposalRecords(input.familyId);
   }),
@@ -6326,50 +6057,21 @@ var proposalRouter = router({
     });
     return { proposalId };
   }),
-  accept: protectedProcedure.input(acceptProposalSchema).mutation(async ({ ctx, input }) => {
-    const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
-    const user = await assertFamilyAccess(ctx, proposal.familyId);
-    await acceptProposalRecord(input.proposalId, input.clientNotes);
-    await recordAudit({
-      action: "PROPOSTA_FINANCEIRA_ACEITA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId
-    });
-    return { success: true };
-  }),
-  counterProposal: protectedProcedure.input(counterProposalSchema).mutation(async ({ ctx, input }) => {
-    const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
-    const user = await assertFamilyAccess(ctx, proposal.familyId);
-    await submitCounterProposalRecord(input);
-    await recordAudit({
-      action: "CONTRAPROPOSTA_ENVIADA",
-      entityType: "PROPOSTA_FINANCEIRA",
-      entityId: input.proposalId,
-      actorUserId: user.id,
-      familyId: proposal.familyId,
-      metadata: {
-        counterProposalValue: input.counterProposalValue,
-        notes: input.counterProposalNotes
-      }
-    });
-    return { success: true };
-  }),
+  ...proposalClientProcedures,
   reviewCounterProposal: protectedProcedure.input(reviewCounterProposalSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPOSAL_REVIEW_COUNTER);
     const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
+    await assertFamilyAccess(ctx, proposal.familyId);
     await reviewCounterProposalRecord({
       proposalId: input.proposalId,
       decision: input.decision,
       socioUserId: user.id,
       notes: input.notes
     });
+    const action = input.decision === "ACEITAR" ? "CONTRAPROPOSTA_ACEITA_PELO_SOCIO" : "CONTRAPROPOSTA_RECUSADA_PELO_SOCIO";
     await recordAudit({
-      action: input.decision === "ACEITAR" ? "CONTRAPROPOSTA_ACEITA_PELO_SOCIO" : "CONTRAPROPOSTA_RECUSADA_PELO_SOCIO",
+      action,
       entityType: "PROPOSTA_FINANCEIRA",
       entityId: input.proposalId,
       actorUserId: user.id,
@@ -6381,7 +6083,7 @@ var proposalRouter = router({
   update: protectedProcedure.input(updateProposalSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPOSAL_UPDATE);
     const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
     await assertFamilyAccess(ctx, proposal.familyId);
     await updateProposalRecord(input);
     await recordAudit({
@@ -6394,10 +6096,25 @@ var proposalRouter = router({
     });
     return { success: true };
   }),
+  reopen: protectedProcedure.input(reopenProposalSchema).mutation(async ({ ctx, input }) => {
+    const user = requirePermission(ctx, Permission.PROPOSAL_UPDATE);
+    const proposal = await getProposalRecord(input.proposalId);
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
+    await assertFamilyAccess(ctx, proposal.familyId);
+    await reopenProposalRecord(input.proposalId);
+    await recordAudit({
+      action: "PROPOSTA_FINANCEIRA_REABERTA",
+      entityType: "PROPOSTA_FINANCEIRA",
+      entityId: input.proposalId,
+      actorUserId: user.id,
+      familyId: proposal.familyId
+    });
+    return { success: true };
+  }),
   remove: protectedProcedure.input(removeProposalSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PROPOSAL_REMOVE);
     const proposal = await getProposalRecord(input.proposalId);
-    if (!proposal) throw new Error("Proposta financeira n\xE3o encontrada.");
+    if (!proposal) throw notFound("Proposta financeira n\xE3o encontrada.");
     await assertFamilyAccess(ctx, proposal.familyId);
     await removeProposalRecord(input.proposalId);
     await recordAudit({
@@ -6413,15 +6130,13 @@ var proposalRouter = router({
 
 // server/features/leads/lead-router.ts
 var leadRouter = router({
-  // Pública — usada pela tela de "Tenho interesse" no login, sem autenticação.
   create: publicProcedure.input(leadCreateSchema).mutation(async ({ ctx, input }) => {
     checkRateLimit(`lead:create:${ctx.req.ip ?? "unknown"}`, 10);
     const result = await createLeadRecord(input);
     await recordAuditSafe({
       action: "LEAD_CRIADO",
       entityType: "LEAD",
-      entityId: result.leadId,
-      familyId: result.familyId,
+      entityId: result.id,
       metadata: { source: "public_form" }
     });
     return result;
@@ -6433,29 +6148,40 @@ var leadRouter = router({
   accept: protectedProcedure.input(leadAcceptSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.LEAD_ACCEPT);
     const result = await acceptLeadRecord(input, user.id);
-    await recordAuditSafe({ action: "INTERESSADO_ACEITO", entityType: "FAMILIA", entityId: result.familyId, actorUserId: user.id, familyId: result.familyId });
+    await recordAuditSafe({
+      action: "INTERESSADO_ACEITO",
+      entityType: "FAMILIA",
+      entityId: result.familyId,
+      actorUserId: user.id,
+      familyId: result.familyId
+    });
     return result;
   }),
   reject: protectedProcedure.input(leadRejectSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.LEAD_REJECT);
     const result = await rejectLeadRecord(input.leadId, user.id, input.reviewNote);
-    await recordAuditSafe({ action: "INTERESSADO_RECUSADO", entityType: "INTERESSADO", entityId: input.leadId, actorUserId: user.id });
+    await recordAuditSafe({
+      action: "INTERESSADO_RECUSADO",
+      entityType: "INTERESSADO",
+      entityId: input.leadId,
+      actorUserId: user.id
+    });
     return result;
   })
 });
 
 // server/features/certidoes/certidao-router.ts
-import { z as z29 } from "zod";
+import { z as z32 } from "zod";
 var certidaoRouter = router({
-  list: protectedProcedure.input(z29.object({ familyId: z29.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z32.object({ familyId: z32.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listCertidaoRecords(input.familyId);
   }),
-  summary: protectedProcedure.input(z29.object({ familyId: z29.string() })).query(async ({ ctx, input }) => {
+  summary: protectedProcedure.input(z32.object({ familyId: z32.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return getProjectAlertSummary(input.familyId);
   }),
-  generate: protectedProcedure.input(z29.object({ familyId: z29.string() })).mutation(async ({ ctx, input }) => {
+  generate: protectedProcedure.input(z32.object({ familyId: z32.string() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.CERTIDAO_GENERATE);
     await assertFamilyAccess(ctx, input.familyId);
     const created = await ensureFamilyCertidoes(input.familyId);
@@ -6472,7 +6198,7 @@ var certidaoRouter = router({
   updateStatus: protectedProcedure.input(certidaoUpdateSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.CERTIDAO_UPDATE_STATUS);
     const certidao = await getCertidaoRecord(input.certidaoId);
-    if (!certidao) throw new Error("Certid\xE3o n\xE3o encontrada.");
+    if (!certidao) throw notFound("Certid\xE3o n\xE3o encontrada.");
     await assertFamilyAccess(ctx, certidao.familyId);
     await updateCertidaoRecord(input);
     await recordAudit({
@@ -6492,12 +6218,251 @@ var certidaoRouter = router({
 });
 
 // server/features/calculations/calculations-router.ts
-import { z as z30 } from "zod";
+import { z as z33 } from "zod";
 
 // server/features/calculations/calculations-repository.ts
 init_schema();
 init_database();
-import { eq as eq29 } from "drizzle-orm";
+import { eq as eq47 } from "drizzle-orm";
+
+// server/features/setup/itcmd-repository.ts
+init_schema();
+init_database();
+import { eq as eq46, sql as sql7 } from "drizzle-orm";
+
+// shared/domain/itcmd-seed-part-a.ts
+var ITCMD_BASELINE_PART_A = {
+  AC: [
+    { uf: "AC", bracketOrder: 1, limitValue: 5e4, rate: 0 },
+    { uf: "AC", bracketOrder: 2, limitValue: 15e5, rate: 4 },
+    { uf: "AC", bracketOrder: 3, limitValue: 25e5, rate: 5 },
+    { uf: "AC", bracketOrder: 4, limitValue: 35e5, rate: 6 },
+    { uf: "AC", bracketOrder: 5, limitValue: 999999999, rate: 7 }
+  ],
+  AL: [{ uf: "AL", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
+  AM: [
+    { uf: "AM", bracketOrder: 1, limitValue: 4e5, rate: 0 },
+    { uf: "AM", bracketOrder: 2, limitValue: 2e6, rate: 2 },
+    { uf: "AM", bracketOrder: 3, limitValue: 6e6, rate: 3 },
+    { uf: "AM", bracketOrder: 4, limitValue: 999999999, rate: 4 }
+  ],
+  AP: [
+    { uf: "AP", bracketOrder: 1, limitValue: 5e3, rate: 2, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
+    { uf: "AP", bracketOrder: 2, limitValue: 5e4, rate: 3, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
+    { uf: "AP", bracketOrder: 3, limitValue: 1e5, rate: 4, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
+    { uf: "AP", bracketOrder: 4, limitValue: 2e5, rate: 5, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
+    { uf: "AP", bracketOrder: 5, limitValue: 999999999, rate: 6, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 }
+  ],
+  BA: [
+    { uf: "BA", bracketOrder: 1, limitValue: 1e5, rate: 0 },
+    { uf: "BA", bracketOrder: 2, limitValue: 2e5, rate: 4 },
+    { uf: "BA", bracketOrder: 3, limitValue: 3e5, rate: 6 },
+    { uf: "BA", bracketOrder: 4, limitValue: 999999999, rate: 8 }
+  ],
+  CE: [
+    { uf: "CE", bracketOrder: 1, limitValue: 7e3, rate: 0, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
+    { uf: "CE", bracketOrder: 2, limitValue: 1e4, rate: 2, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
+    { uf: "CE", bracketOrder: 3, limitValue: 2e4, rate: 4, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
+    { uf: "CE", bracketOrder: 4, limitValue: 4e4, rate: 6, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
+    { uf: "CE", bracketOrder: 5, limitValue: 999999999, rate: 8, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 }
+  ],
+  DF: [
+    { uf: "DF", bracketOrder: 1, limitValue: 157831494e-2, rate: 4 },
+    { uf: "DF", bracketOrder: 2, limitValue: 315662987e-2, rate: 5 },
+    { uf: "DF", bracketOrder: 3, limitValue: 999999999, rate: 6 }
+  ],
+  ES: [{ uf: "ES", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
+  GO: [
+    { uf: "GO", bracketOrder: 1, limitValue: 25e3, rate: 2 },
+    { uf: "GO", bracketOrder: 2, limitValue: 2e5, rate: 4 },
+    { uf: "GO", bracketOrder: 3, limitValue: 6e5, rate: 6 },
+    { uf: "GO", bracketOrder: 4, limitValue: 999999999, rate: 8 }
+  ],
+  MA: [
+    { uf: "MA", bracketOrder: 1, limitValue: 48576, rate: 0 },
+    { uf: "MA", bracketOrder: 2, limitValue: 3e5, rate: 3 },
+    { uf: "MA", bracketOrder: 3, limitValue: 6e5, rate: 4 },
+    { uf: "MA", bracketOrder: 4, limitValue: 9e5, rate: 5 },
+    { uf: "MA", bracketOrder: 5, limitValue: 12e5, rate: 6 },
+    { uf: "MA", bracketOrder: 6, limitValue: 999999999, rate: 7 }
+  ],
+  MG: [{ uf: "MG", bracketOrder: 1, limitValue: 999999999, rate: 5 }],
+  MS: [
+    { uf: "MS", bracketOrder: 1, limitValue: 1e5, rate: 0 },
+    { uf: "MS", bracketOrder: 2, limitValue: 999999999, rate: 6 }
+  ]
+};
+
+// shared/domain/itcmd-seed-part-b.ts
+var ITCMD_BASELINE_PART_B = {
+  MT: [
+    { uf: "MT", bracketOrder: 1, limitValue: 1500, rate: 0, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
+    { uf: "MT", bracketOrder: 2, limitValue: 4e3, rate: 2, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
+    { uf: "MT", bracketOrder: 3, limitValue: 8e3, rate: 4, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
+    { uf: "MT", bracketOrder: 4, limitValue: 16e3, rate: 6, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
+    { uf: "MT", bracketOrder: 5, limitValue: 999999999, rate: 8, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 }
+  ],
+  PA: [
+    { uf: "PA", bracketOrder: 1, limitValue: 15e3, rate: 2, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
+    { uf: "PA", bracketOrder: 2, limitValue: 5e4, rate: 3, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
+    { uf: "PA", bracketOrder: 3, limitValue: 15e4, rate: 4, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
+    { uf: "PA", bracketOrder: 4, limitValue: 35e4, rate: 5, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
+    { uf: "PA", bracketOrder: 5, limitValue: 999999999, rate: 6, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 }
+  ],
+  PB: [
+    { uf: "PB", bracketOrder: 1, limitValue: 125e3, rate: 2 },
+    { uf: "PB", bracketOrder: 2, limitValue: 4e5, rate: 4 },
+    { uf: "PB", bracketOrder: 3, limitValue: 1e6, rate: 6 },
+    { uf: "PB", bracketOrder: 4, limitValue: 999999999, rate: 8 }
+  ],
+  PE: [
+    { uf: "PE", bracketOrder: 1, limitValue: 5e4, rate: 0 },
+    { uf: "PE", bracketOrder: 2, limitValue: 317412.45, rate: 2 },
+    { uf: "PE", bracketOrder: 3, limitValue: 476118.68, rate: 4 },
+    { uf: "PE", bracketOrder: 4, limitValue: 634824.91, rate: 6 },
+    { uf: "PE", bracketOrder: 5, limitValue: 999999999, rate: 8 }
+  ],
+  PI: [
+    { uf: "PI", bracketOrder: 1, limitValue: 1e4, rate: 2, indexedUnitName: "UPF-PI", indexedUnitValue: 4.74 },
+    { uf: "PI", bracketOrder: 2, limitValue: 15e4, rate: 4, indexedUnitName: "UPF-PI", indexedUnitValue: 4.74 },
+    { uf: "PI", bracketOrder: 3, limitValue: 999999999, rate: 6, indexedUnitName: "UPF-PI", indexedUnitValue: 4.74 }
+  ],
+  PR: [{ uf: "PR", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
+  RJ: [
+    { uf: "RJ", bracketOrder: 1, limitValue: 7e4, rate: 4, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
+    { uf: "RJ", bracketOrder: 2, limitValue: 1e5, rate: 4.5, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
+    { uf: "RJ", bracketOrder: 3, limitValue: 2e5, rate: 5, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
+    { uf: "RJ", bracketOrder: 4, limitValue: 3e5, rate: 6, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
+    { uf: "RJ", bracketOrder: 5, limitValue: 4e5, rate: 7, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
+    { uf: "RJ", bracketOrder: 6, limitValue: 999999999, rate: 8, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 }
+  ],
+  RN: [
+    { uf: "RN", bracketOrder: 1, limitValue: 5e5, rate: 3 },
+    { uf: "RN", bracketOrder: 2, limitValue: 1e6, rate: 4 },
+    { uf: "RN", bracketOrder: 3, limitValue: 3e6, rate: 5 },
+    { uf: "RN", bracketOrder: 4, limitValue: 999999999, rate: 6 }
+  ],
+  RO: [
+    { uf: "RO", bracketOrder: 1, limitValue: 1250, rate: 2, indexedUnitName: "UPF", indexedUnitValue: 119.14 },
+    { uf: "RO", bracketOrder: 2, limitValue: 6170, rate: 3, indexedUnitName: "UPF", indexedUnitValue: 119.14 },
+    { uf: "RO", bracketOrder: 3, limitValue: 999999999, rate: 4, indexedUnitName: "UPF", indexedUnitValue: 119.14 }
+  ],
+  RR: [{ uf: "RR", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
+  RS: [
+    { uf: "RS", bracketOrder: 1, limitValue: 2e3, rate: 0, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
+    { uf: "RS", bracketOrder: 2, limitValue: 1e4, rate: 3, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
+    { uf: "RS", bracketOrder: 3, limitValue: 3e4, rate: 4, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
+    { uf: "RS", bracketOrder: 4, limitValue: 5e4, rate: 5, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
+    { uf: "RS", bracketOrder: 5, limitValue: 999999999, rate: 6, indexedUnitName: "UPF", indexedUnitValue: 27.13 }
+  ],
+  SC: [
+    { uf: "SC", bracketOrder: 1, limitValue: 2e4, rate: 1 },
+    { uf: "SC", bracketOrder: 2, limitValue: 5e4, rate: 3 },
+    { uf: "SC", bracketOrder: 3, limitValue: 15e4, rate: 5 },
+    { uf: "SC", bracketOrder: 4, limitValue: 999999999, rate: 7 }
+  ],
+  SE: [
+    { uf: "SE", bracketOrder: 1, limitValue: 500, rate: 0, indexedUnitName: "UFP", indexedUnitValue: 72.61 },
+    { uf: "SE", bracketOrder: 2, limitValue: 2417, rate: 3, indexedUnitName: "UFP", indexedUnitValue: 72.61 },
+    { uf: "SE", bracketOrder: 3, limitValue: 12086, rate: 6, indexedUnitName: "UFP", indexedUnitValue: 72.61 },
+    { uf: "SE", bracketOrder: 4, limitValue: 999999999, rate: 8, indexedUnitName: "UFP", indexedUnitValue: 72.61 }
+  ],
+  SP: [{ uf: "SP", bracketOrder: 1, limitValue: 999999999, rate: 4, indexedUnitName: "UFESP", indexedUnitValue: 35.36 }],
+  TO: [
+    { uf: "TO", bracketOrder: 1, limitValue: 25e3, rate: 0 },
+    { uf: "TO", bracketOrder: 2, limitValue: 1e5, rate: 2 },
+    { uf: "TO", bracketOrder: 3, limitValue: 5e5, rate: 4 },
+    { uf: "TO", bracketOrder: 4, limitValue: 2e6, rate: 6 },
+    { uf: "TO", bracketOrder: 5, limitValue: 999999999, rate: 8 }
+  ]
+};
+
+// shared/domain/itcmd-seed-data.ts
+var DEFAULT_ITCMD_BASELINE = {
+  ...ITCMD_BASELINE_PART_A,
+  ...ITCMD_BASELINE_PART_B
+};
+function getBaselineBracketsForUf(uf) {
+  const norm = uf.trim().toUpperCase();
+  if (DEFAULT_ITCMD_BASELINE[norm]) {
+    return DEFAULT_ITCMD_BASELINE[norm];
+  }
+  return [{ uf: norm, bracketOrder: 1, limitValue: 999999999, rate: 4 }];
+}
+
+// server/features/setup/itcmd-repository.ts
+async function ensureItcmdTable() {
+  try {
+    const db = await requireDatabase();
+    await db.execute(sql7`
+      CREATE TABLE IF NOT EXISTS "itcmdBrackets" (
+        "id" varchar(36) PRIMARY KEY NOT NULL,
+        "uf" varchar(2) NOT NULL,
+        "bracketOrder" integer NOT NULL,
+        "limitValue" numeric(15, 2) NOT NULL,
+        "rate" numeric(6, 4) NOT NULL,
+        "accumulatedTax" numeric(15, 2) DEFAULT 0.00 NOT NULL,
+        "deductionValue" numeric(15, 2) DEFAULT 0.00 NOT NULL,
+        "indexedUnitName" varchar(30),
+        "indexedUnitValue" numeric(10, 4),
+        "updatedAt" timestamp DEFAULT now() NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS "itcmd_brackets_uf_idx" ON "itcmdBrackets" ("uf");
+    `);
+  } catch {
+  }
+}
+async function getBracketsByUf(uf) {
+  const normUf = uf.trim().toUpperCase();
+  try {
+    const db = await requireDatabase();
+    const rows = await db.select().from(itcmdBrackets).where(eq46(itcmdBrackets.uf, normUf));
+    if (!rows || rows.length === 0) {
+      return getBaselineBracketsForUf(normUf);
+    }
+    return rows.map((row) => ({
+      id: row.id,
+      uf: row.uf,
+      bracketOrder: row.bracketOrder,
+      limitValue: Number(row.limitValue),
+      rate: Number(row.rate),
+      accumulatedTax: Number(row.accumulatedTax || 0),
+      deductionValue: Number(row.deductionValue || 0),
+      indexedUnitName: row.indexedUnitName,
+      indexedUnitValue: row.indexedUnitValue ? Number(row.indexedUnitValue) : null
+    }));
+  } catch {
+    await ensureItcmdTable();
+    return getBaselineBracketsForUf(normUf);
+  }
+}
+async function saveUfPolicy(uf, brackets) {
+  const normUf = uf.trim().toUpperCase();
+  await ensureItcmdTable();
+  const db = await requireDatabase();
+  await db.transaction(async (tx) => {
+    await tx.delete(itcmdBrackets).where(eq46(itcmdBrackets.uf, normUf));
+    if (brackets.length > 0) {
+      await tx.insert(itcmdBrackets).values(
+        brackets.map((bracket, idx) => ({
+          id: createId(),
+          uf: normUf,
+          bracketOrder: idx + 1,
+          limitValue: String(bracket.limitValue),
+          rate: String(bracket.rate),
+          accumulatedTax: String(bracket.accumulatedTax || 0),
+          deductionValue: String(bracket.deductionValue || 0),
+          indexedUnitName: bracket.indexedUnitName ?? null,
+          indexedUnitValue: bracket.indexedUnitValue ? String(bracket.indexedUnitValue) : null,
+          updatedAt: /* @__PURE__ */ new Date()
+        }))
+      );
+    }
+  });
+  return getBracketsByUf(normUf);
+}
+
+// server/features/calculations/calculations-repository.ts
 async function listFamilyPropertyOwners(familyId) {
   const db = await requireDatabase();
   return db.select({
@@ -6505,7 +6470,7 @@ async function listFamilyPropertyOwners(familyId) {
     personId: propertyOwners.personId,
     companyId: propertyOwners.companyId,
     ownershipPercentage: propertyOwners.ownershipPercentage
-  }).from(propertyOwners).innerJoin(properties, eq29(properties.id, propertyOwners.propertyId)).where(eq29(properties.familyId, familyId));
+  }).from(propertyOwners).innerJoin(properties, eq47(properties.id, propertyOwners.propertyId)).where(eq47(properties.familyId, familyId));
 }
 async function listFamilyCompanyShares(familyId) {
   const db = await requireDatabase();
@@ -6513,7 +6478,15 @@ async function listFamilyCompanyShares(familyId) {
     companyId: companyStakeholders.companyId,
     personId: companyStakeholders.personId,
     percentage: companyStakeholders.percentage
-  }).from(companyStakeholders).innerJoin(companies, eq29(companies.id, companyStakeholders.companyId)).where(eq29(companies.familyId, familyId));
+  }).from(companyStakeholders).innerJoin(companies, eq47(companies.id, companyStakeholders.companyId)).where(eq47(companies.familyId, familyId));
+}
+async function loadItcmdBracketsByUf(ufs) {
+  const normalized = ufs.map((uf) => uf?.trim().toUpperCase()).filter((uf) => Boolean(uf));
+  const uniqueUfs = Array.from(/* @__PURE__ */ new Set(["SP", ...normalized]));
+  const entries2 = await Promise.all(
+    uniqueUfs.map(async (uf) => [uf, await getBracketsByUf(uf)])
+  );
+  return Object.fromEntries(entries2);
 }
 async function getFamilyCalculationsData(familyId) {
   const [people2, propertyRows, owners, companyRows, shares, assets] = await Promise.all([
@@ -6523,6 +6496,10 @@ async function getFamilyCalculationsData(familyId) {
     listCompanyRecords(familyId),
     listFamilyCompanyShares(familyId),
     listAssetRecords(familyId)
+  ]);
+  const itcmdBracketsByUf = await loadItcmdBracketsByUf([
+    ...people2.map((person) => person.uf),
+    ...propertyRows.map((property) => property.uf)
   ]);
   return {
     people: people2.map((person) => ({
@@ -6536,21 +6513,22 @@ async function getFamilyCalculationsData(familyId) {
     owners,
     companies: companyRows,
     shares: shares.filter((share) => share.personId !== null),
-    assets
+    assets,
+    itcmdBracketsByUf
   };
 }
 
 // server/features/calculations/calculations-router.ts
 var calculationsRouter = router({
   /** Base dos cálculos patrimoniais e tributários do projeto (aba «Cálculos»). */
-  getData: protectedProcedure.input(z30.object({ familyId: z30.string() })).query(async ({ ctx, input }) => {
+  getData: protectedProcedure.input(z33.object({ familyId: z33.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyCalculationsData(input.familyId);
   })
 });
 
 // server/features/address/address-router.ts
-import { z as z31 } from "zod";
+import { z as z34 } from "zod";
 
 // server/features/address/viacep-client.ts
 var TIMEOUT_MS = 4e3;
@@ -6573,15 +6551,15 @@ async function fetchFromViaCep(cleanCep) {
     const url = `https://viacep.com.br/ws/${cleanCep}/json/`;
     const response = await fetchWithTimeout(url, TIMEOUT_MS);
     if (!response.ok) return null;
-    const data = await response.json();
-    if (data.erro === true || data.erro === "true") return null;
+    const payload = await response.json();
+    if (payload.erro === true || payload.erro === "true") return null;
     return {
       cep: cleanCep,
-      street: (data.logradouro ?? "").trim(),
-      complement: (data.complemento ?? "").trim(),
-      district: (data.bairro ?? "").trim(),
-      city: (data.localidade ?? "").trim(),
-      uf: (data.uf ?? "").trim().toUpperCase(),
+      street: (payload.logradouro ?? "").trim(),
+      complement: (payload.complemento ?? "").trim(),
+      district: (payload.bairro ?? "").trim(),
+      city: (payload.localidade ?? "").trim(),
+      uf: (payload.uf ?? "").trim().toUpperCase(),
       source: "VIACEP"
     };
   } catch {
@@ -6593,14 +6571,14 @@ async function fetchFromBrasilApi(cleanCep) {
     const url = `https://brasilapi.com.br/api/cep/v1/${cleanCep}`;
     const response = await fetchWithTimeout(url, TIMEOUT_MS, { "User-Agent": USER_AGENT });
     if (!response.ok) return null;
-    const data = await response.json();
+    const payload = await response.json();
     return {
       cep: cleanCep,
-      street: (data.street ?? "").trim(),
+      street: (payload.street ?? "").trim(),
       complement: "",
-      district: (data.neighborhood ?? "").trim(),
-      city: (data.city ?? "").trim(),
-      uf: (data.state ?? "").trim().toUpperCase(),
+      district: (payload.neighborhood ?? "").trim(),
+      city: (payload.city ?? "").trim(),
+      uf: (payload.state ?? "").trim().toUpperCase(),
       source: "BRASILAPI"
     };
   } catch {
@@ -6617,7 +6595,7 @@ async function lookupAddressByCep(rawCep) {
 
 // server/features/address/address-router.ts
 var addressRouter = router({
-  lookupCep: protectedProcedure.input(z31.object({ cep: z31.string().min(1, "Informe o CEP.") })).query(async ({ input }) => {
+  lookupCep: protectedProcedure.input(z34.object({ cep: z34.string().min(1, "Informe o CEP.") })).query(async ({ input }) => {
     return lookupAddressByCep(input.cep);
   })
 });
@@ -6628,7 +6606,7 @@ import { TRPCError as TRPCError6 } from "@trpc/server";
 // server/features/birthdays/birthday-repository.ts
 init_schema();
 init_database();
-import { asc as asc2, eq as eq30 } from "drizzle-orm";
+import { asc as asc2, eq as eq48 } from "drizzle-orm";
 async function listProjectBirthdays() {
   try {
     const db = await requireDatabase();
@@ -6638,7 +6616,7 @@ async function listProjectBirthdays() {
       birthDate: people.birthDate,
       vinculo: people.vinculo,
       projectName: families.name
-    }).from(people).leftJoin(families, eq30(people.familyId, families.id)).orderBy(asc2(people.fullName));
+    }).from(people).leftJoin(families, eq48(people.familyId, families.id)).orderBy(asc2(people.fullName));
   } catch (cause) {
     throw new Error("N\xE3o foi poss\xEDvel consultar os anivers\xE1rios dos projetos.", {
       cause
@@ -6660,325 +6638,74 @@ var birthdayRouter = router({
 });
 
 // server/features/setup/itcmd-router.ts
-import { z as z32 } from "zod";
-
-// server/features/setup/itcmd-repository.ts
-init_schema();
-init_database();
-import { eq as eq31, sql as sql6 } from "drizzle-orm";
-
-// shared/domain/itcmd-seed-data.ts
-var DEFAULT_ITCMD_BASELINE = {
-  // AC - Acre
-  AC: [
-    { uf: "AC", bracketOrder: 1, limitValue: 5e4, rate: 0 },
-    { uf: "AC", bracketOrder: 2, limitValue: 15e5, rate: 4 },
-    { uf: "AC", bracketOrder: 3, limitValue: 25e5, rate: 5 },
-    { uf: "AC", bracketOrder: 4, limitValue: 35e5, rate: 6 },
-    { uf: "AC", bracketOrder: 5, limitValue: 999999999, rate: 7 }
-  ],
-  // AL - Alagoas (4% fixo)
-  AL: [{ uf: "AL", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
-  // AM - Amazonas
-  AM: [
-    { uf: "AM", bracketOrder: 1, limitValue: 4e5, rate: 0 },
-    { uf: "AM", bracketOrder: 2, limitValue: 2e6, rate: 2 },
-    { uf: "AM", bracketOrder: 3, limitValue: 6e6, rate: 3 },
-    { uf: "AM", bracketOrder: 4, limitValue: 999999999, rate: 4 }
-  ],
-  // AP - Amapá (UPF = 4.6802)
-  AP: [
-    { uf: "AP", bracketOrder: 1, limitValue: 5e3, rate: 2, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
-    { uf: "AP", bracketOrder: 2, limitValue: 5e4, rate: 3, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
-    { uf: "AP", bracketOrder: 3, limitValue: 1e5, rate: 4, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
-    { uf: "AP", bracketOrder: 4, limitValue: 2e5, rate: 5, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 },
-    { uf: "AP", bracketOrder: 5, limitValue: 999999999, rate: 6, indexedUnitName: "UPF-AP", indexedUnitValue: 4.6802 }
-  ],
-  // BA - Bahia
-  BA: [
-    { uf: "BA", bracketOrder: 1, limitValue: 1e5, rate: 0 },
-    { uf: "BA", bracketOrder: 2, limitValue: 2e5, rate: 4 },
-    { uf: "BA", bracketOrder: 3, limitValue: 3e5, rate: 6 },
-    { uf: "BA", bracketOrder: 4, limitValue: 999999999, rate: 8 }
-  ],
-  // CE - Ceará (Ufirce = 6.02969)
-  CE: [
-    { uf: "CE", bracketOrder: 1, limitValue: 7e3, rate: 0, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
-    { uf: "CE", bracketOrder: 2, limitValue: 1e4, rate: 2, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
-    { uf: "CE", bracketOrder: 3, limitValue: 2e4, rate: 4, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
-    { uf: "CE", bracketOrder: 4, limitValue: 4e4, rate: 6, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 },
-    { uf: "CE", bracketOrder: 5, limitValue: 999999999, rate: 8, indexedUnitName: "Ufirce", indexedUnitValue: 6.02969 }
-  ],
-  // DF - Distrito Federal
-  DF: [
-    { uf: "DF", bracketOrder: 1, limitValue: 157831494e-2, rate: 4 },
-    { uf: "DF", bracketOrder: 2, limitValue: 315662987e-2, rate: 5 },
-    { uf: "DF", bracketOrder: 3, limitValue: 999999999, rate: 6 }
-  ],
-  // ES - Espírito Santo (4% fixo)
-  ES: [{ uf: "ES", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
-  // GO - Goiás
-  GO: [
-    { uf: "GO", bracketOrder: 1, limitValue: 25e3, rate: 2 },
-    { uf: "GO", bracketOrder: 2, limitValue: 2e5, rate: 4 },
-    { uf: "GO", bracketOrder: 3, limitValue: 6e5, rate: 6 },
-    { uf: "GO", bracketOrder: 4, limitValue: 999999999, rate: 8 }
-  ],
-  // MA - Maranhão
-  MA: [
-    { uf: "MA", bracketOrder: 1, limitValue: 48576, rate: 0 },
-    { uf: "MA", bracketOrder: 2, limitValue: 3e5, rate: 3 },
-    { uf: "MA", bracketOrder: 3, limitValue: 6e5, rate: 4 },
-    { uf: "MA", bracketOrder: 4, limitValue: 9e5, rate: 5 },
-    { uf: "MA", bracketOrder: 5, limitValue: 12e5, rate: 6 },
-    { uf: "MA", bracketOrder: 6, limitValue: 999999999, rate: 7 }
-  ],
-  // MG - Minas Gerais (5% fixo)
-  MG: [{ uf: "MG", bracketOrder: 1, limitValue: 999999999, rate: 5 }],
-  // MS - Mato Grosso do Sul (isento até 100k, 6% acima)
-  MS: [
-    { uf: "MS", bracketOrder: 1, limitValue: 1e5, rate: 0 },
-    { uf: "MS", bracketOrder: 2, limitValue: 999999999, rate: 6 }
-  ],
-  // MT - Mato Grosso (UPF = 250.83 - atualização mensal)
-  MT: [
-    { uf: "MT", bracketOrder: 1, limitValue: 1500, rate: 0, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
-    { uf: "MT", bracketOrder: 2, limitValue: 4e3, rate: 2, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
-    { uf: "MT", bracketOrder: 3, limitValue: 8e3, rate: 4, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
-    { uf: "MT", bracketOrder: 4, limitValue: 16e3, rate: 6, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 },
-    { uf: "MT", bracketOrder: 5, limitValue: 999999999, rate: 8, indexedUnitName: "UPF-MT", indexedUnitValue: 250.83 }
-  ],
-  // PA - Pará (UPF-PA = 4.8013)
-  PA: [
-    { uf: "PA", bracketOrder: 1, limitValue: 15e3, rate: 2, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
-    { uf: "PA", bracketOrder: 2, limitValue: 5e4, rate: 3, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
-    { uf: "PA", bracketOrder: 3, limitValue: 15e4, rate: 4, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
-    { uf: "PA", bracketOrder: 4, limitValue: 35e4, rate: 5, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 },
-    { uf: "PA", bracketOrder: 5, limitValue: 999999999, rate: 6, indexedUnitName: "UPF-PA", indexedUnitValue: 4.8013 }
-  ],
-  // PB - Paraíba
-  PB: [
-    { uf: "PB", bracketOrder: 1, limitValue: 125e3, rate: 2 },
-    { uf: "PB", bracketOrder: 2, limitValue: 4e5, rate: 4 },
-    { uf: "PB", bracketOrder: 3, limitValue: 1e6, rate: 6 },
-    { uf: "PB", bracketOrder: 4, limitValue: 999999999, rate: 8 }
-  ],
-  // PE - Pernambuco
-  PE: [
-    { uf: "PE", bracketOrder: 1, limitValue: 5e4, rate: 0 },
-    { uf: "PE", bracketOrder: 2, limitValue: 317412.45, rate: 2 },
-    { uf: "PE", bracketOrder: 3, limitValue: 476118.68, rate: 4 },
-    { uf: "PE", bracketOrder: 4, limitValue: 634824.91, rate: 6 },
-    { uf: "PE", bracketOrder: 5, limitValue: 999999999, rate: 8 }
-  ],
-  // PI - Piauí (UPF-PI = 4.74)
-  PI: [
-    { uf: "PI", bracketOrder: 1, limitValue: 1e4, rate: 2, indexedUnitName: "UPF-PI", indexedUnitValue: 4.74 },
-    { uf: "PI", bracketOrder: 2, limitValue: 15e4, rate: 4, indexedUnitName: "UPF-PI", indexedUnitValue: 4.74 },
-    { uf: "PI", bracketOrder: 3, limitValue: 999999999, rate: 6, indexedUnitName: "UPF-PI", indexedUnitValue: 4.74 }
-  ],
-  // PR - Paraná (4% fixo)
-  PR: [{ uf: "PR", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
-  // RJ - Rio de Janeiro (UFIR-RJ = 4.7508)
-  RJ: [
-    { uf: "RJ", bracketOrder: 1, limitValue: 7e4, rate: 4, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
-    { uf: "RJ", bracketOrder: 2, limitValue: 1e5, rate: 4.5, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
-    { uf: "RJ", bracketOrder: 3, limitValue: 2e5, rate: 5, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
-    { uf: "RJ", bracketOrder: 4, limitValue: 3e5, rate: 6, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
-    { uf: "RJ", bracketOrder: 5, limitValue: 4e5, rate: 7, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 },
-    { uf: "RJ", bracketOrder: 6, limitValue: 999999999, rate: 8, indexedUnitName: "UFIR-RJ", indexedUnitValue: 4.7508 }
-  ],
-  // RN - Rio Grande do Norte
-  RN: [
-    { uf: "RN", bracketOrder: 1, limitValue: 5e5, rate: 3 },
-    { uf: "RN", bracketOrder: 2, limitValue: 1e6, rate: 4 },
-    { uf: "RN", bracketOrder: 3, limitValue: 3e6, rate: 5 },
-    { uf: "RN", bracketOrder: 4, limitValue: 999999999, rate: 6 }
-  ],
-  // RO - Rondônia (UPF = 119.14)
-  RO: [
-    { uf: "RO", bracketOrder: 1, limitValue: 1250, rate: 2, indexedUnitName: "UPF", indexedUnitValue: 119.14 },
-    { uf: "RO", bracketOrder: 2, limitValue: 6170, rate: 3, indexedUnitName: "UPF", indexedUnitValue: 119.14 },
-    { uf: "RO", bracketOrder: 3, limitValue: 999999999, rate: 4, indexedUnitName: "UPF", indexedUnitValue: 119.14 }
-  ],
-  // RR - Roraima (4% fixo)
-  RR: [{ uf: "RR", bracketOrder: 1, limitValue: 999999999, rate: 4 }],
-  // RS - Rio Grande do Sul (UPF = 27.13)
-  RS: [
-    { uf: "RS", bracketOrder: 1, limitValue: 2e3, rate: 0, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
-    { uf: "RS", bracketOrder: 2, limitValue: 1e4, rate: 3, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
-    { uf: "RS", bracketOrder: 3, limitValue: 3e4, rate: 4, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
-    { uf: "RS", bracketOrder: 4, limitValue: 5e4, rate: 5, indexedUnitName: "UPF", indexedUnitValue: 27.13 },
-    { uf: "RS", bracketOrder: 5, limitValue: 999999999, rate: 6, indexedUnitName: "UPF", indexedUnitValue: 27.13 }
-  ],
-  // SC - Santa Catarina
-  SC: [
-    { uf: "SC", bracketOrder: 1, limitValue: 2e4, rate: 1 },
-    { uf: "SC", bracketOrder: 2, limitValue: 5e4, rate: 3 },
-    { uf: "SC", bracketOrder: 3, limitValue: 15e4, rate: 5 },
-    { uf: "SC", bracketOrder: 4, limitValue: 999999999, rate: 7 }
-  ],
-  // SE - Sergipe (UFP = 72.61 - atualização mensal)
-  SE: [
-    { uf: "SE", bracketOrder: 1, limitValue: 500, rate: 0, indexedUnitName: "UFP", indexedUnitValue: 72.61 },
-    { uf: "SE", bracketOrder: 2, limitValue: 2417, rate: 3, indexedUnitName: "UFP", indexedUnitValue: 72.61 },
-    { uf: "SE", bracketOrder: 3, limitValue: 12086, rate: 6, indexedUnitName: "UFP", indexedUnitValue: 72.61 },
-    { uf: "SE", bracketOrder: 4, limitValue: 999999999, rate: 8, indexedUnitName: "UFP", indexedUnitValue: 72.61 }
-  ],
-  // SP - São Paulo (4% fixo)
-  SP: [{ uf: "SP", bracketOrder: 1, limitValue: 999999999, rate: 4, indexedUnitName: "UFESP", indexedUnitValue: 35.36 }],
-  // TO - Tocantins
-  TO: [
-    { uf: "TO", bracketOrder: 1, limitValue: 25e3, rate: 0 },
-    { uf: "TO", bracketOrder: 2, limitValue: 1e5, rate: 2 },
-    { uf: "TO", bracketOrder: 3, limitValue: 5e5, rate: 4 },
-    { uf: "TO", bracketOrder: 4, limitValue: 2e6, rate: 6 },
-    { uf: "TO", bracketOrder: 5, limitValue: 999999999, rate: 8 }
-  ]
-};
-function getBaselineBracketsForUf(uf) {
-  const norm = uf.trim().toUpperCase();
-  if (DEFAULT_ITCMD_BASELINE[norm]) {
-    return DEFAULT_ITCMD_BASELINE[norm];
-  }
-  return [{ uf: norm, bracketOrder: 1, limitValue: 999999999, rate: 4 }];
-}
-
-// server/features/setup/itcmd-repository.ts
-async function ensureItcmdTable() {
-  try {
-    const db = await requireDatabase();
-    await db.execute(sql6`
-      CREATE TABLE IF NOT EXISTS "itcmdBrackets" (
-        "id" varchar(36) PRIMARY KEY NOT NULL,
-        "uf" varchar(2) NOT NULL,
-        "bracketOrder" integer NOT NULL,
-        "limitValue" numeric(15, 2) NOT NULL,
-        "rate" numeric(6, 4) NOT NULL,
-        "accumulatedTax" numeric(15, 2) DEFAULT 0.00 NOT NULL,
-        "deductionValue" numeric(15, 2) DEFAULT 0.00 NOT NULL,
-        "indexedUnitName" varchar(30),
-        "indexedUnitValue" numeric(10, 4),
-        "updatedAt" timestamp DEFAULT now() NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS "itcmd_brackets_uf_idx" ON "itcmdBrackets" ("uf");
-    `);
-  } catch {
-  }
-}
-async function getBracketsByUf(uf) {
-  const normUf = uf.trim().toUpperCase();
-  try {
-    const db = await requireDatabase();
-    const rows = await db.select().from(itcmdBrackets).where(eq31(itcmdBrackets.uf, normUf));
-    if (!rows || rows.length === 0) {
-      return getBaselineBracketsForUf(normUf);
-    }
-    return rows.map((r) => ({
-      id: r.id,
-      uf: r.uf,
-      bracketOrder: r.bracketOrder,
-      limitValue: Number(r.limitValue),
-      rate: Number(r.rate),
-      accumulatedTax: Number(r.accumulatedTax || 0),
-      deductionValue: Number(r.deductionValue || 0),
-      indexedUnitName: r.indexedUnitName,
-      indexedUnitValue: r.indexedUnitValue ? Number(r.indexedUnitValue) : null
-    }));
-  } catch {
-    await ensureItcmdTable();
-    return getBaselineBracketsForUf(normUf);
-  }
-}
-async function saveUfPolicy(uf, brackets) {
-  const normUf = uf.trim().toUpperCase();
-  await ensureItcmdTable();
-  const db = await requireDatabase();
-  await db.transaction(async (tx) => {
-    await tx.delete(itcmdBrackets).where(eq31(itcmdBrackets.uf, normUf));
-    if (brackets.length > 0) {
-      await tx.insert(itcmdBrackets).values(
-        brackets.map((b, idx) => ({
-          id: createId(),
-          uf: normUf,
-          bracketOrder: idx + 1,
-          limitValue: String(b.limitValue),
-          rate: String(b.rate),
-          accumulatedTax: String(b.accumulatedTax || 0),
-          deductionValue: String(b.deductionValue || 0),
-          indexedUnitName: b.indexedUnitName ?? null,
-          indexedUnitValue: b.indexedUnitValue ? String(b.indexedUnitValue) : null,
-          updatedAt: /* @__PURE__ */ new Date()
-        }))
-      );
-    }
-  });
-  return getBracketsByUf(normUf);
-}
+import { z as z35 } from "zod";
 
 // shared/domain/itcmd-engine.ts
-var round23 = (val) => Math.round((val + Number.EPSILON) * 100) / 100;
 function convertIndexedLimits(brackets) {
-  return brackets.map((b) => {
-    const unitVal = Number(b.indexedUnitValue);
-    if (unitVal && unitVal > 0 && b.indexedUnitName) {
+  return brackets.map((bracket) => {
+    const unitVal = Number(bracket.indexedUnitValue);
+    if (unitVal && unitVal > 0 && bracket.indexedUnitName) {
       return {
-        ...b,
-        limitValue: round23(Number(b.limitValue) * unitVal),
-        deductionValue: b.deductionValue ? round23(Number(b.deductionValue) * unitVal) : 0
+        ...bracket,
+        limitValue: round2(Number(bracket.limitValue) * unitVal),
+        deductionValue: bracket.deductionValue ? round2(Number(bracket.deductionValue) * unitVal) : 0
       };
     }
-    return { ...b, limitValue: Number(b.limitValue) };
+    return { ...bracket, limitValue: Number(bracket.limitValue) };
   });
+}
+function normalizeRatePercent(rawRate) {
+  const numRate = Number(rawRate) || 0;
+  return numRate > 0 && numRate <= 0.2 ? round2(numRate * 100) : numRate;
+}
+function evaluateBracketSlice(bracket, isLast, base, remaining, prevLimit) {
+  const limit = Number(bracket.limitValue);
+  const bracketCeiling = isLast && limit <= prevLimit ? Infinity : limit;
+  const sliceCapacity = bracketCeiling - prevLimit;
+  if (remaining <= 0 || sliceCapacity <= 0) {
+    return { slice: null, nextLimit: prevLimit, tax: 0, used: 0 };
+  }
+  const sliceBase = Math.min(remaining, sliceCapacity);
+  const ratePct = normalizeRatePercent(bracket.rate);
+  const tax = round2(sliceBase * ratePct / 100);
+  return {
+    slice: {
+      order: bracket.bracketOrder,
+      fromValue: prevLimit,
+      toValue: bracketCeiling === Infinity ? base : bracketCeiling,
+      sliceBase: round2(sliceBase),
+      rate: ratePct,
+      taxAmount: tax
+    },
+    nextLimit: bracketCeiling,
+    tax,
+    used: sliceBase
+  };
 }
 function calculateItcmdForUf(patrimony, rawBrackets) {
   const base = Math.max(0, Number(patrimony) || 0);
   if (!rawBrackets || rawBrackets.length === 0 || base === 0) {
-    return {
-      uf: rawBrackets[0]?.uf ?? "",
-      patrimonyBase: base,
-      totalTax: 0,
-      effectiveRate: 0,
-      slices: []
-    };
+    return { uf: rawBrackets[0]?.uf ?? "", patrimonyBase: base, totalTax: 0, effectiveRate: 0, slices: [] };
   }
-  const converted = convertIndexedLimits(rawBrackets);
-  const sorted = [...converted].sort((a, b) => a.bracketOrder - b.bracketOrder);
+  const sorted = [...convertIndexedLimits(rawBrackets)].sort((left, right) => left.bracketOrder - right.bracketOrder);
   const slices = [];
   let remaining = base;
   let prevLimit = 0;
   let totalTax = 0;
-  for (let i = 0; i < sorted.length; i++) {
-    const b = sorted[i];
-    const isLast = i === sorted.length - 1;
-    const limit = Number(b.limitValue);
-    const bracketCeiling = isLast && limit <= prevLimit ? Infinity : limit;
-    const sliceCapacity = bracketCeiling - prevLimit;
-    if (remaining > 0 && sliceCapacity > 0) {
-      const sliceBase = Math.min(remaining, sliceCapacity);
-      const numRate = Number(b.rate) || 0;
-      const ratePct = numRate > 0 && numRate <= 0.2 ? round23(numRate * 100) : numRate;
-      const tax = round23(sliceBase * ratePct / 100);
-      slices.push({
-        order: b.bracketOrder,
-        fromValue: prevLimit,
-        toValue: bracketCeiling === Infinity ? base : bracketCeiling,
-        sliceBase: round23(sliceBase),
-        rate: ratePct,
-        taxAmount: tax
-      });
-      totalTax = round23(totalTax + tax);
-      remaining = Math.max(0, remaining - sliceBase);
-      prevLimit = bracketCeiling;
-    }
-  }
-  const effectiveRate = base > 0 ? round23(totalTax / base * 100) : 0;
+  sorted.forEach((bracket, index2) => {
+    const step = evaluateBracketSlice(bracket, index2 === sorted.length - 1, base, remaining, prevLimit);
+    if (!step.slice) return;
+    slices.push(step.slice);
+    totalTax = round2(totalTax + step.tax);
+    remaining = Math.max(0, remaining - step.used);
+    prevLimit = step.nextLimit;
+  });
   const first = rawBrackets[0];
   return {
     uf: first.uf,
-    patrimonyBase: round23(base),
+    patrimonyBase: round2(base),
     totalTax,
-    effectiveRate,
+    effectiveRate: round2(totalTax / base * 100),
     slices,
     indexedUnitName: first.indexedUnitName,
     indexedUnitValue: first.indexedUnitValue ? Number(first.indexedUnitValue) : null
@@ -7015,21 +6742,21 @@ var UFS2 = [
   "SE",
   "TO"
 ];
-var bracketInputSchema = z32.object({
-  bracketOrder: z32.number().int().min(1),
-  limitValue: z32.number().min(0),
-  rate: z32.number().min(0).max(100),
-  accumulatedTax: z32.number().optional().default(0),
-  deductionValue: z32.number().optional().default(0),
-  indexedUnitName: z32.string().nullable().optional(),
-  indexedUnitValue: z32.number().nullable().optional()
+var bracketInputSchema = z35.object({
+  bracketOrder: z35.number().int().min(1),
+  limitValue: z35.number().min(0),
+  rate: z35.number().min(0).max(100),
+  accumulatedTax: z35.number().optional().default(0),
+  deductionValue: z35.number().optional().default(0),
+  indexedUnitName: z35.string().nullable().optional(),
+  indexedUnitValue: z35.number().nullable().optional()
 });
 var itcmdRouter = router({
   listUfs: adminProcedure.query(async () => {
     const list = await Promise.all(
       UFS2.map(async (uf) => {
         const brackets = await getBracketsByUf(uf);
-        const rates = brackets.map((b) => b.rate);
+        const rates = brackets.map((bracket) => bracket.rate);
         return {
           uf,
           bracketCount: brackets.length,
@@ -7042,23 +6769,23 @@ var itcmdRouter = router({
     );
     return list;
   }),
-  getByUf: adminProcedure.input(z32.object({ uf: z32.string().min(2).max(2) })).query(async ({ input }) => {
+  getByUf: adminProcedure.input(z35.object({ uf: z35.string().min(2).max(2) })).query(async ({ input }) => {
     const brackets = await getBracketsByUf(input.uf);
     return { uf: input.uf.toUpperCase(), brackets };
   }),
   updatePolicy: adminProcedure.input(
-    z32.object({
-      uf: z32.string().min(2).max(2),
-      brackets: z32.array(bracketInputSchema)
+    z35.object({
+      uf: z35.string().min(2).max(2),
+      brackets: z35.array(bracketInputSchema)
     })
   ).mutation(async ({ input }) => {
     const updated = await saveUfPolicy(input.uf, input.brackets);
     return { uf: input.uf.toUpperCase(), brackets: updated };
   }),
   calculate: adminProcedure.input(
-    z32.object({
-      uf: z32.string().min(2).max(2),
-      patrimony: z32.number().min(0)
+    z35.object({
+      uf: z35.string().min(2).max(2),
+      patrimony: z35.number().min(0)
     })
   ).query(async ({ input }) => {
     const brackets = await getBracketsByUf(input.uf);
@@ -7072,18 +6799,18 @@ var setupRouter = router({
 });
 
 // server/features/alerts/alerts-router.ts
-import { z as z33 } from "zod";
+import { z as z36 } from "zod";
 var alertsRouter = router({
-  list: protectedProcedure.input(z33.object({ familyId: z33.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z36.object({ familyId: z36.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     const summary = await getProjectAlertSummary(input.familyId);
-    const vermelhos = summary.redCertidoes.map((message, i) => ({
-      id: `red-${i}`,
+    const vermelhos = summary.redCertidoes.map((message, index2) => ({
+      id: `red-${index2}`,
       message,
       action: "Renovar ou justificar em Documentos e Certid\xF5es"
     }));
-    const amarelos = summary.blockers.filter((b) => !summary.redCertidoes.includes(b)).map((message, i) => ({
-      id: `yellow-${i}`,
+    const amarelos = summary.blockers.filter((blocker) => !summary.redCertidoes.includes(blocker)).map((message, index2) => ({
+      id: `yellow-${index2}`,
       message,
       action: "Verificar e resolver"
     }));
@@ -7093,22 +6820,28 @@ var alertsRouter = router({
 
 // server/routers.ts
 var appRouter = router({
-  // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   alerts: alertsRouter,
   address: addressRouter,
   birthdays: birthdayRouter,
   auth: router({
-    me: publicProcedure.query((opts) => opts.ctx.user),
+    me: publicProcedure.query(({ ctx }) => {
+      if (!ctx.user) return null;
+      return {
+        id: ctx.user.id,
+        name: ctx.user.name,
+        email: ctx.user.email,
+        role: ctx.user.role,
+        lastSignedIn: ctx.user.lastSignedIn
+      };
+    }),
     logout: publicProcedure.mutation(async ({ ctx }) => {
+      if (ctx.sessionJti && ctx.user) {
+        await revokeSessionByJti(ctx.sessionJti, "LOGOUT");
+      }
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      if (ctx.sessionJti && ctx.user) {
-        await revokeSession(ctx.sessionJti, ctx.user.id, "LOGOUT");
-      }
-      return {
-        success: true
-      };
+      return { success: true };
     })
   }),
   families: familyRouter,
@@ -7151,6 +6884,7 @@ async function createContext(opts) {
 
 // server/api.ts
 var app = express();
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 app.get(["/health", "/api/health"], (_req, res) => {

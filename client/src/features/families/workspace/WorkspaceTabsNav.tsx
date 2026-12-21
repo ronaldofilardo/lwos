@@ -28,7 +28,7 @@ interface Props {
 
 export function WorkspaceTabsNav({ tabs }: Props) {
   const [pathname] = useLocation();
-  const activeByPath = TABS.find(t => pathname.endsWith(t.value) || pathname === "/");
+  const activeByPath = TABS.find(tab => pathname.endsWith(tab.value) || pathname === "/");
   const defaultValue = activeByPath?.value ?? TABS[0].value;
   return (
     <Tabs defaultValue={defaultValue} className="space-y-6">

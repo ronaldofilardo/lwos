@@ -41,16 +41,16 @@ export async function getBracketsByUf(uf: string): Promise<ItcmdBracketRule[]> {
       return getBaselineBracketsForUf(normUf);
     }
 
-    return rows.map(r => ({
-      id: r.id,
-      uf: r.uf,
-      bracketOrder: r.bracketOrder,
-      limitValue: Number(r.limitValue),
-      rate: Number(r.rate),
-      accumulatedTax: Number(r.accumulatedTax || 0),
-      deductionValue: Number(r.deductionValue || 0),
-      indexedUnitName: r.indexedUnitName,
-      indexedUnitValue: r.indexedUnitValue ? Number(r.indexedUnitValue) : null,
+    return rows.map(row => ({
+      id: row.id,
+      uf: row.uf,
+      bracketOrder: row.bracketOrder,
+      limitValue: Number(row.limitValue),
+      rate: Number(row.rate),
+      accumulatedTax: Number(row.accumulatedTax || 0),
+      deductionValue: Number(row.deductionValue || 0),
+      indexedUnitName: row.indexedUnitName,
+      indexedUnitValue: row.indexedUnitValue ? Number(row.indexedUnitValue) : null,
     }));
   } catch {
     // Auto-cura e fallback gracioso se a migração ainda não rodou no Postgres local
@@ -72,16 +72,16 @@ export async function saveUfPolicy(
 
     if (brackets.length > 0) {
       await tx.insert(itcmdBrackets).values(
-        brackets.map((b, idx) => ({
+        brackets.map((bracket, idx) => ({
           id: createId(),
           uf: normUf,
           bracketOrder: idx + 1,
-          limitValue: String(b.limitValue),
-          rate: String(b.rate),
-          accumulatedTax: String(b.accumulatedTax || 0),
-          deductionValue: String(b.deductionValue || 0),
-          indexedUnitName: b.indexedUnitName ?? null,
-          indexedUnitValue: b.indexedUnitValue ? String(b.indexedUnitValue) : null,
+          limitValue: String(bracket.limitValue),
+          rate: String(bracket.rate),
+          accumulatedTax: String(bracket.accumulatedTax || 0),
+          deductionValue: String(bracket.deductionValue || 0),
+          indexedUnitName: bracket.indexedUnitName ?? null,
+          indexedUnitValue: bracket.indexedUnitValue ? String(bracket.indexedUnitValue) : null,
           updatedAt: new Date(),
         }))
       );

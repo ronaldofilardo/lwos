@@ -1,4 +1,6 @@
+import { logInfo } from "../lib/logger";
+
 export async function notifyOwner({ title, content }: { title: string; content: string }) {
-  console.log("[notifyOwner]", title, content);
+  logInfo("owner.notify", { title, content });
   return true;
 }

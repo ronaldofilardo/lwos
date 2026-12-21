@@ -32,7 +32,7 @@ const pendingLead = {
 };
 
 function mockDb({ lead, guardedRows }: { lead: typeof pendingLead | null; guardedRows: { id: string }[] }) {
-  const selectFromWhere = vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue(lead ? [lead] : []) });
+  const selectFromWhere = vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([lead].filter(Boolean)) });
   const select = vi.fn().mockReturnValue({ from: vi.fn().mockReturnValue({ where: selectFromWhere }) });
   const updateReturning = vi.fn().mockResolvedValue(guardedRows);
   const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });

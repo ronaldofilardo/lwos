@@ -18,7 +18,6 @@ interface DeleteCompanyConfirmDialogProps {
 
 export function DeleteCompanyConfirmDialog({
   company,
-  familyId,
   onClose,
   onConfirm,
   isPending,

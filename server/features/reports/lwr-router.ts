@@ -9,7 +9,7 @@ import { requirePermission } from "../access/authorization";
 import { Permission } from "../../../shared/domain/permissions";
 import { recordAudit } from "../audit/audit-repository";
 import { lwrInputSchema } from "./lwr-types";
-import { withAdvisoryLock, AdvisoryLockKey } from "../../_shared/advisory-lock";
+import { withAdvisoryLock } from "../../_shared/advisory-lock";
 
 export const lwrRouter = router({
   list: protectedProcedure.input(z.object({ familyId: z.string() })).query(async ({ ctx, input }) => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trpc } from "../../lib/trpc";
 import { toast } from "sonner";
 import type { AddressLookupResult } from "../../../../server/features/address/viacep-types";
@@ -7,7 +7,17 @@ export type { AddressLookupResult };
 
 export function useCepLookup() {
   const [loading, setLoading] = useState(false);
-  const utils = trpc.useUtils();
+  const requestIdRef = useRef(0);
+  const mountedRef = useRef(true);
+  const trpcUtils = trpc.useUtils();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, []);
 
   const lookupCep = async (
     rawCep: string,
@@ -16,9 +26,12 @@ export function useCepLookup() {
     const cleanCep = rawCep.replace(/\D/g, "");
     if (cleanCep.length !== 8) return null;
 
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
     setLoading(true);
     try {
-      const address = await utils.address.lookupCep.fetch({ cep: cleanCep });
+      const address = await trpcUtils.address.lookupCep.fetch({ cep: cleanCep });
+      if (!mountedRef.current || requestIdRef.current !== requestId) return null;
       if (!address) {
         toast.info("CEP não localizado. Preencha o endereço manualmente.");
         return null;
@@ -26,10 +39,13 @@ export function useCepLookup() {
       onFound?.(address);
       return address;
     } catch {
+      if (!mountedRef.current || requestIdRef.current !== requestId) return null;
       toast.warning("Não foi possível consultar o CEP automaticamente.");
       return null;
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestIdRef.current === requestId) {
+        setLoading(false);
+      }
     }
   };
 

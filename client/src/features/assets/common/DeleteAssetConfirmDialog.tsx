@@ -12,7 +12,6 @@ interface DeleteAssetConfirmDialogProps {
 
 export function DeleteAssetConfirmDialog({
   asset,
-  familyId,
   onClose,
   onConfirm,
   isPending,

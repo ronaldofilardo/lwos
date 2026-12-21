@@ -7,6 +7,7 @@ import { registerAuthRoutes } from "./auth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { logError, logInfo } from "../lib/logger";
 import { serveStatic, setupVite } from "./vite";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -57,12 +58,12 @@ async function startServer() {
   const port = await findAvailablePort(preferredPort);
 
   if (port !== preferredPort) {
-    console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
+    logInfo("server.port_fallback", { preferredPort, port });
   }
 
   server.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}/`);
+    logInfo("server.started", { url: `http://localhost:${port}/` });
   });
 }
 
-startServer().catch(console.error);
+startServer().catch(error => logError("server.start_failed", { reason: String(error) }));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,14 +18,15 @@ interface Props {
 }
 
 export function ConcludeProjectModal({ familyId, blockers, redCertidoes, open, onOpenChange }: Props) {
+  const justificationId = useId();
   const [justification, setJustification] = useState("");
   const [concludeOpen, setConcludeOpen] = useState(open);
-  const utils = trpc.useUtils();
+  const trpcUtils = trpc.useUtils();
   const conclude = trpc.families.updateStatus.useMutation({
     onSuccess: () => {
-      utils.families.list.invalidate();
-      utils.families.get.invalidate({ familyId });
-      utils.certidoes.summary.invalidate({ familyId });
+      trpcUtils.families.list.invalidate();
+      trpcUtils.families.get.invalidate({ familyId });
+      trpcUtils.certidoes.summary.invalidate({ familyId });
       setConcludeOpen(false);
       setJustification("");
       toast.success("Projeto concluído.");
@@ -34,7 +35,7 @@ export function ConcludeProjectModal({ familyId, blockers, redCertidoes, open, o
   });
 
   return (
-    <Dialog open={concludeOpen} onOpenChange={v => { setConcludeOpen(v); if (!v) onOpenChange(false); }}>
+    <Dialog open={concludeOpen} onOpenChange={nextOpen => { setConcludeOpen(nextOpen); if (!nextOpen) onOpenChange(false); }}>
       <DialogContent className="rounded-2xl border border-lucathi-line bg-card p-5 shadow-sm">
         <DialogHeader>
           <DialogTitle className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Concluir projeto</DialogTitle>
@@ -43,14 +44,14 @@ export function ConcludeProjectModal({ familyId, blockers, redCertidoes, open, o
           </DialogDescription>
         </DialogHeader>
         {blockers.length ? (
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-status-warning-text">{blockers.map(b => <li key={b}>{b}</li>)}</ul>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-status-warning-text">{blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>
         ) : (
           <p className="mt-3 text-sm text-status-success-text">Nenhum bloqueio encontrado.</p>
         )}
         {redCertidoes.length ? (
-          <label className="mt-4 block">
+          <label htmlFor={justificationId} className="mt-4 block">
             <span className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Justificativa para as certidões em vermelho (obrigatória)</span>
-            <Textarea className="mt-1 w-full rounded-xl border border-lucathi-line px-3 py-2 text-sm" rows={3} value={justification} onChange={e => setJustification(e.target.value)} placeholder="Explique por que as certidões em vermelho podem ser aceitas neste projeto." />
+            <Textarea id={justificationId} className="mt-1 w-full rounded-xl border border-lucathi-line px-3 py-2 text-sm" rows={3} value={justification} onChange={event => setJustification(event.target.value)} placeholder="Explique por que as certidões em vermelho podem ser aceitas neste projeto." />
           </label>
         ) : null}
         <DialogFooter className="mt-4 flex items-center gap-2">
