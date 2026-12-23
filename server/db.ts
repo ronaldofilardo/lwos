@@ -6,10 +6,24 @@ import { InsertUser, users } from "../drizzle/schema";
 
 let database: ReturnType<typeof drizzle> | null = null;
 
+function shouldUseSsl(connectionString: string): boolean {
+  if (process.env.PGSSLMODE === "disable") return false;
+  if (process.env.PGSSLMODE === "require") return true;
+  if (process.env.NODE_ENV !== "production") return false;
+  return !/localhost|127\.0\.0\.1/i.test(connectionString);
+}
+
 export async function getDb() {
   if (!database && process.env.DATABASE_URL) {
     try {
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+      const connectionString = process.env.DATABASE_URL;
+      const pool = new Pool({
+        connectionString,
+        max: Number(process.env.PG_POOL_MAX ?? 10),
+        idleTimeoutMillis: 30_000,
+        connectionTimeoutMillis: 10_000,
+        ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: true } : undefined,
+      });
       database = drizzle(pool);
     } catch {
       logError("database.connection_failed");

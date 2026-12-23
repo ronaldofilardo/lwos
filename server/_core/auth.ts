@@ -5,14 +5,15 @@ import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import { ForbiddenError } from "../../shared/_core/errors";
 import { COOKIE_NAME, SESSION_TTL_MS } from "../../shared/const";
+import {
+  BCRYPT_ROUNDS, emailSchema, normalizeEmail, passwordSchema,
+} from "../../shared/validation/password-policy";
 import type { User } from "../../drizzle/schema";
 import { createUser, getUserByEmail, getUserById, touchLastSignedIn } from "../db";
 import { ENV } from "./env";
 import { isActiveSession } from "./session-repository";
 
-const BCRYPT_ROUNDS = 12;
-const MIN_PASSWORD_LENGTH = 6;
-
+export { normalizeEmail } from "../../shared/validation/password-policy";
 export type SessionPayload = { userId: number; jti: string };
 export type SignedSession = { token: string; jti: string; expiresAt: Date };
 
@@ -21,21 +22,6 @@ function getSessionSecret(): Uint8Array {
     throw new Error("JWT_SECRET não configurado. Defina em .env.local.");
   }
   return new TextEncoder().encode(ENV.cookieSecret);
-}
-
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-function assertValidPassword(password: string): void {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
-  }
-}
-
-function assertValidEmail(email: string): void {
-  const isValid = typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  if (!isValid) throw new Error("E-mail inválido.");
 }
 
 export async function signSession(userId: number, expiresInMs = SESSION_TTL_MS): Promise<SignedSession> {
@@ -54,11 +40,9 @@ export async function verifySession(cookieValue: string | undefined | null): Pro
   if (!cookieValue) return null;
   try {
     const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
-    const userId = payload.userId;
-    const jti = payload.jti;
+    const { userId, jti } = payload;
     if (typeof userId !== "number" || typeof jti !== "string") return null;
-    const active = await isActiveSession(jti);
-    if (!active) return null;
+    if (!(await isActiveSession(jti))) return null;
     return { userId, jti };
   } catch {
     return null;
@@ -66,26 +50,19 @@ export async function verifySession(cookieValue: string | undefined | null): Pro
 }
 
 export async function registerUser(input: { name: string; email: string; password: string }): Promise<User> {
-  const email = normalizeEmail(input.email);
-  assertValidEmail(email);
-  assertValidPassword(input.password);
-  const existing = await getUserByEmail(email);
-  if (existing) throw new Error("Já existe um usuário com este e-mail.");
-  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+  const email = normalizeEmail(emailSchema.parse(input.email));
+  const password = passwordSchema.parse(input.password);
+  if (await getUserByEmail(email)) throw new Error("Já existe um usuário com este e-mail.");
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   return createUser({
-    name: input.name.trim() || null,
-    email,
-    passwordHash,
-    role: "CLIENTE",
-    lastSignedIn: new Date(),
+    name: input.name.trim() || null, email, passwordHash, role: "CLIENTE", lastSignedIn: new Date(),
   });
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<User> {
   const user = await getUserByEmail(normalizeEmail(email));
   if (!user) throw new Error("E-mail ou senha inválidos.");
-  const passwordMatches = await bcrypt.compare(password, user.passwordHash);
-  if (!passwordMatches) throw new Error("E-mail ou senha inválidos.");
+  if (!(await bcrypt.compare(password, user.passwordHash))) throw new Error("E-mail ou senha inválidos.");
   await touchLastSignedIn(user.id);
   return user;
 }

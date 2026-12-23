@@ -31,7 +31,7 @@ function createDb(selectSequence: unknown[][], returningRows: { id: number }[] =
   return { db: { select, insert, update }, insertValues, updateWhere };
 }
 
-const createCaller = () => firstAccessRouter.createCaller({ req: {} as never, res: {} as never, user: null, sessionJti: null });
+const createCaller = () => firstAccessRouter.createCaller({ req: { ip: "127.0.0.1" } as never, res: {} as never, user: null, sessionJti: null });
 
 describe("first-access setPassword (takeover e corrida sem 25P02)", () => {
   beforeEach(() => {
@@ -46,7 +46,7 @@ describe("first-access setPassword (takeover e corrida sem 25P02)", () => {
     databaseMocks.requireDatabase.mockResolvedValue(mockDb.db);
     dbMocks.getUserByEmail.mockResolvedValue({ id: 8, role: "SOCIO", email: "ana@exemplo.com" });
 
-    await expect(createCaller().setPassword({ token: "token-takeover-01", password: "senha123" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(createCaller().setPassword({ token: "token-takeover-01", password: "senha12345" })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(bcryptMocks.default.hash).not.toHaveBeenCalled();
     expect(mockDb.updateWhere).not.toHaveBeenCalled();
   });
@@ -56,7 +56,7 @@ describe("first-access setPassword (takeover e corrida sem 25P02)", () => {
     databaseMocks.requireDatabase.mockResolvedValue(mockDb.db);
     dbMocks.getUserByEmail.mockResolvedValue({ id: 5, role: "CLIENTE", email: "ana@exemplo.com" });
 
-    await expect(createCaller().setPassword({ token: "token-outrefam-1", password: "senha123" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(createCaller().setPassword({ token: "token-outrefam-1", password: "senha12345" })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(bcryptMocks.default.hash).not.toHaveBeenCalled();
   });
 
@@ -65,7 +65,7 @@ describe("first-access setPassword (takeover e corrida sem 25P02)", () => {
     databaseMocks.requireDatabase.mockResolvedValue(mockDb.db);
     dbMocks.getUserByEmail.mockResolvedValue(undefined);
 
-    await expect(createCaller().setPassword({ token: "token-corrida-0002", password: "senha123" })).resolves.toEqual({ success: true });
+    await expect(createCaller().setPassword({ token: "token-corrida-0002", password: "senha12345" })).resolves.toEqual({ success: true });
     expect(mockDb.insertValues).toHaveBeenCalledWith(expect.objectContaining({ userId: 9 }));
     expect(mockDb.updateWhere).toHaveBeenCalledTimes(1);
   });
@@ -75,7 +75,7 @@ describe("first-access setPassword (takeover e corrida sem 25P02)", () => {
     databaseMocks.requireDatabase.mockResolvedValue(mockDb.db);
     dbMocks.getUserByEmail.mockResolvedValue(undefined);
 
-    await expect(createCaller().setPassword({ token: "token-corrida-0003", password: "senha123" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(createCaller().setPassword({ token: "token-corrida-0003", password: "senha12345" })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(mockDb.updateWhere).not.toHaveBeenCalled();
   });
 });

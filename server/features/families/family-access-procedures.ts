@@ -24,7 +24,10 @@ async function hasClientAccess(familyId: string): Promise<boolean> {
   return Boolean(existing);
 }
 
-async function createAccessLink(familyId: string, personId: string, userId: number, action: string) {
+const FIRST_ACCESS_TTL_MS = 48 * 60 * 60 * 1000;
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
+
+async function createAccessLink(familyId: string, personId: string, userId: number, action: string, ttlMs: number) {
   const db = await requireDatabase();
   const token = randomBytes(24).toString("base64url");
   await db.insert(firstAccessLinks).values({
@@ -32,7 +35,7 @@ async function createAccessLink(familyId: string, personId: string, userId: numb
     familyId,
     personId,
     tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    expiresAt: new Date(Date.now() + ttlMs),
     createdBy: String(userId),
   });
   await recordAuditSafe({ action, entityType: "FAMILIA", entityId: familyId, actorUserId: userId, familyId });
@@ -70,7 +73,7 @@ export const familyAccessProcedures = {
       const contact = await getPrimaryContact(input.familyId);
       if (!contact) throw badRequest("Família sem titular. Defina um titular na seção Pessoas antes de gerar o link.");
       if (!contact.taxId) throw badRequest("Titular sem CPF cadastrado.");
-      const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_PRIMEIRO_ACESSO_GERADO");
+      const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_PRIMEIRO_ACESSO_GERADO", FIRST_ACCESS_TTL_MS);
       return { token, fullName: contact.fullName };
     }),
   generatePasswordResetLink: protectedProcedure
@@ -84,7 +87,7 @@ export const familyAccessProcedures = {
       const contact = await getPrimaryContact(input.familyId);
       if (!contact) throw badRequest("Família sem titular.");
       if (!contact.taxId) throw badRequest("Titular sem CPF cadastrado.");
-      const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_REDEFINICAO_SENHA_GERADO");
+      const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_REDEFINICAO_SENHA_GERADO", PASSWORD_RESET_TTL_MS);
       return { token, fullName: contact.fullName };
     }),
 };

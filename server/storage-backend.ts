@@ -1,9 +1,9 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
-import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 import { ENV } from "./_core/env";
+import { getDb } from "./db";
 import { logError } from "./lib/logger";
 
 export function getStoragePath(relKey: string) {
@@ -36,11 +36,10 @@ export async function ensureFileBlobsTable(db: ReturnType<typeof drizzle>) {
   }
 }
 
-export function getStorageDb() {
+export async function getStorageDb() {
   if (!cachedDb) {
     try {
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL! });
-      cachedDb = drizzle(pool);
+      cachedDb = await getDb();
     } catch {
       logError("database.connection_failed");
       cachedDb = null;

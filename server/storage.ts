@@ -26,7 +26,7 @@ export async function storagePut(
     return { key, url: toStorageUrl(key) };
   }
 
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) throw new Error("Banco de dados indisponível para armazenamento.");
   await ensureFileBlobsTable(db);
   const fileName = relKey.split("/").pop() ?? "arquivo";
@@ -52,7 +52,7 @@ export async function readStoredFile(relKey: string): Promise<Buffer> {
     if (!fs.existsSync(fullPath)) throw new Error("Arquivo não encontrado no storage local.");
     return fs.readFileSync(fullPath);
   }
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) throw new Error("Banco de dados indisponível.");
   const [row] = await db.select({ content: fileBlobs.content }).from(fileBlobs).where(eq(fileBlobs.key, key));
   if (!row || !row.content) throw new Error("Arquivo não encontrado no storage.");
@@ -62,7 +62,7 @@ export async function readStoredFile(relKey: string): Promise<Buffer> {
 export async function storedFileExists(relKey: string): Promise<boolean> {
   const key = assertSafeRelativeKey(relKey);
   if (process.env.NODE_ENV !== "production") return fs.existsSync(getStoragePath(key));
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) return false;
   const [count] = await db.select({ count: db.$count(fileBlobs) }).from(fileBlobs).where(eq(fileBlobs.key, key));
   return (count?.count ?? 0) > 0;
@@ -83,7 +83,7 @@ export async function moveFolder(oldRelKey: string, newRelKey: string): Promise<
     fs.renameSync(oldPath, newPath);
     return { moved: true };
   }
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) return { moved: false };
   const keys = await db.select({ key: fileBlobs.key }).from(fileBlobs).where(sql`${fileBlobs.key} LIKE ${oldPrefix}%`);
   if (keys.length === 0) return { moved: false };

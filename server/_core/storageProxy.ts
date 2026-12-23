@@ -66,7 +66,10 @@ export function registerStorageProxy(app: Express): void {
       }
       const buffer = await readStoredFile(storageKey);
       const ext = path.extname(storageKey).toLowerCase();
+      const safeFileName = path.basename(storageKey).replace(/["\r\n]/g, "_");
       res.set("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set("Content-Disposition", `attachment; filename="${safeFileName}"`);
       res.set("Cache-Control", "no-store");
       res.send(buffer);
     } catch (error) {

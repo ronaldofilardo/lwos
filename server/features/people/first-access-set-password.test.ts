@@ -31,7 +31,7 @@ function createDb(selectSequence: unknown[][], returningRows: { id: number }[] =
   return { db: { select, insert, update }, insertValues, onConflictDoNothing, updateWhere };
 }
 
-const createCaller = () => firstAccessRouter.createCaller({ req: {} as never, res: {} as never, user: null, sessionJti: null });
+const createCaller = () => firstAccessRouter.createCaller({ req: { ip: "127.0.0.1" } as never, res: {} as never, user: null, sessionJti: null });
 
 describe("first-access setPassword (conta nova e validações)", () => {
   beforeEach(() => {
@@ -46,7 +46,7 @@ describe("first-access setPassword (conta nova e validações)", () => {
     databaseMocks.requireDatabase.mockResolvedValue(mockDb.db);
     dbMocks.getUserByEmail.mockResolvedValue(undefined);
 
-    await expect(createCaller().setPassword({ token: "token-novo-00003", password: "senha123" })).resolves.toEqual({ success: true });
+    await expect(createCaller().setPassword({ token: "token-novo-00003", password: "senha12345" })).resolves.toEqual({ success: true });
     expect(mockDb.insertValues).toHaveBeenCalledWith(expect.objectContaining({ email: "ana@exemplo.com", role: "CLIENTE", passwordHash: "hash-novo" }));
     expect(mockDb.updateWhere).toHaveBeenCalledTimes(1);
   });
@@ -56,20 +56,20 @@ describe("first-access setPassword (conta nova e validações)", () => {
     databaseMocks.requireDatabase.mockResolvedValue(mockDb.db);
     dbMocks.getUserByEmail.mockResolvedValue({ id: 5, role: "CLIENTE", email: "ana@exemplo.com" });
 
-    await expect(createCaller().setPassword({ token: "token-existente-0001", password: "senha123" })).resolves.toEqual({ success: true });
+    await expect(createCaller().setPassword({ token: "token-existente-0001", password: "senha12345" })).resolves.toEqual({ success: true });
     expect(mockDb.updateWhere).toHaveBeenCalledTimes(2);
   });
 
   it("rejeita link inválido, pessoa inexistente ou sem e-mail", async () => {
     databaseMocks.requireDatabase.mockResolvedValueOnce(createDb([[]]).db);
-    await expect(createCaller().setPassword({ token: "token-invalido-099", password: "senha123" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(createCaller().setPassword({ token: "token-invalido-099", password: "senha12345" })).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     personMocks.getPersonRecord.mockResolvedValueOnce(null);
     databaseMocks.requireDatabase.mockResolvedValueOnce(createDb([[sampleLink]]).db);
-    await expect(createCaller().setPassword({ token: "token-sem-pessoa-1", password: "senha123" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(createCaller().setPassword({ token: "token-sem-pessoa-1", password: "senha12345" })).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     personMocks.getPersonRecord.mockResolvedValueOnce({ ...samplePerson, email: null });
     databaseMocks.requireDatabase.mockResolvedValueOnce(createDb([[sampleLink]]).db);
-    await expect(createCaller().setPassword({ token: "token-sem-email-01", password: "senha123" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(createCaller().setPassword({ token: "token-sem-email-01", password: "senha12345" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });

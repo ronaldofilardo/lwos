@@ -63,7 +63,7 @@ describe("auth rotas Express", () => {
   it("bloqueia login com 429 após 10 falhas", async () => {
     dbMocks.getUserByEmail.mockResolvedValue(undefined);
     const { login } = resolveRoutes();
-    const req = createReq("9.9.9.9", { email: "ana@exemplo.com", password: "senha123" });
+    const req = createReq("9.9.9.9", { email: "ana@exemplo.com", password: "senha12345" });
     await repeatCalls(10, login, req, 401);
     const blocked = createRes();
     await login(req, blocked);
@@ -73,7 +73,7 @@ describe("auth rotas Express", () => {
 
   it("reseta contador do login após autenticação bem-sucedida", async () => {
     const { login } = resolveRoutes();
-    const req = createReq("8.8.8.8", { email: "ana@exemplo.com", password: "senha123" });
+    const req = createReq("8.8.8.8", { email: "ana@exemplo.com", password: "senha12345" });
     dbMocks.getUserByEmail.mockResolvedValue(undefined);
     await repeatCalls(9, login, req, 401);
     dbMocks.getUserByEmail.mockResolvedValue(sampleUser);
@@ -91,7 +91,7 @@ describe("auth rotas Express", () => {
   it("bloqueia cadastro com 429 após 10 tentativas", async () => {
     dbMocks.getUserByEmail.mockResolvedValue(sampleUser);
     const { register } = resolveRoutes();
-    const req = createReq("7.7.7.7", { name: "Ana", email: "ana@exemplo.com", password: "senha123" });
+    const req = createReq("7.7.7.7", { name: "Ana", email: "ana@exemplo.com", password: "senha12345" });
     await repeatCalls(10, register, req, 400);
     const blocked = createRes();
     await register(req, blocked);
@@ -104,7 +104,7 @@ describe("auth rotas Express", () => {
     bcryptMocks.compare.mockResolvedValue(true);
     dbMocks.getUserById.mockResolvedValue(sampleUser);
     const loginRes = createRes();
-    await login(createReq("6.6.6.6", { email: "ana@exemplo.com", password: "senha123" }), loginRes);
+    await login(createReq("6.6.6.6", { email: "ana@exemplo.com", password: "senha12345" }), loginRes);
     expect(sessionRepoMocks.createActiveSession).toHaveBeenCalledTimes(1);
     expect(sessionRepoMocks.revokeOtherUserSessions).toHaveBeenCalledTimes(1);
     expect(sessionRepoMocks.createActiveSession.mock.invocationCallOrder[0]).toBeLessThan(loginRes.cookie.mock.invocationCallOrder[0]);
@@ -125,7 +125,7 @@ describe("auth rotas Express", () => {
     expect(registerRes.status).toHaveBeenCalledWith(400);
     dbMocks.getUserByEmail.mockRejectedValue("erro-opaco");
     const opaqueRes = createRes();
-    await login(createReq("4.4.4.4", { email: "a@b.com", password: "senha123" }), opaqueRes);
+    await login(createReq("4.4.4.4", { email: "a@b.com", password: "senha12345" }), opaqueRes);
     expect(opaqueRes.json).toHaveBeenCalledWith({ error: "Falha no login." });
   });
 });

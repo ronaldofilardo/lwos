@@ -5,6 +5,7 @@ import { assertStorageSize } from "../../../shared/validation/storage-limits";
 import { storageGetSignedUrl, storagePut } from "../../storage";
 import { requireDatabase } from "../_shared/database";
 import { createId } from "../_shared/ids";
+import { matchesMimeMagicBytes } from "../documents/document-mime";
 import { ALLOWED_LEAD_MIME_TYPES, leadCreateSchema } from "./lead-types";
 
 export { acceptLeadRecord, rejectLeadRecord } from "./lead-review-repository";
@@ -42,6 +43,9 @@ export async function createLeadRecord(input: z.infer<typeof leadCreateSchema>) 
   }
   const bytes = Buffer.from(input.base64Data, "base64");
   assertStorageSize(bytes);
+  if (!matchesMimeMagicBytes(bytes, input.mimeType)) {
+    throw new Error("O conteúdo do arquivo não corresponde ao tipo informado.");
+  }
   const db = await requireDatabase();
   await ensureLeadsTable(db);
   const id = createId();

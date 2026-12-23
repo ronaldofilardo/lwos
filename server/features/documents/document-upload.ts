@@ -10,7 +10,7 @@ import { badRequest, notFound } from "../_shared/errors";
 import { createId } from "../_shared/ids";
 import { releaseSpouseCoupleDocs } from "./couple-docs";
 import { assertIrpfUploadAllowed, syncDependentIrpfStatus } from "./dependent-irpf";
-import { ALLOWED_MIME_TYPES, resolveMimeType } from "./document-mime";
+import { ALLOWED_MIME_TYPES, matchesMimeMagicBytes, resolveMimeType } from "./document-mime";
 import { getDocumentRecord } from "./document-repository";
 
 export async function storeDocumentVersion(input: {
@@ -32,6 +32,9 @@ export async function storeDocumentVersion(input: {
     assertStorageSize(bytes);
   } catch (error) {
     throw badRequest(error instanceof Error ? error.message : "Arquivo inválido ou maior que 5 MB.");
+  }
+  if (!matchesMimeMagicBytes(bytes, mimeType)) {
+    throw badRequest("O conteúdo do arquivo não corresponde ao tipo informado.");
   }
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");

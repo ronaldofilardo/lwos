@@ -37,7 +37,7 @@ var init_roles = __esm({
 });
 
 // shared/validation/uf.ts
-import { z } from "zod";
+import { z as z2 } from "zod";
 var UFS, ufSchema;
 var init_uf = __esm({
   "shared/validation/uf.ts"() {
@@ -71,7 +71,7 @@ var init_uf = __esm({
       "SE",
       "TO"
     ];
-    ufSchema = z.enum(UFS);
+    ufSchema = z2.enum(UFS);
   }
 });
 
@@ -820,10 +820,23 @@ var init_schema = __esm({
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+function shouldUseSsl(connectionString) {
+  if (process.env.PGSSLMODE === "disable") return false;
+  if (process.env.PGSSLMODE === "require") return true;
+  if (process.env.NODE_ENV !== "production") return false;
+  return !/localhost|127\.0\.0\.1/i.test(connectionString);
+}
 async function getDb() {
   if (!database && process.env.DATABASE_URL) {
     try {
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+      const connectionString = process.env.DATABASE_URL;
+      const pool = new Pool({
+        connectionString,
+        max: Number(process.env.PG_POOL_MAX ?? 10),
+        idleTimeoutMillis: 3e4,
+        connectionTimeoutMillis: 1e4,
+        ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: true } : void 0
+      });
       database = drizzle(pool);
     } catch {
       logError("database.connection_failed");
@@ -967,17 +980,57 @@ var SESSION_TTL_MS = 1e3 * 60 * 60 * 8;
 var UNAUTHED_ERR_MSG = "Please login (10001)";
 var NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
 
+// shared/validation/password-policy.ts
+import { z } from "zod";
+var BCRYPT_ROUNDS = 12;
+var MIN_PASSWORD_LENGTH = 10;
+function normalizeEmail(email) {
+  return email.trim().toLowerCase();
+}
+var emailSchema = z.string().trim().email("E-mail inv\xE1lido.").max(320, "E-mail muito longo.");
+var passwordSchema = z.string().min(MIN_PASSWORD_LENGTH, `A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`).max(128, "Senha muito longa.");
+var loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Senha obrigat\xF3ria.").max(128, "Senha muito longa.")
+});
+var registerSchema = z.object({
+  name: z.string().trim().min(1, "Nome \xE9 obrigat\xF3rio.").max(160, "Nome muito longo."),
+  email: emailSchema,
+  password: passwordSchema
+});
+
 // server/_core/auth.ts
 init_db();
 
 // server/_core/env.ts
+import { z as z3 } from "zod";
+var envSchema = z3.object({
+  NODE_ENV: z3.string().optional(),
+  JWT_SECRET: z3.string().optional(),
+  DATABASE_URL: z3.string().optional(),
+  STORAGE_ROOT: z3.string().optional(),
+  FORGE_API_URL: z3.string().optional(),
+  FORGE_API_KEY: z3.string().optional()
+});
+var parsed = envSchema.safeParse(process.env);
+var raw = parsed.success ? parsed.data : process.env;
+var isProduction = raw.NODE_ENV === "production";
+function assertProductionEnv() {
+  if (!isProduction) return;
+  if (!raw.JWT_SECRET || raw.JWT_SECRET.length < 32) {
+    throw new Error("JWT_SECRET inv\xE1lido em produ\xE7\xE3o (m\xEDnimo 32 caracteres).");
+  }
+  if (!raw.DATABASE_URL) {
+    throw new Error("DATABASE_URL n\xE3o configurada em produ\xE7\xE3o.");
+  }
+}
 var ENV = {
-  cookieSecret: process.env.JWT_SECRET ?? "",
-  databaseUrl: process.env.DATABASE_URL ?? "",
-  isProduction: process.env.NODE_ENV === "production",
-  storageRoot: process.env.STORAGE_ROOT ?? "",
-  forgeApiUrl: process.env.FORGE_API_URL ?? "",
-  forgeApiKey: process.env.FORGE_API_KEY ?? ""
+  cookieSecret: raw.JWT_SECRET ?? "",
+  databaseUrl: raw.DATABASE_URL ?? "",
+  isProduction,
+  storageRoot: raw.STORAGE_ROOT ?? "",
+  forgeApiUrl: raw.FORGE_API_URL ?? "",
+  forgeApiKey: raw.FORGE_API_KEY ?? ""
 };
 
 // server/_core/session-repository.ts
@@ -1057,20 +1110,101 @@ async function revokeOtherUserSessions(userId, keepJti) {
   }
 }
 
-// server/_core/cookies.ts
-function isSecureRequest(req) {
-  if (req.protocol === "https") return true;
-  const forwardedProto = req.headers["x-forwarded-proto"];
-  if (!forwardedProto) return false;
-  const protoList = Array.isArray(forwardedProto) ? forwardedProto : forwardedProto.split(",");
-  return protoList.some((proto) => proto.trim().toLowerCase() === "https");
+// server/_core/securityHeaders.ts
+var CSP_DIRECTIVES = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://viacep.com.br https://brasilapi.com.br"
+].join("; ");
+function getAllowedOrigins() {
+  const raw2 = process.env.ALLOWED_ORIGINS ?? "";
+  return new Set(raw2.split(",").map((origin) => origin.trim().replace(/\/+$/, "")).filter(Boolean));
 }
+function getRequestHost(req) {
+  const host = req.headers["x-forwarded-host"] ?? req.headers.host;
+  return Array.isArray(host) ? host[0] : host;
+}
+function isTrustedOrigin(req) {
+  const raw2 = req.headers.origin ?? req.headers.referer;
+  if (!raw2) return true;
+  const host = getRequestHost(req);
+  try {
+    const parsed2 = new URL(raw2);
+    if (host && parsed2.host === host) return true;
+    return getAllowedOrigins().has(parsed2.origin.replace(/\/+$/, ""));
+  } catch {
+    return false;
+  }
+}
+function isHttpsRequest(req) {
+  if (req.protocol === "https") return true;
+  const forwarded = req.headers["x-forwarded-proto"];
+  if (!forwarded) return false;
+  const list = Array.isArray(forwarded) ? forwarded : forwarded.split(",");
+  return list.some((proto) => proto.trim().toLowerCase() === "https");
+}
+function applySecurityHeaders(req, res, next) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Content-Security-Policy", CSP_DIRECTIVES);
+  if (ENV.isProduction && isHttpsRequest(req)) {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+}
+function enforceHttpsInProduction(req, res, next) {
+  const host = getRequestHost(req);
+  if (!ENV.isProduction || isHttpsRequest(req) || !host || host.startsWith("localhost") || host.startsWith("127.0.0.1")) {
+    next();
+    return;
+  }
+  res.redirect(308, `https://${host}${req.originalUrl}`);
+}
+function restrictCors(req, res, next) {
+  const origin = req.headers.origin;
+  if (!origin) {
+    next();
+    return;
+  }
+  if (!isTrustedOrigin(req)) {
+    res.status(403).json({ error: "Origem n\xE3o autorizada." });
+    return;
+  }
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+}
+function registerSecurityMiddleware(app2) {
+  app2.disable("x-powered-by");
+  app2.use(enforceHttpsInProduction);
+  app2.use(applySecurityHeaders);
+  app2.use(restrictCors);
+}
+
+// server/_core/cookies.ts
 function getSessionCookieOptions(req) {
   return {
     httpOnly: true,
     path: "/",
     sameSite: "lax",
-    secure: isSecureRequest(req)
+    secure: ENV.isProduction || isHttpsRequest(req)
   };
 }
 
@@ -1116,25 +1250,11 @@ var cleanupTimer = setInterval(() => cleanupExpired(Date.now()), CLEANUP_INTERVA
 cleanupTimer.unref?.();
 
 // server/_core/auth-routes.ts
-function extractCredentials(body) {
-  if (!body || typeof body !== "object") return null;
-  const record = body;
-  if (typeof record.email !== "string" || typeof record.password !== "string") return null;
-  return { email: record.email, password: record.password };
-}
-function extractRegistration(body) {
-  const credentials = extractCredentials(body);
-  if (!credentials) return null;
-  const name = body.name;
-  if (typeof name !== "string") return null;
-  return { name, ...credentials };
-}
 async function issueActiveSessionCookie(req, res, userId) {
   const { token, jti, expiresAt } = await signSession(userId);
   await createActiveSession(userId, jti, expiresAt);
   await revokeOtherUserSessions(userId, jti);
-  const cookieOptions = getSessionCookieOptions(req);
-  res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
+  res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS });
 }
 function respondAuthFailure(res, error, status, fallback) {
   if (error instanceof RateLimitError) {
@@ -1144,21 +1264,31 @@ function respondAuthFailure(res, error, status, fallback) {
   const message = error instanceof Error ? error.message : fallback;
   res.status(status).json({ error: message });
 }
+function ensureTrustedAuthOrigin(req, res) {
+  if (isTrustedOrigin(req)) return true;
+  res.status(403).json({ error: "Origem n\xE3o autorizada." });
+  return false;
+}
 async function authenticateLoginRequest(req, res) {
-  const credentials = extractCredentials(req.body);
-  if (!credentials) {
-    res.status(400).json({ error: "E-mail e senha s\xE3o obrigat\xF3rios." });
+  if (!ensureTrustedAuthOrigin(req, res)) return;
+  const parsed2 = loginSchema.safeParse(req.body);
+  if (!parsed2.success) {
+    res.status(400).json({ error: parsed2.error.issues[0]?.message ?? "E-mail e senha s\xE3o obrigat\xF3rios." });
     return;
   }
+  const email = normalizeEmail(parsed2.data.email);
   const clientIp = req.ip ?? "unknown";
-  const credentialKey = `login:cred:${clientIp}:${normalizeEmail(credentials.email)}`;
+  const credentialKey = `login:cred:${clientIp}:${email}`;
+  const emailKey = `login:email:${email}`;
   const ipKey = `login:ip:${clientIp}`;
   try {
     checkRateLimit(credentialKey, 10);
+    checkRateLimit(emailKey, 15, 15 * 6e4);
     checkRateLimit(ipKey, 30);
-    const user = await loginWithPassword(credentials.email, credentials.password);
+    const user = await loginWithPassword(email, parsed2.data.password);
     await issueActiveSessionCookie(req, res, user.id);
     resetRateLimit(credentialKey);
+    resetRateLimit(emailKey);
     resetRateLimit(ipKey);
     res.json({ success: true });
   } catch (error) {
@@ -1166,18 +1296,23 @@ async function authenticateLoginRequest(req, res) {
   }
 }
 async function registerAccountRequest(req, res) {
-  const registration = extractRegistration(req.body);
-  if (!registration) {
-    res.status(400).json({ error: "Nome, e-mail e senha s\xE3o obrigat\xF3rios." });
+  if (!ensureTrustedAuthOrigin(req, res)) return;
+  const parsed2 = registerSchema.safeParse(req.body);
+  if (!parsed2.success) {
+    res.status(400).json({ error: parsed2.error.issues[0]?.message ?? "Nome, e-mail e senha s\xE3o obrigat\xF3rios." });
     return;
   }
   try {
     checkRateLimit(`register:ip:${req.ip ?? "unknown"}`, 10);
-    const user = await registerUser(registration);
+    const user = await registerUser(parsed2.data);
     await issueActiveSessionCookie(req, res, user.id);
     res.json({ success: true });
   } catch (error) {
-    respondAuthFailure(res, error, 400, "Falha no cadastro.");
+    if (error instanceof RateLimitError) {
+      res.status(429).json({ error: error.message });
+      return;
+    }
+    res.status(400).json({ error: "N\xE3o foi poss\xEDvel concluir o cadastro." });
   }
 }
 function registerAuthRoutes(app2) {
@@ -1188,25 +1323,11 @@ function registerAuthRoutes(app2) {
 }
 
 // server/_core/auth.ts
-var BCRYPT_ROUNDS = 12;
-var MIN_PASSWORD_LENGTH = 6;
 function getSessionSecret() {
   if (!ENV.cookieSecret) {
     throw new Error("JWT_SECRET n\xE3o configurado. Defina em .env.local.");
   }
   return new TextEncoder().encode(ENV.cookieSecret);
-}
-function normalizeEmail(email) {
-  return email.trim().toLowerCase();
-}
-function assertValidPassword(password) {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
-  }
-}
-function assertValidEmail(email) {
-  const isValid = typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  if (!isValid) throw new Error("E-mail inv\xE1lido.");
 }
 async function signSession(userId, expiresInMs = SESSION_TTL_MS) {
   const expiresAt = new Date(Date.now() + expiresInMs);
@@ -1219,23 +1340,19 @@ async function verifySession(cookieValue) {
   if (!cookieValue) return null;
   try {
     const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
-    const userId = payload.userId;
-    const jti = payload.jti;
+    const { userId, jti } = payload;
     if (typeof userId !== "number" || typeof jti !== "string") return null;
-    const active = await isActiveSession(jti);
-    if (!active) return null;
+    if (!await isActiveSession(jti)) return null;
     return { userId, jti };
   } catch {
     return null;
   }
 }
 async function registerUser(input) {
-  const email = normalizeEmail(input.email);
-  assertValidEmail(email);
-  assertValidPassword(input.password);
-  const existing = await getUserByEmail(email);
-  if (existing) throw new Error("J\xE1 existe um usu\xE1rio com este e-mail.");
-  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+  const email = normalizeEmail(emailSchema.parse(input.email));
+  const password = passwordSchema.parse(input.password);
+  if (await getUserByEmail(email)) throw new Error("J\xE1 existe um usu\xE1rio com este e-mail.");
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   return createUser({
     name: input.name.trim() || null,
     email,
@@ -1247,8 +1364,7 @@ async function registerUser(input) {
 async function loginWithPassword(email, password) {
   const user = await getUserByEmail(normalizeEmail(email));
   if (!user) throw new Error("E-mail ou senha inv\xE1lidos.");
-  const passwordMatches = await bcrypt.compare(password, user.passwordHash);
-  if (!passwordMatches) throw new Error("E-mail ou senha inv\xE1lidos.");
+  if (!await bcrypt.compare(password, user.passwordHash)) throw new Error("E-mail ou senha inv\xE1lidos.");
   await touchLastSignedIn(user.id);
   return user;
 }
@@ -1484,11 +1600,10 @@ import * as fs from "node:fs";
 import * as path2 from "node:path";
 
 // server/storage-backend.ts
-import { drizzle as drizzle2 } from "drizzle-orm/node-postgres";
 import { sql as sql2 } from "drizzle-orm";
-import { Pool as Pool2 } from "pg";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
+init_db();
 init_logger();
 function getStoragePath(relKey) {
   const root = ENV.storageRoot || path.resolve(process.cwd(), "storage");
@@ -1517,11 +1632,10 @@ async function ensureFileBlobsTable(db) {
     console.warn("[storage] ensureFileBlobsTable error:", error);
   }
 }
-function getStorageDb() {
+async function getStorageDb() {
   if (!cachedDb) {
     try {
-      const pool = new Pool2({ connectionString: process.env.DATABASE_URL });
-      cachedDb = drizzle2(pool);
+      cachedDb = await getDb();
     } catch {
       logError("database.connection_failed");
       cachedDb = null;
@@ -1560,7 +1674,7 @@ async function storagePut(relKey, payload, contentType = "application/octet-stre
     fs.writeFileSync(fullPath, buffer);
     return { key, url: toStorageUrl(key) };
   }
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) throw new Error("Banco de dados indispon\xEDvel para armazenamento.");
   await ensureFileBlobsTable(db);
   const fileName = relKey.split("/").pop() ?? "arquivo";
@@ -1578,7 +1692,7 @@ async function readStoredFile(relKey) {
     if (!fs.existsSync(fullPath)) throw new Error("Arquivo n\xE3o encontrado no storage local.");
     return fs.readFileSync(fullPath);
   }
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) throw new Error("Banco de dados indispon\xEDvel.");
   const [row] = await db.select({ content: fileBlobs.content }).from(fileBlobs).where(eq5(fileBlobs.key, key));
   if (!row || !row.content) throw new Error("Arquivo n\xE3o encontrado no storage.");
@@ -1587,7 +1701,7 @@ async function readStoredFile(relKey) {
 async function storedFileExists(relKey) {
   const key = assertSafeRelativeKey(relKey);
   if (process.env.NODE_ENV !== "production") return fs.existsSync(getStoragePath(key));
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) return false;
   const [count4] = await db.select({ count: db.$count(fileBlobs) }).from(fileBlobs).where(eq5(fileBlobs.key, key));
   return (count4?.count ?? 0) > 0;
@@ -1603,7 +1717,7 @@ async function moveFolder(oldRelKey, newRelKey) {
     fs.renameSync(oldPath, newPath);
     return { moved: true };
   }
-  const db = getStorageDb();
+  const db = await getStorageDb();
   if (!db) return { moved: false };
   const keys = await db.select({ key: fileBlobs.key }).from(fileBlobs).where(sql3`${fileBlobs.key} LIKE ${oldPrefix}%`);
   if (keys.length === 0) return { moved: false };
@@ -1618,26 +1732,65 @@ async function moveFolder(oldRelKey, newRelKey) {
 // server/features/leads/lead-repository.ts
 init_database();
 
+// server/features/documents/document-mime.ts
+var ALLOWED_MIME_TYPES = /* @__PURE__ */ new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+]);
+var EXT_MIME_MAP = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+};
+var PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+var ZIP_MAGIC_THIRD_BYTES = /* @__PURE__ */ new Set([3, 5, 7]);
+var MAGIC_VALIDATORS = {
+  "application/pdf": (bytes) => bytes.subarray(0, 5).toString("ascii") === "%PDF-",
+  "image/jpeg": (bytes) => bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255,
+  "image/png": (bytes) => bytes.length >= 8 && bytes.subarray(0, 8).equals(PNG_SIGNATURE),
+  "image/webp": (bytes) => bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (bytes) => bytes[0] === 80 && bytes[1] === 75 && ZIP_MAGIC_THIRD_BYTES.has(bytes[2] ?? 0)
+};
+function resolveMimeType(fileName, mimeType) {
+  if (ALLOWED_MIME_TYPES.has(mimeType)) return mimeType;
+  if (!mimeType || mimeType === "application/octet-stream") {
+    const ext = fileName.toLowerCase().split(".").pop() ?? "";
+    return EXT_MIME_MAP[ext] ?? mimeType;
+  }
+  return mimeType;
+}
+function matchesMimeMagicBytes(bytes, mimeType) {
+  if (bytes.length < 4) return false;
+  const validator = MAGIC_VALIDATORS[mimeType];
+  return validator ? validator(bytes) : false;
+}
+
 // server/features/leads/lead-types.ts
-import { z as z4 } from "zod";
+import { z as z6 } from "zod";
 
 // server/features/families/family-types.ts
 init_schema();
-import { z as z2 } from "zod";
-var civilStatusSchema = z2.enum([
+import { z as z4 } from "zod";
+var civilStatusSchema = z4.enum([
   "SOLTEIRO",
   "DIVORCIADO",
   "VIUVO",
   "CASADO",
   "UNIAO_ESTAVEL"
 ]);
-var maritalRegimeSchema = z2.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
-var projectObjectiveSchema = z2.enum(projectObjectiveValues);
-var projectStatusSchema = z2.enum(projectStatusValues);
-var familyInputSchema = z2.object({
-  name: z2.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),
-  notes: z2.string().max(2e3).optional(),
-  objectives: z2.array(projectObjectiveSchema).min(1, "Selecione ao menos um objetivo para o projeto.")
+var maritalRegimeSchema = z4.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
+var projectObjectiveSchema = z4.enum(projectObjectiveValues);
+var projectStatusSchema = z4.enum(projectStatusValues);
+var familyInputSchema = z4.object({
+  name: z4.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),
+  notes: z4.string().max(2e3).optional(),
+  objectives: z4.array(projectObjectiveSchema).min(1, "Selecione ao menos um objetivo para o projeto.")
 });
 
 // shared/validation/digitos.ts
@@ -1806,9 +1959,9 @@ function isNascimentoValido(value, ref = hoje()) {
 }
 
 // shared/validation/datas-schema.ts
-import { z as z3 } from "zod";
+import { z as z5 } from "zod";
 function isoDateSchema(message = "Data inv\xE1lida (use AAAA-MM-DD).") {
-  return z3.string().refine((value) => isDataIsoValida(value), { message });
+  return z5.string().refine((value) => isDataIsoValida(value), { message });
 }
 
 // shared/validation/dinheiro.ts
@@ -1824,25 +1977,25 @@ var ALLOWED_LEAD_MIME_TYPES = /* @__PURE__ */ new Set([
   "image/png",
   "image/webp"
 ]);
-var leadCreateSchema = z4.object({
-  familyId: z4.string().optional(),
-  fullName: z4.string().min(3, "Informe o nome completo (m\xEDnimo 3 caracteres).").max(160),
-  taxId: z4.string().transform((value) => normalizarCpf(value)).refine((value) => isCpfValido(value), "CPF inv\xE1lido."),
-  email: z4.string().email("E-mail inv\xE1lido."),
+var leadCreateSchema = z6.object({
+  familyId: z6.string().optional(),
+  fullName: z6.string().min(3, "Informe o nome completo (m\xEDnimo 3 caracteres).").max(160),
+  taxId: z6.string().transform((value) => normalizarCpf(value)).refine((value) => isCpfValido(value), "CPF inv\xE1lido."),
+  email: z6.string().email("E-mail inv\xE1lido."),
   birthDate: isoDateSchema("Data de nascimento inv\xE1lida (use AAAA-MM-DD)."),
-  fileName: z4.string().min(1, "Informe o nome do arquivo.").max(255),
-  mimeType: z4.string().min(1, "Informe o tipo do arquivo."),
-  base64Data: z4.string().min(1, "Conte\xFAdo do arquivo ausente.")
+  fileName: z6.string().min(1, "Informe o nome do arquivo.").max(255),
+  mimeType: z6.string().min(1, "Informe o tipo do arquivo."),
+  base64Data: z6.string().min(1, "Conte\xFAdo do arquivo ausente.")
 });
-var leadAcceptSchema = z4.object({
-  leadId: z4.string().min(1),
-  familyName: z4.string().min(3).max(160),
+var leadAcceptSchema = z6.object({
+  leadId: z6.string().min(1),
+  familyName: z6.string().min(3).max(160),
   civilStatus: civilStatusSchema,
   maritalRegime: maritalRegimeSchema
 });
-var leadRejectSchema = z4.object({
-  leadId: z4.string().min(1),
-  reviewNote: z4.string().max(1e3).optional()
+var leadRejectSchema = z6.object({
+  leadId: z6.string().min(1),
+  reviewNote: z6.string().max(1e3).optional()
 });
 
 // server/features/leads/lead-review-repository.ts
@@ -1857,12 +2010,12 @@ import { asc, eq as eq6, inArray } from "drizzle-orm";
 
 // server/features/certidoes/certidao-types.ts
 init_schema();
-import { z as z5 } from "zod";
-var certidaoTypeSchema = z5.enum(certidaoTypeValues);
-var certidaoStatusSchema = z5.enum(certidaoStatusValues);
-var certidaoScopeSchema = z5.enum(certidaoScopeValues);
-var certidaoUpdateSchema = z5.object({
-  certidaoId: z5.string().min(1),
+import { z as z7 } from "zod";
+var certidaoTypeSchema = z7.enum(certidaoTypeValues);
+var certidaoStatusSchema = z7.enum(certidaoStatusValues);
+var certidaoScopeSchema = z7.enum(certidaoScopeValues);
+var certidaoUpdateSchema = z7.object({
+  certidaoId: z7.string().min(1),
   status: certidaoStatusSchema.optional(),
   validUntil: isoDateSchema("Data de validade inv\xE1lida (use AAAA-MM-DD).").optional()
 });
@@ -2092,6 +2245,9 @@ async function createLeadRecord(input) {
   }
   const bytes = Buffer.from(input.base64Data, "base64");
   assertStorageSize(bytes);
+  if (!matchesMimeMagicBytes(bytes, input.mimeType)) {
+    throw new Error("O conte\xFAdo do arquivo n\xE3o corresponde ao tipo informado.");
+  }
   const db = await requireDatabase();
   await ensureLeadsTable(db);
   const id = createId();
@@ -2180,7 +2336,10 @@ function registerStorageProxy(app2) {
       }
       const buffer = await readStoredFile(storageKey);
       const ext = path3.extname(storageKey).toLowerCase();
+      const safeFileName = path3.basename(storageKey).replace(/["\r\n]/g, "_");
       res.set("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set("Content-Disposition", `attachment; filename="${safeFileName}"`);
       res.set("Cache-Control", "no-store");
       res.send(buffer);
     } catch (error) {
@@ -2191,7 +2350,7 @@ function registerStorageProxy(app2) {
 }
 
 // server/_core/systemRouter.ts
-import { z as z6 } from "zod";
+import { z as z8 } from "zod";
 
 // server/_core/notification.ts
 init_logger();
@@ -2265,16 +2424,16 @@ var adminProcedure = publicProcedure.use(requireAdmin);
 // server/_core/systemRouter.ts
 var systemRouter = router({
   health: publicProcedure.input(
-    z6.object({
-      timestamp: z6.number().min(0, "timestamp cannot be negative")
+    z8.object({
+      timestamp: z8.number().min(0, "timestamp cannot be negative")
     })
   ).query(() => ({
     ok: true
   })),
   notifyOwner: adminProcedure.input(
-    z6.object({
-      title: z6.string().min(1, "title is required"),
-      content: z6.string().min(1, "content is required")
+    z8.object({
+      title: z8.string().min(1, "title is required"),
+      content: z8.string().min(1, "content is required")
     })
   ).mutation(async ({ input }) => {
     const delivered = await notifyOwner(input);
@@ -2285,7 +2444,7 @@ var systemRouter = router({
 });
 
 // server/features/companies/company-router.ts
-import { z as z12 } from "zod";
+import { z as z14 } from "zod";
 
 // server/features/people/person-create-repository.ts
 init_schema();
@@ -2399,8 +2558,8 @@ var ESTIMATED_VALUE_LIABILITY_KEYS = [
 ];
 function toNumberOrNull(value) {
   if (value === null || value === void 0 || value === "") return null;
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  const parsed2 = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed2) ? parsed2 : null;
 }
 function computeEstimatedValue(input) {
   const assets = ESTIMATED_VALUE_ASSET_KEYS.map((key) => toNumberOrNull(input[key]));
@@ -2630,7 +2789,7 @@ async function setProjectStatusRecord(familyId, status) {
 init_database();
 
 // server/features/people/person-types.ts
-import { z as z7 } from "zod";
+import { z as z9 } from "zod";
 
 // server/features/people/person-validation.ts
 var marriedStatuses = /* @__PURE__ */ new Set(["CASADO", "UNIAO_ESTAVEL"]);
@@ -2686,30 +2845,30 @@ function isMarriedStatus(status) {
 }
 
 // server/features/people/person-types.ts
-var vinculoSchema = z7.enum(["TITULAR", "CONJUGE", "FILHO", "NETO", "BISNETO"]);
-var personBaseSchema = z7.object({
-  familyId: z7.string().min(1),
-  fullName: z7.string().trim().min(3).max(160),
-  email: z7.string().email("E-mail inv\xE1lido.").optional().or(z7.literal("")),
-  taxId: z7.string().transform((value) => normalizarCpf(value)).refine((value) => isCpfValido(value), "CPF inv\xE1lido."),
-  birthDate: z7.string().min(1, "Informe a data de nascimento."),
-  phone: z7.string().optional().or(z7.literal("")).transform((value) => value ? normalizarTelefone(value) : ""),
+var vinculoSchema = z9.enum(["TITULAR", "CONJUGE", "FILHO", "NETO", "BISNETO"]);
+var personBaseSchema = z9.object({
+  familyId: z9.string().min(1),
+  fullName: z9.string().trim().min(3).max(160),
+  email: z9.string().email("E-mail inv\xE1lido.").optional().or(z9.literal("")),
+  taxId: z9.string().transform((value) => normalizarCpf(value)).refine((value) => isCpfValido(value), "CPF inv\xE1lido."),
+  birthDate: z9.string().min(1, "Informe a data de nascimento."),
+  phone: z9.string().optional().or(z9.literal("")).transform((value) => value ? normalizarTelefone(value) : ""),
   vinculo: vinculoSchema,
-  parentPersonId: z7.string().min(1).optional(),
-  spouseName: z7.string().max(160).optional(),
-  spouseCpf: z7.string().max(20).optional().or(z7.literal("")).transform((value) => value ? normalizarCpf(value) : "").refine((value) => !value || isCpfValido(value), "CPF do c\xF4njuge inv\xE1lido."),
+  parentPersonId: z9.string().min(1).optional(),
+  spouseName: z9.string().max(160).optional(),
+  spouseCpf: z9.string().max(20).optional().or(z9.literal("")).transform((value) => value ? normalizarCpf(value) : "").refine((value) => !value || isCpfValido(value), "CPF do c\xF4njuge inv\xE1lido."),
   civilStatus: civilStatusSchema.optional(),
   maritalRegime: maritalRegimeSchema.optional(),
-  exSpouseNote: z7.string().max(1e3).optional(),
-  isPrimaryContact: z7.boolean().optional(),
-  isDependent: z7.boolean().optional(),
-  addressSameAsPrimary: z7.boolean().optional(),
-  cep: z7.string().max(8).optional().or(z7.literal("")),
-  street: z7.string().max(160).optional().or(z7.literal("")),
-  number: z7.string().max(20).optional().or(z7.literal("")),
-  complement: z7.string().max(80).optional().or(z7.literal("")),
-  district: z7.string().max(80).optional().or(z7.literal("")),
-  city: z7.string().max(120).optional().or(z7.literal("")),
+  exSpouseNote: z9.string().max(1e3).optional(),
+  isPrimaryContact: z9.boolean().optional(),
+  isDependent: z9.boolean().optional(),
+  addressSameAsPrimary: z9.boolean().optional(),
+  cep: z9.string().max(8).optional().or(z9.literal("")),
+  street: z9.string().max(160).optional().or(z9.literal("")),
+  number: z9.string().max(20).optional().or(z9.literal("")),
+  complement: z9.string().max(80).optional().or(z9.literal("")),
+  district: z9.string().max(80).optional().or(z9.literal("")),
+  city: z9.string().max(120).optional().or(z9.literal("")),
   uf: ufSchema.optional()
 });
 var personInputSchema = personBaseSchema.superRefine((fields, ctx) => {
@@ -2717,19 +2876,19 @@ var personInputSchema = personBaseSchema.superRefine((fields, ctx) => {
     ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
   }
 });
-var personUpdateSchema = personBaseSchema.omit({ vinculo: true, parentPersonId: true, isPrimaryContact: true }).extend({ personId: z7.string().min(1) });
-var setPrimaryContactSchema = z7.object({ familyId: z7.string().min(1), personId: z7.string().min(1) });
-var removePersonSchema = z7.object({ familyId: z7.string().min(1), personId: z7.string().min(1) });
-var personAttachmentSchema = z7.object({
-  category: z7.string().min(2).max(80),
-  fileName: z7.string().min(1).max(255),
-  mimeType: z7.string().min(1).max(120),
-  base64Data: z7.string().min(8).max(8e6)
+var personUpdateSchema = personBaseSchema.omit({ vinculo: true, parentPersonId: true, isPrimaryContact: true }).extend({ personId: z9.string().min(1) });
+var setPrimaryContactSchema = z9.object({ familyId: z9.string().min(1), personId: z9.string().min(1) });
+var removePersonSchema = z9.object({ familyId: z9.string().min(1), personId: z9.string().min(1) });
+var personAttachmentSchema = z9.object({
+  category: z9.string().min(2).max(80),
+  fileName: z9.string().min(1).max(255),
+  mimeType: z9.string().min(1).max(120),
+  base64Data: z9.string().min(8).max(8e6)
 });
-var attachDocumentsSchema = z7.object({
-  familyId: z7.string().min(1),
-  personId: z7.string().min(1),
-  attachments: z7.array(personAttachmentSchema).min(1).max(8)
+var attachDocumentsSchema = z9.object({
+  familyId: z9.string().min(1),
+  personId: z9.string().min(1),
+  attachments: z9.array(personAttachmentSchema).min(1).max(8)
 });
 
 // server/features/people/person-queries.ts
@@ -3334,18 +3493,18 @@ async function listCompanyRecords(familyId) {
 }
 
 // server/features/companies/company-types.ts
-import { z as z8 } from "zod";
-var companyInputSchema = z8.object({
-  familyId: z8.string().min(1),
-  legalName: z8.string().min(3).max(180),
-  taxNumber: z8.string().max(20).optional(),
-  isOffshore: z8.boolean().default(false)
+import { z as z10 } from "zod";
+var companyInputSchema = z10.object({
+  familyId: z10.string().min(1),
+  legalName: z10.string().min(3).max(180),
+  taxNumber: z10.string().max(20).optional(),
+  isOffshore: z10.boolean().default(false)
 }).superRefine((input, ctx) => {
   const taxNumber = input.taxNumber?.trim() || null;
   if (input.isOffshore) {
     if (taxNumber) {
       ctx.addIssue({
-        code: z8.ZodIssueCode.custom,
+        code: z10.ZodIssueCode.custom,
         path: ["taxNumber"],
         message: "Sociedade offshore n\xE3o possui CNPJ."
       });
@@ -3354,7 +3513,7 @@ var companyInputSchema = z8.object({
   }
   if (!taxNumber) {
     ctx.addIssue({
-      code: z8.ZodIssueCode.custom,
+      code: z10.ZodIssueCode.custom,
       path: ["taxNumber"],
       message: "Informe o CNPJ da sociedade nacional."
     });
@@ -3362,45 +3521,45 @@ var companyInputSchema = z8.object({
   }
   if (!isCnpjValido(taxNumber)) {
     ctx.addIssue({
-      code: z8.ZodIssueCode.custom,
+      code: z10.ZodIssueCode.custom,
       path: ["taxNumber"],
       message: "CNPJ inv\xE1lido."
     });
   }
 });
-var removeCompanySchema = z8.object({
-  familyId: z8.string().min(1),
-  companyId: z8.string().min(1)
+var removeCompanySchema = z10.object({
+  familyId: z10.string().min(1),
+  companyId: z10.string().min(1)
 });
 
 // server/features/companies/company-stakeholder.ts
-import { z as z9 } from "zod";
-var optionalCpf = z9.string().nullish().transform((raw) => raw === void 0 ? void 0 : raw ? normalizarCpf(raw) : null).refine((raw) => raw === void 0 || raw === null || isCpfValido(raw), "CPF inv\xE1lido.").optional();
-var stakeholderInputSchema = z9.object({
-  companyId: z9.string().min(1),
+import { z as z11 } from "zod";
+var optionalCpf = z11.string().nullish().transform((raw2) => raw2 === void 0 ? void 0 : raw2 ? normalizarCpf(raw2) : null).refine((raw2) => raw2 === void 0 || raw2 === null || isCpfValido(raw2), "CPF inv\xE1lido.").optional();
+var stakeholderInputSchema = z11.object({
+  companyId: z11.string().min(1),
   // Sócio membro da família (people) OU não-membro informado em externalName.
-  personId: z9.string().min(1).optional(),
-  externalName: z9.string().min(2).max(160).optional(),
+  personId: z11.string().min(1).optional(),
+  externalName: z11.string().min(2).max(160).optional(),
   externalCpf: optionalCpf,
-  percentage: z9.number().min(0).max(100)
+  percentage: z11.number().min(0).max(100)
 }).refine((input) => Boolean(input.personId || input.externalName?.trim()), {
   message: "Informe um membro da fam\xEDlia ou o nome do n\xE3o-membro.",
   path: ["personId"]
 });
-var stakeholderUpdateSchema = z9.object({
-  companyId: z9.string().min(1),
-  stakeholderId: z9.string().min(1),
-  personId: z9.string().min(1).optional(),
-  externalName: z9.string().min(2).max(160).optional(),
+var stakeholderUpdateSchema = z11.object({
+  companyId: z11.string().min(1),
+  stakeholderId: z11.string().min(1),
+  personId: z11.string().min(1).optional(),
+  externalName: z11.string().min(2).max(160).optional(),
   externalCpf: optionalCpf,
-  percentage: z9.number().min(0).max(100).optional()
+  percentage: z11.number().min(0).max(100).optional()
 }).refine(
   (input) => input.percentage !== void 0 || input.personId !== void 0 || input.externalName !== void 0 || input.externalCpf !== void 0,
   { message: "Nada para atualizar.", path: ["percentage"] }
 );
-var stakeholderDeleteSchema = z9.object({
-  companyId: z9.string().min(1),
-  stakeholderId: z9.string().min(1)
+var stakeholderDeleteSchema = z11.object({
+  companyId: z11.string().min(1),
+  stakeholderId: z11.string().min(1)
 });
 
 // server/features/companies/brasilapi-client.ts
@@ -3797,29 +3956,29 @@ async function createCompanyWithIntegration(userId, input) {
 // server/features/companies/company-details.ts
 init_schema();
 init_uf();
-import { z as z11 } from "zod";
+import { z as z13 } from "zod";
 
 // shared/validation/dinheiro-schema.ts
-import { z as z10 } from "zod";
+import { z as z12 } from "zod";
 var MENSAGEM_FAIXA = "Valor fora da faixa permitida (0 a 9.999.999.999.999,99).";
-var dinheiroSchema = z10.number().finite().min(0, MENSAGEM_FAIXA).max(MAX_DINHEIRO, MENSAGEM_FAIXA);
-var quantidadeQuotasSchema = z10.number().finite().int("A quantidade de quotas/a\xE7\xF5es deve ser um n\xFAmero inteiro.").positive("A quantidade de quotas/a\xE7\xF5es deve ser maior que zero.").max(MAX_DINHEIRO, MENSAGEM_FAIXA);
+var dinheiroSchema = z12.number().finite().min(0, MENSAGEM_FAIXA).max(MAX_DINHEIRO, MENSAGEM_FAIXA);
+var quantidadeQuotasSchema = z12.number().finite().int("A quantidade de quotas/a\xE7\xF5es deve ser um n\xFAmero inteiro.").positive("A quantidade de quotas/a\xE7\xF5es deve ser maior que zero.").max(MAX_DINHEIRO, MENSAGEM_FAIXA);
 
 // server/features/companies/company-details.ts
-var text2 = (max) => z11.string().max(max, `M\xE1ximo de ${max} caracteres.`).transform((value) => value.trim() || null).nullish();
+var text2 = (max) => z13.string().max(max, `M\xE1ximo de ${max} caracteres.`).transform((value) => value.trim() || null).nullish();
 var money = dinheiroSchema.nullish();
-var companyDetailsFieldsSchema = z11.object({
+var companyDetailsFieldsSchema = z13.object({
   nire: text2(20),
-  uf: z11.enum(UFS).nullish(),
+  uf: z13.enum(UFS).nullish(),
   sede: text2(160),
-  cep: z11.string().max(8).transform((raw) => raw.replace(/\D/g, "") || null).nullish(),
+  cep: z13.string().max(8).transform((raw2) => raw2.replace(/\D/g, "") || null).nullish(),
   street: text2(160),
   number: text2(20),
   complement: text2(80),
   district: text2(80),
   city: text2(120),
-  societaryType: z11.enum(societaryTypeValues).nullish(),
-  taxRegime: z11.enum(taxRegimeValues).nullish(),
+  societaryType: z13.enum(societaryTypeValues).nullish(),
+  taxRegime: z13.enum(taxRegimeValues).nullish(),
   corporatePurpose: text2(4e3),
   capitalSocial: money,
   shareQuantity: quantidadeQuotasSchema.nullish(),
@@ -3841,20 +4000,20 @@ var companyDetailsFieldsSchema = z11.object({
   // (shared/domain/company-valuation.ts). Mantido aqui só por compatibilidade.
   estimatedMarketValue: money,
   companyNumber: text2(60),
-  jurisdiction: z11.enum(companyJurisdictionValues).nullish(),
+  jurisdiction: z13.enum(companyJurisdictionValues).nullish(),
   residentAgent: text2(120),
   notes: text2(8e3)
 }).superRefine((fields, ctx) => {
   if (fields.societaryType === "SA" && fields.taxRegime === "SIMPLES_NACIONAL") {
     ctx.addIssue({
-      code: z11.ZodIssueCode.custom,
+      code: z13.ZodIssueCode.custom,
       path: ["taxRegime"],
       message: "S.A. n\xE3o pode optar pelo Simples Nacional (LC 123/2006, art. 3\xBA, \xA74\xBA)."
     });
   }
 });
-var companyDetailsIdSchema = z11.object({
-  companyId: z11.string().min(1, "Informe a sociedade.")
+var companyDetailsIdSchema = z13.object({
+  companyId: z13.string().min(1, "Informe a sociedade.")
 });
 var companyDetailsUpsertSchema = companyDetailsIdSchema.extend({
   fields: companyDetailsFieldsSchema
@@ -3929,15 +4088,15 @@ async function requireCompanyFamily(companyId) {
   return company;
 }
 var companyRouter = router({
-  lookupCnpj: protectedProcedure.input(z12.object({ cnpj: z12.string().min(14) })).query(async ({ input }) => {
+  lookupCnpj: protectedProcedure.input(z14.object({ cnpj: z14.string().min(14) })).query(async ({ input }) => {
     const apiPayload = await fetchCompanyByCnpj(input.cnpj);
     return apiPayload ? mapBrasilApiToCompanyData(apiPayload) : null;
   }),
-  list: protectedProcedure.input(z12.object({ familyId: z12.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z14.object({ familyId: z14.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listCompanyRecords(input.familyId);
   }),
-  stakeholders: protectedProcedure.input(z12.object({ companyId: z12.string() })).query(async ({ ctx, input }) => {
+  stakeholders: protectedProcedure.input(z14.object({ companyId: z14.string() })).query(async ({ ctx, input }) => {
     const company = await requireCompanyFamily(input.companyId);
     await assertFamilyAccess(ctx, company.familyId);
     try {
@@ -4016,13 +4175,13 @@ var companyRouter = router({
 });
 
 // server/features/documents/document-router.ts
-import { z as z14 } from "zod";
+import { z as z16 } from "zod";
 
 // server/features/documents/document-types.ts
 init_schema();
-import { z as z13 } from "zod";
-var documentEntitySchema = z13.enum(entityTypeValues);
-var documentStatusSchema = z13.enum([
+import { z as z15 } from "zod";
+var documentEntitySchema = z15.enum(entityTypeValues);
+var documentStatusSchema = z15.enum([
   "PENDENTE",
   "RECEBIDO_EM_ANALISE",
   "VALIDADO",
@@ -4032,32 +4191,32 @@ var documentStatusSchema = z13.enum([
   "NAO_POSSUI",
   "NA"
 ]);
-var createDocumentSchema = z13.object({
-  familyId: z13.string().min(1),
+var createDocumentSchema = z15.object({
+  familyId: z15.string().min(1),
   entityType: documentEntitySchema,
-  entityId: z13.string().min(1),
-  category: z13.string().min(2).max(80),
+  entityId: z15.string().min(1),
+  category: z15.string().min(2).max(80),
   validUntil: isoDateSchema("Data de validade inv\xE1lida (use AAAA-MM-DD).").optional(),
   /** Data-base do documento (ex.: balanço fechado / balancete). */
   referenceDate: isoDateSchema("Data-base inv\xE1lida (use AAAA-MM-DD).").optional()
 });
-var uploadVersionSchema = z13.object({
-  documentId: z13.string().min(1),
-  fileName: z13.string().min(1).max(255),
-  mimeType: z13.string().min(1).max(120),
-  base64Data: z13.string().min(8).max(8e6),
+var uploadVersionSchema = z15.object({
+  documentId: z15.string().min(1),
+  fileName: z15.string().min(1).max(255),
+  mimeType: z15.string().min(1).max(120),
+  base64Data: z15.string().min(8).max(8e6),
   /** Data-base do balanço/balancete (obrigatória nesses documentos; ignorada nos demais). */
   referenceDate: isoDateSchema("Data-base inv\xE1lida (use AAAA-MM-DD).").optional()
 });
-var reviewDocumentSchema = z13.object({
-  documentId: z13.string().min(1),
-  status: z13.enum(["VALIDADO", "REJEITADO", "NAO_POSSUI"]),
-  rejectionReason: z13.string().min(3).max(1e3).optional()
+var reviewDocumentSchema = z15.object({
+  documentId: z15.string().min(1),
+  status: z15.enum(["VALIDADO", "REJEITADO", "NAO_POSSUI"]),
+  rejectionReason: z15.string().min(3).max(1e3).optional()
 });
-var dispenseDocumentSchema = z13.object({
-  documentId: z13.string().min(1),
-  reason: z13.string().min(3).max(1e3),
-  requestedBy: z13.string().optional()
+var dispenseDocumentSchema = z15.object({
+  documentId: z15.string().min(1),
+  reason: z15.string().min(3).max(1e3),
+  requestedBy: z15.string().optional()
 });
 
 // server/features/documents/document-review.ts
@@ -4144,33 +4303,6 @@ import { createHash as createHash2 } from "node:crypto";
 import { eq as eq29 } from "drizzle-orm";
 init_family_storage_path();
 init_database();
-
-// server/features/documents/document-mime.ts
-var ALLOWED_MIME_TYPES = /* @__PURE__ */ new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-]);
-var EXT_MIME_MAP = {
-  pdf: "application/pdf",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-};
-function resolveMimeType(fileName, mimeType) {
-  if (ALLOWED_MIME_TYPES.has(mimeType)) return mimeType;
-  if (!mimeType || mimeType === "application/octet-stream") {
-    const ext = fileName.toLowerCase().split(".").pop() ?? "";
-    return EXT_MIME_MAP[ext] ?? mimeType;
-  }
-  return mimeType;
-}
-
-// server/features/documents/document-upload.ts
 async function storeDocumentVersion(input) {
   const mimeType = resolveMimeType(input.fileName, input.mimeType);
   if (!ALLOWED_MIME_TYPES.has(mimeType)) throw badRequest("Tipo de arquivo n\xE3o permitido.");
@@ -4182,6 +4314,9 @@ async function storeDocumentVersion(input) {
     assertStorageSize(bytes);
   } catch (error) {
     throw badRequest(error instanceof Error ? error.message : "Arquivo inv\xE1lido ou maior que 5 MB.");
+  }
+  if (!matchesMimeMagicBytes(bytes, mimeType)) {
+    throw badRequest("O conte\xFAdo do arquivo n\xE3o corresponde ao tipo informado.");
   }
   const sha256 = createHash2("sha256").update(bytes).digest("hex");
   const familyFolder = await resolveFamilyStorageFolder(document.familyId);
@@ -4278,11 +4413,11 @@ var documentWriteProcedures = {
 
 // server/features/documents/document-router.ts
 var documentRouter = router({
-  list: protectedProcedure.input(z14.object({ familyId: z14.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z16.object({ familyId: z16.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listDocumentRecords(input.familyId);
   }),
-  versions: protectedProcedure.input(z14.object({ documentId: z14.string() })).query(async ({ ctx, input }) => {
+  versions: protectedProcedure.input(z16.object({ documentId: z16.string() })).query(async ({ ctx, input }) => {
     const document = await getDocumentRecord(input.documentId);
     if (!document) return [];
     await assertFamilyAccess(ctx, document.familyId);
@@ -4301,7 +4436,7 @@ var documentRouter = router({
     });
     return { documentId };
   }),
-  generateRequirements: protectedProcedure.input(z14.object({ familyId: z14.string() })).mutation(async ({ ctx, input }) => {
+  generateRequirements: protectedProcedure.input(z16.object({ familyId: z16.string() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.DOCUMENT_GENERATE_REQUIREMENTS);
     await assertFamilyAccess(ctx, input.familyId);
     const { created, removed } = await reconcileFamilyDocumentRequirements(input.familyId);
@@ -4321,7 +4456,7 @@ var documentRouter = router({
 // server/features/families/family-router.ts
 init_schema();
 import { eq as eq33 } from "drizzle-orm";
-import { z as z16 } from "zod";
+import { z as z18 } from "zod";
 init_roles();
 init_database();
 
@@ -4502,7 +4637,7 @@ async function listProjectAlertLevels(familyIds) {
 init_schema();
 import { createHash as createHash3, randomBytes } from "node:crypto";
 import { and as and20, eq as eq31 } from "drizzle-orm";
-import { z as z15 } from "zod";
+import { z as z17 } from "zod";
 init_database();
 var hashToken = (token) => createHash3("sha256").update(token).digest("hex");
 async function hasClientAccess(familyId) {
@@ -4510,7 +4645,9 @@ async function hasClientAccess(familyId) {
   const [existing] = await db.select({ id: familyAccess.id }).from(familyAccess).where(and20(eq31(familyAccess.familyId, familyId), eq31(familyAccess.accessRole, "CLIENTE"))).limit(1);
   return Boolean(existing);
 }
-async function createAccessLink(familyId, personId, userId, action) {
+var FIRST_ACCESS_TTL_MS = 48 * 60 * 60 * 1e3;
+var PASSWORD_RESET_TTL_MS = 60 * 60 * 1e3;
+async function createAccessLink(familyId, personId, userId, action, ttlMs) {
   const db = await requireDatabase();
   const token = randomBytes(24).toString("base64url");
   await db.insert(firstAccessLinks).values({
@@ -4518,14 +4655,14 @@ async function createAccessLink(familyId, personId, userId, action) {
     familyId,
     personId,
     tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1e3),
+    expiresAt: new Date(Date.now() + ttlMs),
     createdBy: String(userId)
   });
   await recordAuditSafe({ action, entityType: "FAMILIA", entityId: familyId, actorUserId: userId, familyId });
   return token;
 }
 var familyAccessProcedures = {
-  grantClientAccess: protectedProcedure.input(z15.object({ familyId: z15.string(), userId: z15.number().int() })).mutation(async ({ ctx, input }) => {
+  grantClientAccess: protectedProcedure.input(z17.object({ familyId: z17.string(), userId: z17.number().int() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.FAMILY_GRANT_CLIENT_ACCESS);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
@@ -4539,7 +4676,7 @@ var familyAccessProcedures = {
     });
     return { success: true };
   }),
-  generateFirstAccessLink: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).mutation(async ({ ctx, input }) => {
+  generateFirstAccessLink: protectedProcedure.input(z17.object({ familyId: z17.string().min(1) })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.FAMILY_GENERATE_FIRST_ACCESS_LINK);
     await assertFamilyAccess(ctx, input.familyId);
     if (await hasClientAccess(input.familyId)) {
@@ -4548,10 +4685,10 @@ var familyAccessProcedures = {
     const contact = await getPrimaryContact(input.familyId);
     if (!contact) throw badRequest("Fam\xEDlia sem titular. Defina um titular na se\xE7\xE3o Pessoas antes de gerar o link.");
     if (!contact.taxId) throw badRequest("Titular sem CPF cadastrado.");
-    const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_PRIMEIRO_ACESSO_GERADO");
+    const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_PRIMEIRO_ACESSO_GERADO", FIRST_ACCESS_TTL_MS);
     return { token, fullName: contact.fullName };
   }),
-  generatePasswordResetLink: protectedProcedure.input(z15.object({ familyId: z15.string().min(1) })).mutation(async ({ ctx, input }) => {
+  generatePasswordResetLink: protectedProcedure.input(z17.object({ familyId: z17.string().min(1) })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.FAMILY_GENERATE_PASSWORD_RESET_LINK);
     await assertFamilyAccess(ctx, input.familyId);
     if (!await hasClientAccess(input.familyId)) {
@@ -4560,7 +4697,7 @@ var familyAccessProcedures = {
     const contact = await getPrimaryContact(input.familyId);
     if (!contact) throw badRequest("Fam\xEDlia sem titular.");
     if (!contact.taxId) throw badRequest("Titular sem CPF cadastrado.");
-    const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_REDEFINICAO_SENHA_GERADO");
+    const token = await createAccessLink(input.familyId, contact.id, user.id, "LINK_REDEFINICAO_SENHA_GERADO", PASSWORD_RESET_TTL_MS);
     return { token, fullName: contact.fullName };
   })
 };
@@ -4840,12 +4977,12 @@ var familyRouter = router({
     const records = await Promise.all(accessRows.map((entry) => getFamilyRecord(entry.familyId)));
     return withAlerts(records.filter((record) => record !== null));
   }),
-  get: protectedProcedure.input(z16.object({ familyId: z16.string().min(1) })).query(async ({ ctx, input }) => {
+  get: protectedProcedure.input(z18.object({ familyId: z18.string().min(1) })).query(async ({ ctx, input }) => {
     requireRole(ctx, FAMILY_VIEWERS);
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyRecord(input.familyId);
   }),
-  updateStatus: protectedProcedure.input(z16.object({ familyId: z16.string().min(1), status: z16.enum(projectStatusValues), justification: z16.string().max(2e3).optional() })).mutation(async ({ ctx, input }) => {
+  updateStatus: protectedProcedure.input(z18.object({ familyId: z18.string().min(1), status: z18.enum(projectStatusValues), justification: z18.string().max(2e3).optional() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.FAMILY_UPDATE_STATUS);
     await assertFamilyAccess(ctx, input.familyId);
     if (input.status === "CONCLUIDO") {
@@ -4863,7 +5000,7 @@ var familyRouter = router({
     });
     return { success: true, status: input.status };
   }),
-  timeline: protectedProcedure.input(z16.object({ familyId: z16.string().min(1) })).query(async ({ ctx, input }) => {
+  timeline: protectedProcedure.input(z18.object({ familyId: z18.string().min(1) })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyTimelineRecord(input.familyId);
   }),
@@ -4886,23 +5023,23 @@ var familyRouter = router({
 // server/features/reports/lwr-router.ts
 init_schema();
 import { desc as desc6, eq as eq34 } from "drizzle-orm";
-import { z as z18 } from "zod";
+import { z as z20 } from "zod";
 init_database();
 
 // server/features/reports/lwr-types.ts
-import { z as z17 } from "zod";
-var lwrInputSchema = z17.object({
-  familyId: z17.string().min(1),
-  baseDate: z17.string().min(10),
-  proposedStructure: z17.string().min(10).max(12e3),
-  financialProposal: z17.string().max(12e3).optional().default("Proposta financeira gerenciada no m\xF3dulo aut\xF4nomo."),
-  canvaUrl: z17.string().max(1e3).optional(),
-  presentationFileKey: z17.string().max(500).optional()
+import { z as z19 } from "zod";
+var lwrInputSchema = z19.object({
+  familyId: z19.string().min(1),
+  baseDate: z19.string().min(10),
+  proposedStructure: z19.string().min(10).max(12e3),
+  financialProposal: z19.string().max(12e3).optional().default("Proposta financeira gerenciada no m\xF3dulo aut\xF4nomo."),
+  canvaUrl: z19.string().max(1e3).optional(),
+  presentationFileKey: z19.string().max(500).optional()
 });
 
 // server/features/reports/lwr-router.ts
 var lwrRouter = router({
-  list: protectedProcedure.input(z18.object({ familyId: z18.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z20.object({ familyId: z20.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.LWR_CREATE);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
@@ -4938,7 +5075,7 @@ var lwrRouter = router({
 });
 
 // server/features/people/person-router.ts
-import { z as z19 } from "zod";
+import { z as z21 } from "zod";
 
 // server/features/people/person-attachments-procedure.ts
 var personAttachmentsProcedure = {
@@ -5095,7 +5232,7 @@ var personWriteProcedures = {
 
 // server/features/people/person-router.ts
 var personRouter = router({
-  list: protectedProcedure.input(z19.object({ familyId: z19.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z21.object({ familyId: z21.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listPeopleByFamily(input.familyId);
   }),
@@ -5107,18 +5244,32 @@ var personRouter = router({
 init_schema();
 import { createHash as createHash4, randomBytes as randomBytes2 } from "node:crypto";
 import { and as and23, desc as desc7, eq as eq36, gt as gt3, isNull as isNull3 } from "drizzle-orm";
-import { z as z20 } from "zod";
+import { z as z22 } from "zod";
 init_database();
 var hashToken2 = (token) => createHash4("sha256").update(token).digest("hex");
+function resolveTrustedOrigin(origin, reqHost) {
+  const parsed2 = new URL(origin);
+  if (parsed2.protocol !== "https:" && parsed2.protocol !== "http:") {
+    throw badRequest("Origem do portal inv\xE1lida.");
+  }
+  const normalized = parsed2.origin.replace(/\/+$/, "");
+  if (!reqHost && !ENV.isProduction) return normalized;
+  if (parsed2.host === reqHost) return normalized;
+  if (getAllowedOrigins().has(normalized)) return normalized;
+  throw badRequest("Origem do portal n\xE3o autorizada.");
+}
 async function getActivePortalLink(token) {
   const db = await requireDatabase();
   const [link] = await db.select().from(portalLinks).where(and23(eq36(portalLinks.tokenHash, hashToken2(token)), isNull3(portalLinks.revokedAt), gt3(portalLinks.expiresAt, /* @__PURE__ */ new Date()))).limit(1);
   return link ?? null;
 }
 var portalRouter = router({
-  createLink: protectedProcedure.input(z20.object({ familyId: z20.string(), origin: z20.string().url() })).mutation(async ({ ctx, input }) => {
+  createLink: protectedProcedure.input(z22.object({ familyId: z22.string(), origin: z22.string().url() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PORTAL_CREATE_LINK);
     await assertFamilyAccess(ctx, input.familyId);
+    const headers = ctx.req?.headers;
+    const host = headers?.["x-forwarded-host"] ?? headers?.host;
+    const safeOrigin = resolveTrustedOrigin(input.origin, Array.isArray(host) ? host[0] : host);
     const token = randomBytes2(24).toString("base64url");
     const db = await requireDatabase();
     const linkId = createId();
@@ -5130,15 +5281,15 @@ var portalRouter = router({
       createdBy: String(user.id)
     });
     await recordAudit({ action: "LINK_PORTAL_GERADO", entityType: "FAMILIA", entityId: input.familyId, actorUserId: user.id, familyId: input.familyId });
-    return { id: linkId, url: `${input.origin}/portal/${token}`, expiresInDays: 7 };
+    return { id: linkId, url: `${safeOrigin}/portal/${token}`, expiresInDays: 7 };
   }),
-  listLinks: protectedProcedure.input(z20.object({ familyId: z20.string() })).query(async ({ ctx, input }) => {
+  listLinks: protectedProcedure.input(z22.object({ familyId: z22.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.PORTAL_LIST_LINKS);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
     return db.select({ id: portalLinks.id, expiresAt: portalLinks.expiresAt, revokedAt: portalLinks.revokedAt, createdAt: portalLinks.createdAt }).from(portalLinks).where(eq36(portalLinks.familyId, input.familyId)).orderBy(desc7(portalLinks.createdAt));
   }),
-  revokeLink: protectedProcedure.input(z20.object({ linkId: z20.string() })).mutation(async ({ ctx, input }) => {
+  revokeLink: protectedProcedure.input(z22.object({ linkId: z22.string() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PORTAL_REVOKE_LINK);
     const db = await requireDatabase();
     const [link] = await db.select().from(portalLinks).where(eq36(portalLinks.id, input.linkId)).limit(1);
@@ -5148,7 +5299,8 @@ var portalRouter = router({
     await recordAudit({ action: "LINK_PORTAL_REVOGADO", entityType: "FAMILIA", entityId: link.familyId, actorUserId: user.id, familyId: link.familyId });
     return { success: true };
   }),
-  status: publicProcedure.input(z20.object({ token: z20.string().min(16) })).query(async ({ input }) => {
+  status: publicProcedure.input(z22.object({ token: z22.string().min(16) })).query(async ({ ctx, input }) => {
+    checkRateLimit(`portal:status:${ctx.req.ip ?? "unknown"}`, 30);
     const link = await getActivePortalLink(input.token);
     if (!link) throw notFound("Link inv\xE1lido, revogado ou expirado.");
     const db = await requireDatabase();
@@ -5158,7 +5310,8 @@ var portalRouter = router({
     const reports = await db.select().from(lwrReports).where(eq36(lwrReports.familyId, link.familyId));
     return { family, project, documents: documentList, reports };
   }),
-  uploadDocument: publicProcedure.input(z20.object({ token: z20.string().min(16), documentId: z20.string(), fileName: z20.string(), mimeType: z20.string(), base64Data: z20.string() })).mutation(async ({ input }) => {
+  uploadDocument: publicProcedure.input(z22.object({ token: z22.string().min(16), documentId: z22.string(), fileName: z22.string(), mimeType: z22.string(), base64Data: z22.string() })).mutation(async ({ ctx, input }) => {
+    checkRateLimit(`portal:upload:${ctx.req.ip ?? "unknown"}`, 15);
     const link = await getActivePortalLink(input.token);
     if (!link) throw notFound("Link inv\xE1lido, revogado ou expirado.");
     const document = await getDocumentRecord(input.documentId);
@@ -5170,7 +5323,7 @@ var portalRouter = router({
 });
 
 // server/features/properties/property-router.ts
-import { z as z24 } from "zod";
+import { z as z26 } from "zod";
 
 // server/features/properties/property-delete-repository.ts
 init_schema();
@@ -5195,7 +5348,7 @@ async function removePropertyRecord(familyId, propertyId) {
 }
 
 // server/features/properties/property-owner-procedures.ts
-import { z as z23 } from "zod";
+import { z as z25 } from "zod";
 
 // server/features/properties/property-repository.ts
 init_schema();
@@ -5360,89 +5513,93 @@ async function getPropertyRecord(propertyId) {
 }
 
 // server/features/properties/property-types.ts
-import { z as z22 } from "zod";
+import { z as z24 } from "zod";
 init_schema();
 
 // server/features/properties/property-owner-schemas.ts
-import { z as z21 } from "zod";
-var propertyOwnerInputSchema = z21.object({
-  propertyId: z21.string().min(1),
-  personId: z21.string().min(1).optional(),
-  companyId: z21.string().min(1).optional(),
-  ownershipPercentage: z21.number().positive("Percentual deve ser maior que zero.").max(100, "Percentual deve estar entre 0 e 100."),
-  rightType: z21.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"])
+import { z as z23 } from "zod";
+var propertyOwnerInputSchema = z23.object({
+  propertyId: z23.string().min(1),
+  personId: z23.string().min(1).optional(),
+  companyId: z23.string().min(1).optional(),
+  ownershipPercentage: z23.number().positive("Percentual deve ser maior que zero.").max(100, "Percentual deve estar entre 0 e 100."),
+  rightType: z23.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"])
 }).refine((input) => Boolean(input.personId) !== Boolean(input.companyId), {
   message: "A titularidade exige exatamente um dono: pessoa ou sociedade.",
   path: ["personId"]
 });
-var propertyOwnerUpdateSchema = z21.object({
-  propertyId: z21.string().min(1),
-  ownerId: z21.string().min(1),
-  personId: z21.string().min(1).optional(),
-  companyId: z21.string().min(1).optional(),
-  ownershipPercentage: z21.number().positive().max(100).optional(),
-  rightType: z21.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"]).optional()
+var propertyOwnerUpdateSchema = z23.object({
+  propertyId: z23.string().min(1),
+  ownerId: z23.string().min(1),
+  personId: z23.string().min(1).optional(),
+  companyId: z23.string().min(1).optional(),
+  ownershipPercentage: z23.number().positive().max(100).optional(),
+  rightType: z23.enum(["PROPRIEDADE", "USUFRUTO", "NUA_PROPRIEDADE"]).optional()
 }).refine(
   (input) => input.personId === void 0 && input.companyId === void 0 || Boolean(input.personId) !== Boolean(input.companyId),
   { message: "A titularidade exige exatamente um dono: pessoa ou sociedade.", path: ["personId"] }
 );
-var propertyOwnerDeleteSchema = z21.object({ propertyId: z21.string().min(1), ownerId: z21.string().min(1) });
-var removePropertySchema = z21.object({ familyId: z21.string().min(1), propertyId: z21.string().min(1) });
+var propertyOwnerDeleteSchema = z23.object({ propertyId: z23.string().min(1), ownerId: z23.string().min(1) });
+var removePropertySchema = z23.object({ familyId: z23.string().min(1), propertyId: z23.string().min(1) });
 
 // server/features/properties/property-types.ts
-var propertyKindSchema = z22.enum(propertyKindValues);
-var propertyUtilitySchema = z22.enum(propertyUtilityValues);
-var encumbranceTypeSchema = z22.enum(encumbranceTypeValues);
-var moneySchema = z22.number().nonnegative();
-var propertyInputSchema = z22.object({
-  familyId: z22.string().min(1, "Projeto obrigat\xF3rio."),
-  description: z22.string().min(3, "Informe a descri\xE7\xE3o (m\xEDnimo 3 caracteres).").max(240),
+var propertyKindSchema = z24.enum(propertyKindValues);
+var propertyUtilitySchema = z24.enum(propertyUtilityValues);
+var encumbranceTypeSchema = z24.enum(encumbranceTypeValues);
+var moneySchema = z24.number().nonnegative();
+var propertyBaseSchema = z24.object({
+  familyId: z24.string().min(1, "Projeto obrigat\xF3rio."),
+  description: z24.string().min(3, "Informe a descri\xE7\xE3o (m\xEDnimo 3 caracteres).").max(240),
   kind: propertyKindSchema.optional(),
   uf: ufSchema.optional(),
-  cep: z22.string().max(8).optional().or(z22.literal("")),
-  hasRegistration: z22.boolean().default(true),
-  registrationNumber: z22.string().max(120).optional(),
-  alternativeDocType: z22.enum(["ESCRITURA_PUBLICA", "CONTRATO_COMPRA_VENDA"]).optional(),
-  noRegistrationReason: z22.string().max(1e3).optional(),
-  registryOfficeNumber: z22.number().int().min(1).max(55).optional(),
+  cep: z24.string().max(8).optional().or(z24.literal("")),
+  hasRegistration: z24.boolean().default(true),
+  registrationNumber: z24.string().max(120).optional(),
+  alternativeDocType: z24.enum(["ESCRITURA_PUBLICA", "CONTRATO_COMPRA_VENDA"]).optional(),
+  noRegistrationReason: z24.string().max(1e3).optional(),
+  registryOfficeNumber: z24.number().int().min(1).max(55).optional(),
   registryUf: ufSchema.optional(),
-  registryCity: z22.string().max(120).optional(),
-  propertyCity: z22.string().min(2, "Informe a cidade do im\xF3vel.").max(120),
-  inscricaoImobiliaria: z22.string().max(120).optional(),
-  ccir: z22.string().max(40).optional(),
-  nirf: z22.string().max(40).optional(),
-  notes: z22.string().max(4e3).optional(),
+  registryCity: z24.string().max(120).optional(),
+  propertyCity: z24.string().min(2, "Informe a cidade do im\xF3vel.").max(120),
+  inscricaoImobiliaria: z24.string().max(120).optional(),
+  ccir: z24.string().max(40).optional(),
+  nirf: z24.string().max(40).optional(),
+  notes: z24.string().max(4e3).optional(),
   acquisitionDate: isoDateSchema("Data de aquisi\xE7\xE3o inv\xE1lida (use AAAA-MM-DD).").optional(),
   declaredValue: moneySchema.optional(),
   marketValue: moneySchema.optional(),
   venalValue: moneySchema.optional(),
   irGcapValue: moneySchema.optional(),
   emolumentsValue: moneySchema.optional(),
-  itbiRate: z22.number().min(0, "Al\xEDquota de ITBI n\xE3o pode ser negativa.").max(100, "Al\xEDquota de ITBI deve estar entre 0 e 100.").optional(),
-  hasLaudemio: z22.boolean().default(false),
-  laudemioRate: z22.number().min(0, "Al\xEDquota de laudemio n\xE3o pode ser negativa.").max(100, "Al\xEDquota de laudemio deve estar entre 0 e 100.").optional(),
+  itbiRate: z24.number().min(0, "Al\xEDquota de ITBI n\xE3o pode ser negativa.").max(100, "Al\xEDquota de ITBI deve estar entre 0 e 100.").optional(),
+  hasLaudemio: z24.boolean().default(false),
+  laudemioRate: z24.number().min(0, "Al\xEDquota de laudemio n\xE3o pode ser negativa.").max(100, "Al\xEDquota de laudemio deve estar entre 0 e 100.").optional(),
   utility: propertyUtilitySchema.default("PENDENTE"),
   rentValue: moneySchema.optional(),
   encumbranceType: encumbranceTypeSchema.default("PENDENTE"),
-  encumbranceNote: z22.string().max(1e3).optional()
-}).refine(
-  (input) => input.hasRegistration || Boolean(input.alternativeDocType && input.noRegistrationReason && input.noRegistrationReason.trim().length >= 3),
-  { message: "Im\xF3veis sem matr\xEDcula exigem documento alternativo (Escritura P\xFAblica ou Contrato de Compra e Venda) e justificativa.", path: ["alternativeDocType"] }
-).refine(
-  (input) => input.kind !== "RURAL" || Boolean(input.ccir?.trim() && input.nirf?.trim()),
-  { message: "Im\xF3vel rural exige CCIR e NIRF.", path: ["ccir"] }
-).refine(
-  (input) => !input.hasLaudemio || input.laudemioRate !== void 0 && input.laudemioRate > 0,
-  { message: "Laud\xEAmio confirmado exige al\xEDquota maior que zero.", path: ["laudemioRate"] }
-).refine(
-  (input) => input.utility !== "LOCACAO_ARRENDAMENTO" || input.rentValue !== void 0 && input.rentValue > 0,
-  { message: "Loca\xE7\xE3o/Arrendamento exige valor de loca\xE7\xE3o maior que zero.", path: ["rentValue"] }
-);
-var propertyUpdateSchema = propertyInputSchema.omit({ familyId: true }).extend({ propertyId: z22.string().min(1) });
+  encumbranceNote: z24.string().max(1e3).optional()
+});
+function withPropertyRules(schema) {
+  return schema.refine(
+    (input) => input.hasRegistration || Boolean(input.alternativeDocType && input.noRegistrationReason && String(input.noRegistrationReason).trim().length >= 3),
+    { message: "Im\xF3veis sem matr\xEDcula exigem documento alternativo (Escritura P\xFAblica ou Contrato de Compra e Venda) e justificativa.", path: ["alternativeDocType"] }
+  ).refine(
+    (input) => input.kind !== "RURAL" || Boolean(String(input.ccir ?? "").trim() && String(input.nirf ?? "").trim()),
+    { message: "Im\xF3vel rural exige CCIR e NIRF.", path: ["ccir"] }
+  ).refine(
+    (input) => !input.hasLaudemio || input.laudemioRate !== void 0 && Number(input.laudemioRate) > 0,
+    { message: "Laud\xEAmio confirmado exige al\xEDquota maior que zero.", path: ["laudemioRate"] }
+  ).refine(
+    (input) => input.utility !== "LOCACAO_ARRENDAMENTO" || input.rentValue !== void 0 && Number(input.rentValue) > 0,
+    { message: "Loca\xE7\xE3o/Arrendamento exige valor de loca\xE7\xE3o maior que zero.", path: ["rentValue"] }
+  );
+}
+var propertyInputSchema = withPropertyRules(propertyBaseSchema);
+var propertyUpdateSchema = withPropertyRules(propertyBaseSchema.omit({ familyId: true }).extend({ propertyId: z24.string().min(1) }));
 
 // server/features/properties/property-owner-procedures.ts
 var propertyOwnerProcedures = {
-  owners: protectedProcedure.input(z23.object({ propertyId: z23.string() })).query(async ({ ctx, input }) => {
+  owners: protectedProcedure.input(z25.object({ propertyId: z25.string() })).query(async ({ ctx, input }) => {
     const property = await getPropertyRecord(input.propertyId);
     if (!property) return [];
     await assertFamilyAccess(ctx, property.familyId);
@@ -5505,7 +5662,7 @@ var propertyOwnerProcedures = {
 
 // server/features/properties/property-router.ts
 var propertyRouter = router({
-  list: protectedProcedure.input(z24.object({ familyId: z24.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z26.object({ familyId: z26.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listPropertyRecords(input.familyId);
   }),
@@ -5572,7 +5729,7 @@ var propertyRouter = router({
 // server/features/users/user-router.ts
 init_schema();
 import { desc as desc9, eq as eq40 } from "drizzle-orm";
-import { z as z25 } from "zod";
+import { z as z27 } from "zod";
 init_roles();
 init_database();
 var userRouter = router({
@@ -5581,7 +5738,7 @@ var userRouter = router({
     const db = await requireDatabase();
     return db.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).orderBy(desc9(users.lastSignedIn));
   }),
-  changeRole: protectedProcedure.input(z25.object({ userId: z25.number().int(), role: z25.enum(APP_ROLES) })).mutation(async ({ ctx, input }) => {
+  changeRole: protectedProcedure.input(z27.object({ userId: z27.number().int(), role: z27.enum(APP_ROLES) })).mutation(async ({ ctx, input }) => {
     const actor = requirePermission(ctx, Permission.USER_CHANGE_ROLE);
     if (input.userId === actor.id && input.role !== "SOCIO") {
       throw badRequest("O SOCIO respons\xE1vel n\xE3o pode remover o pr\xF3prio papel.");
@@ -5602,10 +5759,10 @@ var userRouter = router({
 // server/features/audit/audit-router.ts
 init_schema();
 import { desc as desc10, eq as eq41 } from "drizzle-orm";
-import { z as z26 } from "zod";
+import { z as z28 } from "zod";
 init_database();
 var auditRouter = router({
-  listByFamily: protectedProcedure.input(z26.object({ familyId: z26.string() })).query(async ({ ctx, input }) => {
+  listByFamily: protectedProcedure.input(z28.object({ familyId: z28.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.AUDIT_LIST_BY_FAMILY);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
@@ -5617,7 +5774,7 @@ var auditRouter = router({
 init_schema();
 import bcrypt2 from "bcryptjs";
 import { eq as eq43 } from "drizzle-orm";
-import { z as z27 } from "zod";
+import { z as z29 } from "zod";
 init_db();
 init_database();
 
@@ -5660,56 +5817,44 @@ async function assertExistingClientUsable(db, existing, familyId) {
 }
 
 // server/features/people/first-access-router.ts
-var BCRYPT_ROUNDS2 = 12;
+async function resolveFirstAccessUserId(tx, person, email, password) {
+  const passwordHash = await bcrypt2.hash(password, BCRYPT_ROUNDS);
+  const existing = await getUserByEmail(email);
+  if (existing) {
+    const userId = await assertExistingClientUsable(tx, existing, person.familyId);
+    await tx.update(users).set({ passwordHash }).where(eq43(users.id, userId));
+    return userId;
+  }
+  const inserted = await tx.insert(users).values({ name: person.fullName ?? null, email, passwordHash, role: "CLIENTE", lastSignedIn: /* @__PURE__ */ new Date() }).onConflictDoNothing().returning({ id: users.id });
+  if (inserted[0]) return inserted[0].id;
+  const [raced] = await tx.select().from(users).where(eq43(users.email, email)).limit(1);
+  if (!raced) throw conflict("N\xE3o foi poss\xEDvel concluir o primeiro acesso. Tente novamente.");
+  if (raced.role !== "CLIENTE") {
+    throw conflict("J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la.");
+  }
+  return raced.id;
+}
 var firstAccessRouter = router({
-  verifyToken: publicProcedure.input(z27.object({ token: z27.string().min(16) })).query(async ({ input }) => {
-    checkRateLimit(`verify:${input.token}`);
+  verifyToken: publicProcedure.input(z29.object({ token: z29.string().min(16) })).query(async ({ ctx, input }) => {
+    const ip = ctx.req.ip ?? "unknown";
+    checkRateLimit(`verify:ip:${ip}`, 20);
+    checkRateLimit(`verify:${input.token}`, 10);
     const db = await requireDatabase();
     const link = await findActiveFirstAccessLink(db, input.token);
     const person = await getPersonRecord(link.personId);
     if (!person) throw notFound("Pessoa n\xE3o encontrada.");
-    return {
-      personId: person.id,
-      fullName: person.fullName,
-      email: person.email ?? null
-    };
+    return { personId: person.id, fullName: person.fullName, email: person.email ?? null };
   }),
-  setPassword: publicProcedure.input(z27.object({ token: z27.string().min(16), password: z27.string().min(6) })).mutation(async ({ input }) => {
-    checkRateLimit(`setpwd:${input.token}`);
+  setPassword: publicProcedure.input(z29.object({ token: z29.string().min(16), password: passwordSchema })).mutation(async ({ ctx, input }) => {
+    const ip = ctx.req.ip ?? "unknown";
+    checkRateLimit(`setpwd:ip:${ip}`, 10);
+    checkRateLimit(`setpwd:${input.token}`, 10);
     return withAdvisoryLock(requireDatabase(), "FIRST_ACCESS", input.token, async (tx) => {
       const link = await findActiveFirstAccessLink(tx, input.token);
       const person = await getPersonRecord(link.personId);
       if (!person) throw notFound("Pessoa n\xE3o encontrada.");
       if (!person.email) throw badRequest("Pessoa sem e-mail cadastrado. Contate o s\xF3cio.");
-      const normalizedEmail = person.email.trim().toLowerCase();
-      const existing = await getUserByEmail(normalizedEmail);
-      let userId;
-      if (existing) {
-        userId = await assertExistingClientUsable(tx, existing, person.familyId);
-        const passwordHash = await bcrypt2.hash(input.password, BCRYPT_ROUNDS2);
-        await tx.update(users).set({ passwordHash }).where(eq43(users.id, userId));
-      } else {
-        const passwordHash = await bcrypt2.hash(input.password, BCRYPT_ROUNDS2);
-        const inserted = await tx.insert(users).values({
-          name: person.fullName ?? null,
-          email: normalizedEmail,
-          passwordHash,
-          role: "CLIENTE",
-          lastSignedIn: /* @__PURE__ */ new Date()
-        }).onConflictDoNothing().returning({ id: users.id });
-        if (inserted[0]) {
-          userId = inserted[0].id;
-        } else {
-          const [raced] = await tx.select().from(users).where(eq43(users.email, normalizedEmail)).limit(1);
-          if (!raced) throw conflict("N\xE3o foi poss\xEDvel concluir o primeiro acesso. Tente novamente.");
-          if (raced.role !== "CLIENTE") {
-            throw conflict(
-              "J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la."
-            );
-          }
-          userId = raced.id;
-        }
-      }
+      const userId = await resolveFirstAccessUserId(tx, person, person.email.trim().toLowerCase(), input.password);
       await tx.insert(familyAccess).values({ id: createId(), familyId: person.familyId, userId, accessRole: "CLIENTE" }).onConflictDoNothing();
       await tx.update(firstAccessLinks).set({ consumedAt: /* @__PURE__ */ new Date() }).where(eq43(firstAccessLinks.id, link.id));
       await recordAuditSafe({
@@ -5726,7 +5871,7 @@ var firstAccessRouter = router({
 });
 
 // server/features/assets/assets-router.ts
-import { z as z29 } from "zod";
+import { z as z31 } from "zod";
 
 // server/features/assets/assets-repository.ts
 init_schema();
@@ -5782,25 +5927,25 @@ async function removeAssetRecord(familyId, assetId) {
 
 // server/features/assets/assets-types.ts
 init_schema();
-import { z as z28 } from "zod";
-var assetCategorySchema = z28.enum(assetCategoryValues);
-var createAssetSchema = z28.object({
-  familyId: z28.string().min(1),
+import { z as z30 } from "zod";
+var assetCategorySchema = z30.enum(assetCategoryValues);
+var createAssetSchema = z30.object({
+  familyId: z30.string().min(1),
   category: assetCategorySchema,
-  description: z28.string().min(2).max(240),
-  declaredValue: z28.number().finite().positive("Informe o valor declarado (> 0).").max(MAX_DINHEIRO, "Valor declarado acima do limite permitido."),
-  ownerPersonId: z28.string().min(1, "Informe o respons\xE1vel pelo ativo."),
-  notes: z28.string().max(8e3).optional()
+  description: z30.string().min(2).max(240),
+  declaredValue: z30.number().finite().positive("Informe o valor declarado (> 0).").max(MAX_DINHEIRO, "Valor declarado acima do limite permitido."),
+  ownerPersonId: z30.string().min(1, "Informe o respons\xE1vel pelo ativo."),
+  notes: z30.string().max(8e3).optional()
 });
-var updateAssetSchema = createAssetSchema.omit({ familyId: true }).extend({ assetId: z28.string().min(1) });
-var removeAssetSchema = z28.object({
-  familyId: z28.string().min(1),
-  assetId: z28.string().min(1)
+var updateAssetSchema = createAssetSchema.omit({ familyId: true }).extend({ assetId: z30.string().min(1) });
+var removeAssetSchema = z30.object({
+  familyId: z30.string().min(1),
+  assetId: z30.string().min(1)
 });
 
 // server/features/assets/assets-router.ts
 var assetRouter = router({
-  list: protectedProcedure.input(z29.object({ familyId: z29.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z31.object({ familyId: z31.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listAssetRecords(input.familyId);
   }),
@@ -5853,7 +5998,7 @@ var assetRouter = router({
 });
 
 // server/features/proposals/proposal-router.ts
-import { z as z31 } from "zod";
+import { z as z33 } from "zod";
 
 // server/features/proposals/proposal-repository.ts
 init_schema();
@@ -5944,47 +6089,47 @@ async function removeProposalRecord(proposalId) {
 }
 
 // server/features/proposals/proposal-types.ts
-import { z as z30 } from "zod";
-var proposalStatusSchema = z30.enum([
+import { z as z32 } from "zod";
+var proposalStatusSchema = z32.enum([
   "RASCUNHO",
   "ENVIADA",
   "ACEITA",
   "CONTRAPROPOSTA_RECEBIDA",
   "RECUSADA"
 ]);
-var createProposalSchema = z30.object({
-  familyId: z30.string().min(1),
-  scopeDescription: z30.string().min(10, "Descri\xE7\xE3o do escopo de trabalho deve ter ao menos 10 caracteres."),
-  proposedValue: z30.number().positive("Valor da proposta deve ser maior que zero.")
+var createProposalSchema = z32.object({
+  familyId: z32.string().min(1),
+  scopeDescription: z32.string().min(10, "Descri\xE7\xE3o do escopo de trabalho deve ter ao menos 10 caracteres."),
+  proposedValue: z32.number().positive("Valor da proposta deve ser maior que zero.")
 });
-var acceptProposalSchema = z30.object({
-  proposalId: z30.string().min(1),
-  clientNotes: z30.string().max(1e3).optional()
+var acceptProposalSchema = z32.object({
+  proposalId: z32.string().min(1),
+  clientNotes: z32.string().max(1e3).optional()
 });
-var declineProposalSchema = z30.object({
-  proposalId: z30.string().min(1),
-  clientNotes: z30.string().max(1e3).optional()
+var declineProposalSchema = z32.object({
+  proposalId: z32.string().min(1),
+  clientNotes: z32.string().max(1e3).optional()
 });
-var counterProposalSchema = z30.object({
-  proposalId: z30.string().min(1),
-  counterProposalValue: z30.number().positive("Valor da contraproposta deve ser maior que zero."),
-  counterProposalNotes: z30.string().min(3, "Justificativa da contraproposta \xE9 obrigat\xF3ria.").max(1e3)
+var counterProposalSchema = z32.object({
+  proposalId: z32.string().min(1),
+  counterProposalValue: z32.number().positive("Valor da contraproposta deve ser maior que zero."),
+  counterProposalNotes: z32.string().min(3, "Justificativa da contraproposta \xE9 obrigat\xF3ria.").max(1e3)
 });
-var reviewCounterProposalSchema = z30.object({
-  proposalId: z30.string().min(1),
-  decision: z30.enum(["ACEITAR", "RECUSAR"]),
-  notes: z30.string().max(1e3).optional()
+var reviewCounterProposalSchema = z32.object({
+  proposalId: z32.string().min(1),
+  decision: z32.enum(["ACEITAR", "RECUSAR"]),
+  notes: z32.string().max(1e3).optional()
 });
-var updateProposalSchema = z30.object({
-  proposalId: z30.string().min(1),
-  scopeDescription: z30.string().min(10).optional(),
-  proposedValue: z30.number().positive().optional()
+var updateProposalSchema = z32.object({
+  proposalId: z32.string().min(1),
+  scopeDescription: z32.string().min(10).optional(),
+  proposedValue: z32.number().positive().optional()
 });
-var reopenProposalSchema = z30.object({
-  proposalId: z30.string().min(1)
+var reopenProposalSchema = z32.object({
+  proposalId: z32.string().min(1)
 });
-var removeProposalSchema = z30.object({
-  proposalId: z30.string().min(1)
+var removeProposalSchema = z32.object({
+  proposalId: z32.string().min(1)
 });
 
 // server/features/proposals/proposal-client-procedures.ts
@@ -6039,7 +6184,7 @@ var proposalClientProcedures = {
 
 // server/features/proposals/proposal-router.ts
 var proposalRouter = router({
-  list: protectedProcedure.input(z31.object({ familyId: z31.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z33.object({ familyId: z33.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listProposalRecords(input.familyId);
   }),
@@ -6171,17 +6316,17 @@ var leadRouter = router({
 });
 
 // server/features/certidoes/certidao-router.ts
-import { z as z32 } from "zod";
+import { z as z34 } from "zod";
 var certidaoRouter = router({
-  list: protectedProcedure.input(z32.object({ familyId: z32.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z34.object({ familyId: z34.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return listCertidaoRecords(input.familyId);
   }),
-  summary: protectedProcedure.input(z32.object({ familyId: z32.string() })).query(async ({ ctx, input }) => {
+  summary: protectedProcedure.input(z34.object({ familyId: z34.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return getProjectAlertSummary(input.familyId);
   }),
-  generate: protectedProcedure.input(z32.object({ familyId: z32.string() })).mutation(async ({ ctx, input }) => {
+  generate: protectedProcedure.input(z34.object({ familyId: z34.string() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.CERTIDAO_GENERATE);
     await assertFamilyAccess(ctx, input.familyId);
     const created = await ensureFamilyCertidoes(input.familyId);
@@ -6218,7 +6363,7 @@ var certidaoRouter = router({
 });
 
 // server/features/calculations/calculations-router.ts
-import { z as z33 } from "zod";
+import { z as z35 } from "zod";
 
 // server/features/calculations/calculations-repository.ts
 init_schema();
@@ -6521,20 +6666,20 @@ async function getFamilyCalculationsData(familyId) {
 // server/features/calculations/calculations-router.ts
 var calculationsRouter = router({
   /** Base dos cálculos patrimoniais e tributários do projeto (aba «Cálculos»). */
-  getData: protectedProcedure.input(z33.object({ familyId: z33.string() })).query(async ({ ctx, input }) => {
+  getData: protectedProcedure.input(z35.object({ familyId: z35.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     return getFamilyCalculationsData(input.familyId);
   })
 });
 
 // server/features/address/address-router.ts
-import { z as z34 } from "zod";
+import { z as z36 } from "zod";
 
 // server/features/address/viacep-client.ts
 var TIMEOUT_MS = 4e3;
 var USER_AGENT = "LWOS-App/1.0 (Family Office Platform; contato@lucathi.com.br)";
-function sanitizeCep(raw) {
-  const digits = raw.replace(/\D/g, "");
+function sanitizeCep(raw2) {
+  const digits = raw2.replace(/\D/g, "");
   return digits.length === 8 ? digits : null;
 }
 async function fetchWithTimeout(url, timeoutMs, headers) {
@@ -6595,7 +6740,7 @@ async function lookupAddressByCep(rawCep) {
 
 // server/features/address/address-router.ts
 var addressRouter = router({
-  lookupCep: protectedProcedure.input(z34.object({ cep: z34.string().min(1, "Informe o CEP.") })).query(async ({ input }) => {
+  lookupCep: protectedProcedure.input(z36.object({ cep: z36.string().min(1, "Informe o CEP.") })).query(async ({ input }) => {
     return lookupAddressByCep(input.cep);
   })
 });
@@ -6638,7 +6783,7 @@ var birthdayRouter = router({
 });
 
 // server/features/setup/itcmd-router.ts
-import { z as z35 } from "zod";
+import { z as z37 } from "zod";
 
 // shared/domain/itcmd-engine.ts
 function convertIndexedLimits(brackets) {
@@ -6742,14 +6887,14 @@ var UFS2 = [
   "SE",
   "TO"
 ];
-var bracketInputSchema = z35.object({
-  bracketOrder: z35.number().int().min(1),
-  limitValue: z35.number().min(0),
-  rate: z35.number().min(0).max(100),
-  accumulatedTax: z35.number().optional().default(0),
-  deductionValue: z35.number().optional().default(0),
-  indexedUnitName: z35.string().nullable().optional(),
-  indexedUnitValue: z35.number().nullable().optional()
+var bracketInputSchema = z37.object({
+  bracketOrder: z37.number().int().min(1),
+  limitValue: z37.number().min(0),
+  rate: z37.number().min(0).max(100),
+  accumulatedTax: z37.number().optional().default(0),
+  deductionValue: z37.number().optional().default(0),
+  indexedUnitName: z37.string().nullable().optional(),
+  indexedUnitValue: z37.number().nullable().optional()
 });
 var itcmdRouter = router({
   listUfs: adminProcedure.query(async () => {
@@ -6769,23 +6914,23 @@ var itcmdRouter = router({
     );
     return list;
   }),
-  getByUf: adminProcedure.input(z35.object({ uf: z35.string().min(2).max(2) })).query(async ({ input }) => {
+  getByUf: adminProcedure.input(z37.object({ uf: z37.string().min(2).max(2) })).query(async ({ input }) => {
     const brackets = await getBracketsByUf(input.uf);
     return { uf: input.uf.toUpperCase(), brackets };
   }),
   updatePolicy: adminProcedure.input(
-    z35.object({
-      uf: z35.string().min(2).max(2),
-      brackets: z35.array(bracketInputSchema)
+    z37.object({
+      uf: z37.string().min(2).max(2),
+      brackets: z37.array(bracketInputSchema)
     })
   ).mutation(async ({ input }) => {
     const updated = await saveUfPolicy(input.uf, input.brackets);
     return { uf: input.uf.toUpperCase(), brackets: updated };
   }),
   calculate: adminProcedure.input(
-    z35.object({
-      uf: z35.string().min(2).max(2),
-      patrimony: z35.number().min(0)
+    z37.object({
+      uf: z37.string().min(2).max(2),
+      patrimony: z37.number().min(0)
     })
   ).query(async ({ input }) => {
     const brackets = await getBracketsByUf(input.uf);
@@ -6799,9 +6944,9 @@ var setupRouter = router({
 });
 
 // server/features/alerts/alerts-router.ts
-import { z as z36 } from "zod";
+import { z as z38 } from "zod";
 var alertsRouter = router({
-  list: protectedProcedure.input(z36.object({ familyId: z36.string() })).query(async ({ ctx, input }) => {
+  list: protectedProcedure.input(z38.object({ familyId: z38.string() })).query(async ({ ctx, input }) => {
     await assertFamilyAccess(ctx, input.familyId);
     const summary = await getProjectAlertSummary(input.familyId);
     const vermelhos = summary.redCertidoes.map((message, index2) => ({
@@ -6883,10 +7028,14 @@ async function createContext(opts) {
 }
 
 // server/api.ts
+assertProductionEnv();
 var app = express();
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
+registerSecurityMiddleware(app);
+app.use(["/api/auth", "/auth"], express.json({ limit: "64kb" }));
+app.use(["/api/trpc", "/trpc"], express.json({ limit: "8mb" }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ limit: "1mb", extended: true }));
 app.get(["/health", "/api/health"], (_req, res) => {
   res.json({ status: "ok", timestamp: (/* @__PURE__ */ new Date()).toISOString() });
 });

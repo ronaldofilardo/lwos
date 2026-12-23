@@ -64,7 +64,7 @@ describe("auth local", () => {
     ).rejects.toThrow("E-mail inválido.");
     await expect(
       registerUser({ name: "Ana", email: "ana@lucathi.com.br", password: "123" })
-    ).rejects.toThrow("pelo menos 6 caracteres");
+    ).rejects.toThrow("pelo menos 10 caracteres");
     dbMocks.getUserByEmail.mockResolvedValue(sampleUser);
     await expect(
       registerUser({ name: "Ana", email: "ana@lucathi.com.br", password: "senha-segura" })

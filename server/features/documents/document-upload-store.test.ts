@@ -28,7 +28,7 @@ import { storeDocumentVersion } from "./document-upload";
 
 const baseInput = {
   documentId: "doc-1", fileName: "rg.pdf", mimeType: "application/pdf",
-  base64Data: Buffer.from("conteudo").toString("base64"), userId: 7,
+  base64Data: Buffer.from("%PDF-1.4\nconteudo").toString("base64"), userId: 7,
 };
 const documentRecord = {
   id: "doc-1", familyId: "fam-1", entityType: "PESSOA",
@@ -67,7 +67,7 @@ describe("storeDocumentVersion — gravação", () => {
     const { db, insertValues, set, transaction } = fakeTx();
     databaseMocks.requireDatabase.mockResolvedValue(db);
     storageMocks.storagePut.mockResolvedValue({ key: "11122233344/doc-1/v3/rg.pdf", url: "/api/local-storage/..." });
-    const bytes = Buffer.from("conteudo");
+    const bytes = Buffer.from("%PDF-1.4\nconteudo");
     const result = await storeDocumentVersion(baseInput);
 
     expect(result).toEqual({

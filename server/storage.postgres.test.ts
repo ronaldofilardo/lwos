@@ -5,9 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ pool: {}, Pool: vi.fn(), drizzle: vi.fn(), logError: vi.fn() }));
-vi.mock("pg", () => ({ Pool: mocks.Pool }));
-vi.mock("drizzle-orm/node-postgres", () => ({ drizzle: mocks.drizzle }));
+const mocks = vi.hoisted(() => ({ getDb: vi.fn(), logError: vi.fn() }));
+vi.mock("./db", () => ({ getDb: mocks.getDb }));
 vi.mock("./lib/logger", () => ({ logError: mocks.logError }));
 vi.mock("./_core/env", () => ({ ENV: { storageRoot: "" } }));
 
@@ -36,7 +35,7 @@ describe("storage em produção (PostgreSQL)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.state.rows = []; db.state.updates = []; db.state.inserted = null; db.state.executeCalls = 0;
-    mocks.Pool.mockReturnValue(mocks.pool); mocks.drizzle.mockReturnValue(db);
+    mocks.getDb.mockResolvedValue(db);
     originalNodeEnv = process.env.NODE_ENV; process.env.NODE_ENV = "production";
   });
   afterEach(() => { process.env.NODE_ENV = originalNodeEnv; });
@@ -85,11 +84,10 @@ describe("storage em produção (PostgreSQL)", () => {
 describe("storage sem banco disponível", () => {
   beforeEach(() => {
     vi.resetModules(); vi.clearAllMocks();
-    mocks.Pool.mockReturnValue(mocks.pool);
-    mocks.drizzle.mockImplementation(() => { throw new Error("conexão recusada"); });
+    mocks.getDb.mockRejectedValue(new Error("conexão recusada"));
     originalNodeEnv = process.env.NODE_ENV; process.env.NODE_ENV = "production";
   });
-  afterEach(() => { process.env.NODE_ENV = originalNodeEnv; mocks.drizzle.mockReset(); });
+  afterEach(() => { process.env.NODE_ENV = originalNodeEnv; mocks.getDb.mockReset(); });
 
   it("registra a falha e degrada com mensagens seguras", async () => {
     const storage = await import("./storage");
