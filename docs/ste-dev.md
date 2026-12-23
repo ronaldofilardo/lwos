@@ -28,3 +28,8 @@
 - `pnpm test` — suíte Vitest
 - `pnpm build` — typecheck + bundle Vite/esbuild
 - `pnpm migrations:fresh` — validação de migrations do zero (exige `DATABASE_URL`)
+
+## Auditoria de Vulnerabilidades
+
+- script_audit: pnpm audit
+- skill_security_audit: C:\Users\ronal\.gemini\config\skills\security-audit\SKILL.md
