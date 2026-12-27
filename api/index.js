@@ -1108,18 +1108,21 @@ async function revokeOtherUserSessions(userId, keepJti) {
 }
 
 // server/_core/securityHeaders.ts
-var CSP_DIRECTIVES = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob:",
-  "connect-src 'self' https://viacep.com.br https://brasilapi.com.br"
-].join("; ");
+function buildCspDirectives() {
+  const scriptSrc = ENV.isProduction ? "script-src 'self'" : "script-src 'self' 'unsafe-inline'";
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
+    "connect-src 'self' https://viacep.com.br https://brasilapi.com.br"
+  ].join("; ");
+}
 function getAllowedOrigins() {
   const raw2 = process.env.ALLOWED_ORIGINS ?? "";
   return new Set(raw2.split(",").map((origin) => origin.trim().replace(/\/+$/, "")).filter(Boolean));
@@ -1153,7 +1156,7 @@ function applySecurityHeaders(req, res, next) {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-  res.setHeader("Content-Security-Policy", CSP_DIRECTIVES);
+  res.setHeader("Content-Security-Policy", buildCspDirectives());
   if (ENV.isProduction && isHttpsRequest(req)) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
