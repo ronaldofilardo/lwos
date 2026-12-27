@@ -5,7 +5,7 @@ import { createId } from "../_shared/ids";
 import { getBaselineBracketsForUf } from "../../../shared/domain/itcmd-seed-data";
 import { ItcmdBracketRule } from "../../../shared/domain/itcmd-types";
 
-export async function ensureItcmdTable(): Promise<void> {
+async function ensureItcmdTable(): Promise<void> {
   try {
     const db = await requireDatabase();
     await db.execute(sql`
