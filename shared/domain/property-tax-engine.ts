@@ -8,12 +8,10 @@ import {
 } from "./property-tax-formulas";
 
 export {
-  IBS_CBS_MIN_REVENUE_MANY_PROPERTIES, IBS_CBS_MIN_REVENUE_SINGLE_PROPERTY,
-  IBS_CBS_RENTAL_RATE, IBS_CBS_RENTED_PROPERTIES_THRESHOLD, RENTAL_PJ_IRPJ_CSLL_RATE,
-  RENTAL_UTILITY, SALE_IRPJ_CSLL_RATE, computeIntegralizationCost, computeItbi,
+  RENTAL_UTILITY, computeIntegralizationCost, computeItbi,
   computeLaudemio, computeMonthlyIrpf, computeSaleIrDifference, computeSaleIrpjCsll,
   resolveSaleRecommendation, saleRecommendationLabels,
-  type IntegralizationInput, type SaleRecommendation,
+  type SaleRecommendation,
 } from "./property-tax-formulas";
 
 export type RentalPortfolio = { rentedCount: number; annualRevenue: number };

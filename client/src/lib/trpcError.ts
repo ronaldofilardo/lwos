@@ -33,13 +33,3 @@ export function errorMessage(error: unknown): string {
   }
   return message;
 }
-
-/** Mensagem de validação de um campo específico, se houver. */
-export function fieldError(error: unknown, field: string): string | undefined {
-  return asTrpcError(error)?.[ERROR_META_KEY]?.fields?.[field];
-}
-
-/** Mapa completo de erros por campo (para formulários com react-hook-form). */
-export function fieldErrors(error: unknown): FieldErrors {
-  return asTrpcError(error)?.[ERROR_META_KEY]?.fields ?? {};
-}

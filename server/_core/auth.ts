@@ -13,7 +13,6 @@ import { createUser, getUserByEmail, getUserById, touchLastSignedIn } from "../d
 import { ENV } from "./env";
 import { isActiveSession } from "./session-repository";
 
-export { normalizeEmail } from "../../shared/validation/password-policy";
 export type SessionPayload = { userId: number; jti: string };
 export type SignedSession = { token: string; jti: string; expiresAt: Date };
 
@@ -36,7 +35,7 @@ export async function signSession(userId: number, expiresInMs = SESSION_TTL_MS):
   return { token, jti, expiresAt };
 }
 
-export async function verifySession(cookieValue: string | undefined | null): Promise<SessionPayload | null> {
+async function verifySession(cookieValue: string | undefined | null): Promise<SessionPayload | null> {
   if (!cookieValue) return null;
   try {
     const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
