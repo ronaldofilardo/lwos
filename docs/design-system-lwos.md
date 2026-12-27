@@ -23,7 +23,7 @@ Este documento descreve os tokens, componentes e padrões visuais do Lucathi Wea
 | Token | Fundo | Texto | Borda | Uso |
 |-------|-------|-------|-------|-----|
 | `--color-status-success-*` | `#E8F5E9` | `#2E7D32` | `#A5D6A7` | Validado, Concluído, Negativa |
-| `--color-status-warning-*` | `#FFF8E1` | `#F57F17` | `#FFECB3` | Pendente, Em análise, Em revisão, Alerta amarelo |
+| `--color-status-warning-*` | `#FFF8E1` | `#8A4B00` | `#E6C677` | Pendente, Em análise, Em revisão, Alerta amarelo |
 | `--color-status-danger-*` | `#FDECEA` | `#C62828` | `#EF9A9A` | Rejeitado, Vencido, Positiva, Alerta vermelho, Erro |
 | `--color-status-info-*` | `#E3F2FD` | `#1565C0` | `#90CAF9` | Em andamento, Aguardando docs, Positiva c/ efeitos |
 | `--color-status-neutral-*` | `#F2F5F5` | `#60666B` | `#E4E6E4` | Dispensado, Não possui, Cancelado |
@@ -163,10 +163,11 @@ Para recomendação tributária (métrica 6):
 
 ## 9. Tema Escuro (Dark Mode)
 
-**Desabilitado.** O brandbook não prevê tema escuro.
-- Bloco `.dark` removido do `index.css`
-- `ThemeContext` não expõe `toggleTheme` nem `switchable`
-- `class="dark"` nunca adicionado ao `<html>`
+**Ativo (token-first).** Implementado via classe `.dark` no `<html>` (`@custom-variant dark (&:is(.dark *));` em `client/src/index.css`).
+- `ThemeContext` suporta `light | dark | system` (padrão `system`), persistido em `localStorage` (`lucathi-theme`).
+- Script anti-FOUC externo em `client/public/theme-init.js` (compatível com CSP sem `'unsafe-inline'`).
+- Features e páginas **não** usam `dark:` diretamente — trocam exclusivamente por tokens semânticos.
+- `BrandMark` troca entre `/lucathi-logo.png` e `/lucathi-logo-white.png` via CSS (`.dark img[data-brand-theme="..."]`).
 
 ---
 

@@ -1,6 +1,7 @@
 import { useLocation } from "wouter";
 import {
   Calculator,
+  ClipboardCheck,
   FileStack,
   Layers,
   Presentation,
@@ -9,7 +10,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const TABS = [
-  { value: "due-diligence", label: "Due Diligence", icon: Layers },
+  { value: "due-diligence", label: "Due Diligence", icon: ClipboardCheck },
   { value: "documentos", label: "Documentos e Certidões", icon: FileStack },
   { value: "calculos", label: "Cálculos", icon: Calculator },
   { value: "lwr-proposta", label: "LWR & Proposta Financeira", icon: Presentation },
@@ -28,26 +29,22 @@ interface Props {
 
 export function WorkspaceTabsNav({ tabs }: Props) {
   const [pathname] = useLocation();
-  const activeByPath = TABS.find(tab => pathname.endsWith(tab.value) || pathname === "/");
+  const activeByPath = TABS.find(tab => pathname.endsWith(`/${tab.value}`));
   const defaultValue = activeByPath?.value ?? TABS[0].value;
   return (
     <Tabs defaultValue={defaultValue} className="space-y-6">
       <TabsList
-        className="bg-lucathi-mist/80 p-1 rounded-xl h-auto flex overflow-x-auto no-scrollbar whitespace-nowrap gap-1 border border-lucathi-line/60"
+        className="flex h-auto gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-lucathi-line/60 bg-lucathi-mist/80 p-1"
       >
-        {TABS.map(tab => {
-          const active = pathname.endsWith(tab.value) || pathname === "/";
-          return (
-            <TabsTrigger
-              key={tab.value}
-              value={tab.value}
-              className={`data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm rounded-lg px-4 py-2 text-xs font-semibold gap-2 ${active ? "bg-lucathi-mist font-semibold text-lucathi-navy" : "text-lucathi-gray hover:bg-lucathi-mist/50"}`}
-              aria-current={active ? "page" : undefined}
-            >
-              <tab.icon className="size-4" /> {tab.label}
-            </TabsTrigger>
-          );
-        })}
+        {TABS.map(tab => (
+          <TabsTrigger
+            key={tab.value}
+            value={tab.value}
+            className="gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-lucathi-gray hover:bg-lucathi-mist/50 data-[state=active]:bg-card data-[state=active]:text-lucathi-navy data-[state=active]:shadow-sm"
+          >
+            <tab.icon className="size-4" aria-hidden="true" /> {tab.label}
+          </TabsTrigger>
+        ))}
       </TabsList>
       {tabs.map(tab => (
         <TabsContent key={tab.value} value={tab.value} className="space-y-6">

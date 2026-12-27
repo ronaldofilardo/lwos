@@ -21,8 +21,8 @@
   --color-status-success-text: #2e7d32;
   --color-status-success-border: #a5d6a7;
   --color-status-warning-bg: #fff8e1;
-  --color-status-warning-text: #f57f17;
-  --color-status-warning-border: #ffecb3;
+  --color-status-warning-text: #8a4b00;
+  --color-status-warning-border: #e6c677;
   --color-status-danger-bg: #fdecea;
   --color-status-danger-text: #c62828;
   --color-status-danger-border: #ef9a9a;
@@ -35,9 +35,24 @@
 }
 
 @layer base {
-  * { @apply border-border; }
-  body { @apply bg-lucathi-canvas font-sans text-lucathi-ink antialiased; }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
   button, input, select, textarea { font: inherit; }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
 }
 
 @theme inline {
@@ -87,8 +102,8 @@
   --sidebar-primary-foreground: #ffffff;
   --chart-1: #00243e;
   --chart-2: #003663;
-  --chart-3: #5b7f9b;
-  --chart-4: #b3c2cc;
+  --chart-3: #456b89;
+  --chart-4: #6a869c;
   --chart-5: #60666b;
   --radius: 0.65rem;
   --background: #fbfbf8;
@@ -106,7 +121,7 @@
   --destructive: #c62828;
   --destructive-foreground: #ffffff;
   --border: #e4e6e4;
-  --input: #e4e6e4;
+  --input: #838a90;
   --ring: #5b7f9b;
   --sidebar: #ffffff;
   --sidebar-foreground: #2a3036;
@@ -116,26 +131,6 @@
   --sidebar-ring: #5b7f9b;
   --shadow-subtle: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-card: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-  button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]),
-  [type="button"]:not(:disabled),
-  [type="submit"]:not(:disabled),
-  [type="reset"]:not(:disabled),
-  a[href],
-  select:not(:disabled),
-  input[type="checkbox"]:not(:disabled),
-  input[type="radio"]:not(:disabled) {
-    @apply cursor-pointer;
-  }
 }
 
 @layer components {
@@ -232,8 +227,10 @@
   --accent-foreground: #e6eaed;
   --primary: #1f6ba6;
   --primary-foreground: #ffffff;
+  --destructive: #f87171;
+  --destructive-foreground: #1a0c0c;
   --border: #2b333a;
-  --input: #2b333a;
+  --input: #64707b;
   --ring: #7eb3dd;
 
   /* Sidebar */

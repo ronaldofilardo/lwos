@@ -20,8 +20,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, extname, relative, sep } from "node:path";
 
 const ROOT = "client/src";
-const ALLOWED_UI_DIR = join("client", "src", "components", "ui");
+const ALLOWED_UI_DIR = join("client", "src", "components", "ui") + sep;
 const ALLOWED_CSS = join("client", "src", "index.css");
+const ALLOWED_THEME_CONTEXT = join("client", "src", "contexts", "ThemeContext.tsx");
 
 // Paleta Tailwind real (não tokens semânticos shadcn)
 const TAILWIND_PALETTE = [
@@ -32,32 +33,35 @@ const TAILWIND_PALETTE = [
 ];
 
 const TAILWIND_COLOR_PATTERN = new RegExp(
-  `(bg|text|border|ring|fill|stroke)-(${TAILWIND_PALETTE.join("|")})-(50|100|200|300|400|500|600|700|800|900|950)`,
+  `\\b(bg|text|border|ring|fill|stroke|from|via|to|outline|decoration|shadow|accent|divide|placeholder)-(${TAILWIND_PALETTE.join("|")})-(50|100|200|300|400|500|600|700|800|900|950)\\b`,
   "g"
 );
 
-// Hex values (3, 4, 6, 8 dígitos)
-const HEX_PATTERN = /#[0-9a-fA-F]{3,8}\b/g;
+// Valores de cor literais (hex, rgb/rgba, hsl/hsla, oklch)
+const LITERAL_COLOR_PATTERN = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(/g;
 
 // Dark mode patterns (regra 3 — só fora dos arquivos permitidos)
 const DARK_PATTERNS = [
   /\bdark:/g,
   /\.\bdark\b/g,
-  /classList\.(?:add|remove|toggle)\(["']dark["']\)/g,
+  /classList\.(?:add|remove|toggle|replace)\([^)]*["']dark["']/g,
+  /prefers-color-scheme\s*:\s*dark/g,
 ];
 
 // Arquivos com permissão para dark patterns (além de components/ui/)
 function hasDarkPermission(file: string): boolean {
-  return isAllowedCssFile(file) || file.includes("ThemeContext");
+  const normalizedFile = file.replace(/\\/g, sep);
+  return isAllowedCssFile(file) || normalizedFile === ALLOWED_THEME_CONTEXT;
 }
 
-// Superfícies light-only proibidas (regra 4)
+// Superfícies light-only sólidas proibidas (regra 4)
+// Translúcidos (bg-black/50, border-white/10) são overlays legítimos.
 const LIGHT_SURFACE_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /\bbg-white\b/g, label: "bg-white (sólido ou translúcido) fora de ui/ — usar bg-card/bg-background" },
-  { pattern: /\btext-black\b/g, label: "text-black fora de ui/ — usar text-foreground" },
-  // translúcido (bg-black/50) é overlay legítimo; sólido não
+  { pattern: /\bbg-white(?![\w/])/g, label: "bg-white sólido fora de ui/ — usar bg-card/bg-background" },
+  { pattern: /\btext-black(?![\w/])/g, label: "text-black fora de ui/ — usar text-foreground" },
   { pattern: /\bbg-black(?![\w/])/g, label: "bg-black sólido fora de ui/ — usar token semântico" },
   { pattern: /\bborder-white(?![\w/])/g, label: "border-white sólido fora de ui/ — usar token semântico" },
+  { pattern: /\bborder-black(?![\w/])/g, label: "border-black sólido fora de ui/ — usar token semântico" },
 ];
 
 function isCommentLine(line: string): boolean {
@@ -66,7 +70,7 @@ function isCommentLine(line: string): boolean {
 }
 
 // BrandMark filter anti-pattern
-const BRANDMARK_FILTER_PATTERN = /filter\s*:\s*["']?brightness\(0\)\s+invert\(1\)["']?/g;
+const BRANDMARK_FILTER_PATTERN = /filter\s*:\s*["']?[^"']*invert\(|\binvert-100\b/g;
 
 function getFiles(dir: string, exts: string[] = [".tsx", ".ts", ".css"]): string[] {
   const files: string[] = [];
@@ -106,34 +110,30 @@ function checkFile(file: string, content: string): string[] {
     return errors;
   }
 
-  // 1. Tailwind palette colors
-  const paletteMatches = content.match(TAILWIND_COLOR_PATTERN);
-  if (paletteMatches) {
-    for (const m of paletteMatches) {
-      errors.push(`${rel}: Tailwind palette class "${m}" não permitida — usar tokens semânticos (ex: text-lucathi-navy, bg-status-success-bg)`);
-    }
-  }
+  const lines = content.split("\n");
 
-  // 2. Hex values (skip index.css where tokens are defined)
-  if (!isAllowedCssFile(file)) {
-    const hexMatches = content.match(HEX_PATTERN);
-    if (hexMatches) {
-      for (const h of hexMatches) {
-        // Ignorar em comentários
-        const lines = content.split("\n");
-        for (const line of lines) {
-          if (line.includes(h) && !line.trimStart().startsWith("//") && !line.includes("/*")) {
-            errors.push(`${rel}: Hex value "${h}" hardcoded — usar token CSS`);
-            break;
-          }
-        }
-      }
+  // 1. Tailwind palette colors
+  lines.forEach((line, index) => {
+    if (isCommentLine(line)) return;
+    const paletteMatches = line.match(TAILWIND_COLOR_PATTERN);
+    for (const m of paletteMatches ?? []) {
+      errors.push(`${rel}:${index + 1}: Tailwind palette class "${m}" não permitida — usar tokens semânticos`);
     }
+  });
+
+  // 2. Literal colors (skip index.css where tokens are defined)
+  if (!isAllowedCssFile(file)) {
+    lines.forEach((line, index) => {
+      if (isCommentLine(line)) return;
+      const colorMatches = line.match(LITERAL_COLOR_PATTERN);
+      for (const h of colorMatches ?? []) {
+        errors.push(`${rel}:${index + 1}: Cor literal "${h}" hardcoded — usar token CSS`);
+      }
+    });
   }
 
   // 3. Dark mode — permitido apenas em index.css, ThemeContext e components/ui/
   if (!hasDarkPermission(file)) {
-    const lines = content.split("\n");
     for (const pattern of DARK_PATTERNS) {
       lines.forEach((line, index) => {
         if (isCommentLine(line)) return;
@@ -147,24 +147,28 @@ function checkFile(file: string, content: string): string[] {
     }
   }
 
-  // 4. Superfícies light-only (bg-white etc.) — fora de ui/ e index.css
+  // 4. Superfícies light-only sólidas — fora de ui/ e index.css
   if (!isAllowedCssFile(file)) {
     for (const { pattern, label } of LIGHT_SURFACE_PATTERNS) {
-      const matches = content.match(pattern);
-      for (const m of matches ?? []) {
-        errors.push(`${rel}: "${m}" — ${label}`);
-      }
+      lines.forEach((line, index) => {
+        if (isCommentLine(line)) return;
+        const matches = line.match(pattern);
+        for (const m of matches ?? []) {
+          errors.push(`${rel}:${index + 1}: "${m}" — ${label}`);
+        }
+      });
     }
   }
 
   // 5. BrandMark filter
   if (file.includes("BrandMark")) {
-    const filterMatches = content.match(BRANDMARK_FILTER_PATTERN);
-    if (filterMatches) {
-      for (const m of filterMatches) {
-        errors.push(`${rel}: BrandMark usa filter invert — usar variant="negative" com arquivo separado`);
+    lines.forEach((line, index) => {
+      if (isCommentLine(line)) return;
+      const filterMatches = line.match(BRANDMARK_FILTER_PATTERN);
+      for (const m of filterMatches ?? []) {
+        errors.push(`${rel}:${index + 1}: BrandMark usa "${m}" — usar variant="negative" com arquivo separado`);
       }
-    }
+    });
   }
 
   return errors;

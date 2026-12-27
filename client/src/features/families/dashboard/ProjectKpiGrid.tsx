@@ -4,9 +4,9 @@ import { trpc } from "@/lib/trpc";
 import { computeProjectKpis } from "./computeProjectKpis";
 
 const VARIANT_CLASSES = {
-  alert: { box: "border-status-danger-border bg-status-danger-bg", text: "text-status-danger-text" },
-  ok: { box: "border-status-success-border bg-status-success-bg", text: "text-status-success-text" },
-  default: { box: "border-lucathi-line bg-card", text: "text-lucathi-navy" },
+  alert: { box: "border-status-danger-border bg-status-danger-bg", text: "text-status-danger-text", iconWrap: "bg-card/60", icon: "text-status-danger-text" },
+  ok: { box: "border-status-success-border bg-status-success-bg", text: "text-status-success-text", iconWrap: "bg-card/60", icon: "text-status-success-text" },
+  default: { box: "border-lucathi-line bg-card", text: "text-lucathi-navy", iconWrap: "bg-lucathi-mist", icon: "text-lucathi-navy" },
 };
 
 function KpiCard({ icon: Icon, label, value, sub, variant = "default" }: {
@@ -15,9 +15,9 @@ function KpiCard({ icon: Icon, label, value, sub, variant = "default" }: {
   const tone = VARIANT_CLASSES[variant];
   return (
     <div className={`flex items-start gap-3 rounded-2xl border p-4 shadow-sm ${tone.box}`}>
-      <span className="mt-0.5 rounded-xl bg-lucathi-mist p-2"><Icon className="size-4 text-lucathi-navy" /></span>
+      <span className={`mt-0.5 rounded-xl p-2 ${tone.iconWrap}`}><Icon className={`size-4 ${tone.icon}`} aria-hidden="true" /></span>
       <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">{label}</p>
+        <p className="text-xs font-medium text-lucathi-gray">{label}</p>
         <p className={`mt-0.5 text-xl font-semibold tabular-nums ${tone.text}`}>{value}</p>
         <p className="mt-0.5 text-xs text-lucathi-gray">{sub}</p>
       </div>

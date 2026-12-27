@@ -10,6 +10,13 @@ import { MobileNavSheet } from "./MobileNavSheet";
 import { filterNavItemsForUser } from "./navigation";
 import { ThemeToggle } from "./ThemeToggle";
 
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: "Administrador",
+  SOCIO: "Sócio",
+  ANALISTA: "Analista",
+  CLIENTE: "Cliente",
+};
+
 function useActiveFamilyId() {
   const [matchFamily, paramsFamily] = useRoute("/familias/:familyId");
   const [matchClientFamily, paramsClientFamily] = useRoute("/minha-familia/:familyId");
@@ -29,26 +36,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const familyId = useActiveFamilyId();
   const family = trpc.families.get.useQuery({ familyId }, { enabled: Boolean(familyId) });
   const navEntries = filterNavItemsForUser(user);
+  const weeklyBirthdays = hasBirthdaysThisWeek(birthdays.data ?? []);
+  const roleLabel = ROLE_LABELS[user?.role ?? "CLIENTE"] ?? user?.role ?? "Cliente";
 
   return (
     <div className="min-h-screen bg-lucathi-canvas text-lucathi-ink">
       {!isClientRole && (
         <AppShellSidebar
           navEntries={navEntries} pathname={pathname} projectTitle={family.data?.name}
-          hasWeeklyBirthdays={hasBirthdaysThisWeek(birthdays.data ?? [])} onNavigate={navigate}
+          hasWeeklyBirthdays={weeklyBirthdays} onNavigate={navigate}
         />
       )}
       <main className={!isClientRole ? "lg:ml-64" : ""}>
         <header className="flex min-h-20 items-center justify-between border-b border-lucathi-line bg-card/85 px-5 backdrop-blur lg:px-10">
-          <MobileNavSheet user={user ?? null} />
+          <MobileNavSheet user={user ?? null} hasWeeklyBirthdays={weeklyBirthdays} />
           <div className="ml-auto flex items-center gap-4">
             <div className="text-right">
               <p className="text-sm font-medium">{user?.name || "Usuário"}</p>
-              <p className="text-xs text-lucathi-gray">{user?.role || "CLIENTE"}</p>
+              <p className="text-xs text-lucathi-gray">{roleLabel}</p>
             </div>
             <ThemeToggle />
             <Button variant="outline" size="icon" onClick={logout} aria-label="Sair">
-              <LogOut className="size-4" />
+              <LogOut className="size-4" aria-hidden="true" />
             </Button>
           </div>
         </header>

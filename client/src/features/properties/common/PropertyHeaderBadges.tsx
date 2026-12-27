@@ -1,4 +1,4 @@
-import { KeyRound, Sparkles } from "lucide-react";
+import { KeyRound, Scale } from "lucide-react";
 
 export function PropertyHeaderBadges({
   description, matriculaPending, hasUsufruto, hasNuaPropriedade,
@@ -19,12 +19,12 @@ export function PropertyHeaderBadges({
       )}
       {hasUsufruto ? (
         <span className="inline-flex items-center gap-1 rounded-full border border-lucathi-line bg-lucathi-mist px-2 py-0.5 text-xs font-semibold text-lucathi-gray">
-          <Sparkles className="size-3" /> Usufruto Declarado
+          <Scale className="size-3" aria-hidden="true" /> Usufruto Declarado
         </span>
       ) : null}
       {hasNuaPropriedade ? (
         <span className="inline-flex items-center gap-1 rounded-full border border-lucathi-line bg-lucathi-mist px-2 py-0.5 text-xs font-semibold text-lucathi-navy">
-          <KeyRound className="size-3" /> Nua-Propriedade
+          <KeyRound className="size-3" aria-hidden="true" /> Nua-Propriedade
         </span>
       ) : null}
     </div>

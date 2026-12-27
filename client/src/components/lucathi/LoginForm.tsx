@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandMark } from "./BrandMark";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function LoginForm() {
   const { login, register, authError, authPending, refresh } = useAuth();
@@ -21,9 +22,12 @@ export function LoginForm() {
 
   return (
     <main className="grid min-h-screen place-items-center bg-lucathi-canvas p-6">
-      <section className="w-full max-w-md rounded-2xl border border-lucathi-line bg-card p-8 shadow-sm shadow-lucathi-deep/5">
-        <BrandMark />
-        <p className="font-subtitle mt-12 text-xs font-semibold uppercase tracking-[0.16em] text-lucathi-gray">
+      <section className="w-full max-w-md rounded-2xl border border-lucathi-line bg-card p-8 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <BrandMark />
+          <ThemeToggle />
+        </div>
+        <p className="mt-10 text-xs font-medium text-lucathi-gray">
           Wealth &amp; Legacy Engineering
         </p>
         <h1 className="mt-3 font-display text-4xl text-lucathi-navy">Acesso reservado</h1>
@@ -45,9 +49,11 @@ export function LoginForm() {
             <Label htmlFor="password">Senha</Label>
             <Input id="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={event => setPassword(event.target.value)} required minLength={6} />
           </div>
-          {authError && <p className="text-sm text-status-danger-text">{authError}</p>}
+          {authError && (
+            <p role="alert" className="text-sm text-status-danger-text">{authError}</p>
+          )}
           <Button type="submit" className="w-full" disabled={authPending}>
-            <ShieldCheck className="mr-2 size-4" />
+            <ShieldCheck className="mr-2 size-4" aria-hidden="true" />
             {mode === "login" ? "Entrar com segurança" : "Criar conta"}
           </Button>
         </form>

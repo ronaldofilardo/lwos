@@ -54,8 +54,8 @@ describe("ProjectKpiGrid", () => {
     expect(markup).toContain("Documentos");
     expect(markup).toContain("1/2");
     expect(markup).toContain("Alertas abertos");
-    expect(markup).toContain("1 🔴");
-    expect(markup).toContain("2 🟡");
+    expect(markup).toContain("1 verm., 2 amar.");
+    expect(markup).toContain("1 vermelho(s), 2 amarelo(s)");
   });
 
   it("exibe estado sem alertas quando projeto está regular", () => {

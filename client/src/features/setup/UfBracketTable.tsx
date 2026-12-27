@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Trash2, Edit2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { UfBracketFormData } from "./types";
 import { UfIndexedUnitHeader } from "./UfIndexedUnitHeader";
 
@@ -52,11 +52,11 @@ export function UfBracketTable({
                 <td className="px-4 py-3 font-semibold text-lucathi-ink">{bracket.rate}%</td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <Button size="icon" variant="ghost" className="size-7" onClick={() => onEdit(idx)}>
-                      <Edit2 className="size-3.5 text-lucathi-gray" />
+                    <Button size="icon" variant="ghost" className="size-7" onClick={() => onEdit(idx)} aria-label={`Editar ${idx + 1}ª faixa`}>
+                      <Pencil className="size-3.5 text-lucathi-gray" aria-hidden="true" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="size-7 text-status-danger-text hover:text-status-danger-text/80" onClick={() => onRemove(idx)}>
-                      <Trash2 className="size-3.5" />
+                    <Button size="icon" variant="ghost" className="size-7 text-status-danger-text hover:text-status-danger-text/80" onClick={() => onRemove(idx)} aria-label={`Remover ${idx + 1}ª faixa`}>
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </td>

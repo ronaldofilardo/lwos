@@ -1,6 +1,6 @@
 # Plano — Modo escuro (LWOS)
 
-> **Status:** planejado, não implementado. Nenhuma alteração de código foi feita.
+> **Status:** implementado (revisado e calibrado em auditoria EGM + Hallmark).
 > **Data:** 12/11/2026
 
 ## Decisões confirmadas

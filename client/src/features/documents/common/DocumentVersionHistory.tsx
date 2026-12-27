@@ -1,4 +1,4 @@
-import { Copy, History } from "lucide-react";
+import { Check, Copy, History } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { StatusBadge } from "@/components/lucathi/StatusBadge";
@@ -23,11 +23,11 @@ export function DocumentVersionHistory({
   return (
     <div className="mt-2 rounded-lg bg-lucathi-mist p-3">
       <p className="flex items-center gap-1 text-xs font-semibold text-lucathi-gray">
-        <History className="size-3" />
+        <History className="size-3" aria-hidden="true" />
         Histórico preservado
       </p>
       {versions.data.map(version => (
-        <p
+        <div
           key={version.id}
           className="mt-1 flex items-center gap-2 text-xs text-lucathi-gray"
         >
@@ -36,18 +36,18 @@ export function DocumentVersionHistory({
               href={`/api/local-storage/${version.storageKey}`}
               target="_blank"
               rel="noreferrer"
-              className="text-lucathi-navy hover:underline hover:text-lucathi-ink cursor-pointer"
+              className="cursor-pointer text-lucathi-navy hover:text-lucathi-ink hover:underline"
             >
-              v{version.versionNumber} · {version.originalName}
+              v{version.versionNumber} — {version.originalName}
             </a>
           </span>
           {version.versionNumber === currentVersion && (
-            <div className="scale-75 origin-right">
+            <span className="inline-flex origin-right scale-75">
               <StatusBadge status={documentStatus} />
-            </div>
+            </span>
           )}
           <span
-            className="font-mono text-[10px] bg-card/70 px-1.5 py-0.5 rounded shrink-0 max-w-[140px] truncate"
+            className="max-w-[140px] shrink-0 truncate rounded bg-card/70 px-1.5 py-0.5 font-mono text-[11px]"
             title={version.sha256}
           >
             {version.sha256.slice(0, 12)}…
@@ -56,15 +56,16 @@ export function DocumentVersionHistory({
             type="button"
             onClick={() => copyHash(version.sha256)}
             className="shrink-0 text-lucathi-navy hover:text-lucathi-ink"
-            title="Copiar hash"
+            aria-label={copied === version.sha256 ? "Hash copiado" : "Copiar hash"}
+            title={copied === version.sha256 ? "Hash copiado" : "Copiar hash"}
           >
             {copied === version.sha256 ? (
-              <span className="text-status-success-text">✓</span>
+              <Check className="size-3 text-status-success-text" aria-hidden="true" />
             ) : (
-              <Copy className="size-3" />
+              <Copy className="size-3" aria-hidden="true" />
             )}
           </button>
-        </p>
+        </div>
       ))}
     </div>
   );

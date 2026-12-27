@@ -25,7 +25,10 @@ function computeTotals(input: PillarCalcInput) {
 
 function buildDueDiligenceLabels(input: PillarCalcInput, totals: ReturnType<typeof computeTotals>) {
   const certTotal = input.certRed + input.certYellow;
-  const certSummary = certTotal === 0 ? "Nenhuma" : `${input.certRed} 🔴  ${input.certYellow} 🟡`;
+  const certSummary =
+    certTotal === 0
+      ? "Nenhuma"
+      : `${input.certRed} vermelha(s), ${input.certYellow} amarela(s)`;
   const docsStatus = (totals.docsTotal === 0 ? "empty" : totals.docsOk === totals.docsTotal ? "ok" : "warn") as "empty" | "warn" | "ok";
   if (input.isLoading) {
     return {

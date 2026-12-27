@@ -17,10 +17,13 @@ function formatAlertSummary(counts: KpiInput["counts"], loading: boolean) {
   const red = counts?.vermelho ?? 0;
   const yellow = counts?.amarelo ?? 0;
   if (red + yellow === 0) return { alertValue: "Sem alertas", alertSub: "Nenhuma certidão em risco", alertVariant: "default" as const };
-  const parts = [red > 0 ? `${red} 🔴` : "", yellow > 0 ? `${yellow} 🟡` : ""].filter(Boolean);
+  const parts = [
+    red > 0 ? `${red} verm.` : "",
+    yellow > 0 ? `${yellow} amar.` : "",
+  ].filter(Boolean);
   return {
-    alertValue: parts.join(" "),
-    alertSub: `${red} vermelho(s) · ${yellow} amarelo(s)`,
+    alertValue: parts.join(", "),
+    alertSub: `${red} vermelho(s), ${yellow} amarelo(s)`,
     alertVariant: red > 0 ? ("alert" as const) : ("default" as const),
   };
 }
