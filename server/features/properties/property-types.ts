@@ -7,13 +7,9 @@ export {
   propertyOwnerUpdateSchema, removePropertySchema,
 } from "./property-owner-schemas";
 
-export const propertyKindSchema = z.enum(propertyKindValues);
-export const propertyUtilitySchema = z.enum(propertyUtilityValues);
-export const encumbranceTypeSchema = z.enum(encumbranceTypeValues);
-
-export type PropertyKind = z.infer<typeof propertyKindSchema>;
-export type PropertyUtility = z.infer<typeof propertyUtilitySchema>;
-export type EncumbranceType = z.infer<typeof encumbranceTypeSchema>;
+const propertyKindSchema = z.enum(propertyKindValues);
+const propertyUtilitySchema = z.enum(propertyUtilityValues);
+const encumbranceTypeSchema = z.enum(encumbranceTypeValues);
 
 const moneySchema = z.number().nonnegative();
 

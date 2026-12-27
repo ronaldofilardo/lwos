@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const BCRYPT_ROUNDS = 12;
-export const MIN_PASSWORD_LENGTH = 10;
+const MIN_PASSWORD_LENGTH = 10;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();

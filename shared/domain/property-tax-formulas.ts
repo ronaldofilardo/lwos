@@ -2,7 +2,7 @@ import { round2 } from "../validation/dinheiro";
 import { toNumberOrNull } from "./company-valuation";
 
 export type TaxNum = number | string | null | undefined;
-export const SALE_IRPJ_CSLL_RATE = 0.0673;
+const SALE_IRPJ_CSLL_RATE = 0.0673;
 export const RENTAL_PJ_IRPJ_CSLL_RATE = 0.1133;
 export const IBS_CBS_RENTAL_RATE = 0.084;
 export const IBS_CBS_MIN_REVENUE_MANY_PROPERTIES = 240_000;

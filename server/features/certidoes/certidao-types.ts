@@ -1,14 +1,11 @@
 import { z } from "zod";
 import {
-  certidaoScopeValues,
   certidaoStatusValues,
   certidaoTypeValues,
 } from "../../../drizzle/schema";
 import { isoDateSchema } from "../../../shared/validation";
 
-export const certidaoTypeSchema = z.enum(certidaoTypeValues);
-export const certidaoStatusSchema = z.enum(certidaoStatusValues);
-export const certidaoScopeSchema = z.enum(certidaoScopeValues);
+const certidaoStatusSchema = z.enum(certidaoStatusValues);
 
 export const certidaoUpdateSchema = z.object({
   certidaoId: z.string().min(1),

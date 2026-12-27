@@ -2,7 +2,7 @@ import { ITCMD_BASELINE_PART_A } from "./itcmd-seed-part-a";
 import { ITCMD_BASELINE_PART_B } from "./itcmd-seed-part-b";
 import { ItcmdBracketRule } from "./itcmd-types";
 
-export const DEFAULT_ITCMD_BASELINE: Record<string, ItcmdBracketRule[]> = {
+const DEFAULT_ITCMD_BASELINE: Record<string, ItcmdBracketRule[]> = {
   ...ITCMD_BASELINE_PART_A,
   ...ITCMD_BASELINE_PART_B,
 };

@@ -6,7 +6,6 @@ const dbMocks = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
   getUserById: vi.fn(),
   touchLastSignedIn: vi.fn(),
-  updateUserPassword: vi.fn(),
 }));
 const sessionRepoMocks = vi.hoisted(() => ({
   createActiveSession: vi.fn(),

@@ -81,5 +81,3 @@ export const companyDetailsIdSchema = z.object({
 export const companyDetailsUpsertSchema = companyDetailsIdSchema.extend({
   fields: companyDetailsFieldsSchema,
 });
-
-export type CompanyDetailsFields = z.infer<typeof companyDetailsFieldsSchema>;

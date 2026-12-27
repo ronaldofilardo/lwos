@@ -9,7 +9,7 @@ import { inputClass } from "./propertyFormRules";
 import { propertyFieldCopy as copy } from "./propertyFieldCopy";
 import type { PropertyFormValues } from "./propertyFormValues";
 
-export function formatCep(raw: string): string {
+function formatCep(raw: string): string {
   const digits = raw.replace(/\D/g, "").slice(0, 8);
   return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
 }

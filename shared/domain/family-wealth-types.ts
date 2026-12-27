@@ -38,13 +38,13 @@ export type WealthCompany = EstimatedValueInput & {
   shareQuantity?: WealthNum;
 };
 
-export type WealthCompanyShare = {
+type WealthCompanyShare = {
   companyId: string;
   personId?: string | null;
   percentage: WealthNum;
 };
 
-export type WealthAsset = {
+type WealthAsset = {
   ownerPersonId: string;
   declaredValue: WealthNum;
 };

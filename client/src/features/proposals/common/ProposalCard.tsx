@@ -6,7 +6,7 @@ import { ProposalActions, type ProposalActionHandlers } from "./ProposalActions"
 import { ProposalEditInline } from "./ProposalEditInline";
 import { StatusBadge } from "./StatusBadge";
 
-export type ProposalRecord = {
+type ProposalRecord = {
   id: string; scopeDescription: string; proposedValue: string | number;
   counterProposalValue: string | number | null; counterProposalNotes: string | null;
   status: string; acceptedAt: string | Date | null; createdAt: string | Date;

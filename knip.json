@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignore": ["client/src/components/ui/**"],
+  "ignore": ["client/src/components/ui/**", "shared/validation/index.ts"],
   "ignoreDependencies": ["@types/express"]
 }

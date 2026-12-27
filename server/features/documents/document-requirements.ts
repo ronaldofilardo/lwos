@@ -5,17 +5,16 @@ import { requireDatabase } from "../_shared/database";
 import { createId } from "../_shared/ids";
 import { runInTransaction } from "../_shared/transaction";
 
-export { COMPANY_BALANCE_CATEGORIES };
 export { reconcileFamilyDocumentRequirements } from "./document-family-reconcile";
 
-export const COMPANY_LTD_CATEGORIES = [
+const COMPANY_LTD_CATEGORIES = [
   "Comprovante de Inscrição no CNPJ", "Contrato Social Consolidado",
   ...COMPANY_BALANCE_CATEGORIES, "Acordo de Sócios", "Livro Razão do Imobilizado",
 ] as const;
-export const COMPANY_SA_EXTRA_CATEGORIES = [
+const COMPANY_SA_EXTRA_CATEGORIES = [
   "Livro de Registro de Ações Nominativas", "Livro de Transferência de Ações",
 ] as const;
-export const COMPANY_OFFSHORE_CATEGORIES = [
+const COMPANY_OFFSHORE_CATEGORIES = [
   "Certificate of Incorporation", "Memorandum & Articles of Association",
   "Register of Members", "Register of Directors", "Share Certificate(s)",
   "Certificate of Good Standing", "Balance Sheet",
@@ -36,7 +35,7 @@ export function computeCompanyCategories(company: { isOffshore?: boolean | null;
 
 export const computeAssetCategories = (): string[] => [];
 
-export type EntityType = "PESSOA" | "IMOVEL" | "SOCIEDADE" | "ATIVO";
+type EntityType = "PESSOA" | "IMOVEL" | "SOCIEDADE" | "ATIVO";
 export type RequirementInput = { familyId: string; entityType: EntityType; entityId: string; categories: readonly string[] };
 export type ReconcileResult = { created: number; removed: number };
 

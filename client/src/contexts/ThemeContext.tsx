@@ -4,7 +4,7 @@ export type Theme = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
 /** Chave única de persistência (deve casar com o script anti-FOUC em client/index.html). */
-export const THEME_STORAGE_KEY = "lucathi-theme";
+const THEME_STORAGE_KEY = "lucathi-theme";
 
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 

@@ -30,13 +30,13 @@ export const encumbranceTypeLabels: Record<EncumbranceType, string> = {
 };
 
 /** Semáforo amarelo: Pendente e N/A — só alerta, não trava. */
-export const yellowEncumbranceValues: readonly EncumbranceType[] = [
+const yellowEncumbranceValues: readonly EncumbranceType[] = [
   "PENDENTE",
   "NA",
 ];
 
 /** Semáforo verde: apenas «Não há». */
-export const greenEncumbranceValues: readonly EncumbranceType[] = ["NAO_HA"];
+const greenEncumbranceValues: readonly EncumbranceType[] = ["NAO_HA"];
 
 export type EncumbranceSeverity = "verde" | "amarelo" | "vermelho";
 
@@ -50,16 +50,6 @@ export function encumbranceSeverity(
     return "amarelo";
   return "vermelho";
 }
-
-/** Semáforo vermelho: gravames distintos de PENDENTE, NA e NAO_HA. */
-export function isEncumbranceRed(value: string | null | undefined): boolean {
-  return encumbranceSeverity(value) === "vermelho";
-}
-
-export const propertyKindLabels = {
-  URBANO: "Urbano",
-  RURAL: "Rural",
-} as const;
 
 export const propertyUtilityValues = [
   "ATIVIDADE_INDUSTRIAL_COMERCIAL",

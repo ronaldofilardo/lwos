@@ -1,13 +1,5 @@
 import { z } from "zod";
 
-export const proposalStatusSchema = z.enum([
-  "RASCUNHO",
-  "ENVIADA",
-  "ACEITA",
-  "CONTRAPROPOSTA_RECEBIDA",
-  "RECUSADA",
-]);
-
 export const createProposalSchema = z.object({
   familyId: z.string().min(1),
   scopeDescription: z

@@ -1,5 +1,4 @@
 export const COOKIE_NAME = "app_session_id";
-export const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
 /** TTL da sessão (JWT exp). 8h — sessão ativa sem reautenticação. */
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 8;
 export const UNAUTHED_ERR_MSG = 'Please login (10001)';

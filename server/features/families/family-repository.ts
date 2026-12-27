@@ -18,12 +18,10 @@ export {
   getDashboardData,
   listClientStorageFiles,
   listStorageFiles,
-  type DashboardData,
 } from "./family-dashboard-repository";
 export {
   getClientManagedWealth,
   getManagedWealth,
-  type ManagedWealth,
 } from "./managed-wealth-repository";
 
 export async function createFamilyRecord(

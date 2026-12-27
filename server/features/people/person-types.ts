@@ -1,15 +1,11 @@
 import { z } from "zod";
 import { civilStatusSchema, maritalRegimeSchema } from "../families/family-types";
 import { isCpfValido, normalizarCpf, normalizarTelefone, ufSchema } from "../../../shared/validation";
-import { collectPersonIssues, isMarriedStatus, type PersonRuleData } from "./person-validation";
+import { collectPersonIssues, isMarriedStatus } from "./person-validation";
 
-export { collectPersonIssues, isMarriedStatus, type PersonRuleData };
+export { collectPersonIssues, isMarriedStatus };
 
-export const vinculoSchema = z.enum(["TITULAR", "CONJUGE", "FILHO", "NETO", "BISNETO"]);
-export type Vinculo = z.infer<typeof vinculoSchema>;
-export type CivilStatus = z.infer<typeof civilStatusSchema>;
-export type MaritalRegime = z.infer<typeof maritalRegimeSchema>;
-export type Uf = z.infer<typeof ufSchema>;
+const vinculoSchema = z.enum(["TITULAR", "CONJUGE", "FILHO", "NETO", "BISNETO"]);
 
 const personBaseSchema = z.object({
   familyId: z.string().min(1),
@@ -52,7 +48,7 @@ export const personUpdateSchema = personBaseSchema
 export const setPrimaryContactSchema = z.object({ familyId: z.string().min(1), personId: z.string().min(1) });
 export const removePersonSchema = z.object({ familyId: z.string().min(1), personId: z.string().min(1) });
 
-export const personAttachmentSchema = z.object({
+const personAttachmentSchema = z.object({
   category: z.string().min(2).max(80), fileName: z.string().min(1).max(255),
   mimeType: z.string().min(1).max(120), base64Data: z.string().min(8).max(8_000_000),
 });

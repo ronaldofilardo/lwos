@@ -2,8 +2,8 @@ import type { BrasilApiCnpjResponse, BrasilApiQsaItem } from "./brasilapi-types"
 import { UFS, type Uf } from "../../../shared/validation/uf";
 import { societaryTypeValues, taxRegimeValues } from "../../../drizzle/schema";
 
-export type SocietaryType = (typeof societaryTypeValues)[number];
-export type TaxRegime = (typeof taxRegimeValues)[number];
+type SocietaryType = (typeof societaryTypeValues)[number];
+type TaxRegime = (typeof taxRegimeValues)[number];
 
 export type MappedCompanyData = {
   legalName: string | null; uf: Uf | null; sede: string | null; cep: string | null;

@@ -4,7 +4,7 @@
  * telas (Documentos e Certidões, Visão Unificada, timeline) usam esta função
  * para que os contadores nunca divirjam.
  */
-export const RESOLVED_DOCUMENT_STATUSES = [
+const RESOLVED_DOCUMENT_STATUSES = [
   "VALIDADO",
   "DISPENSADO",
   "NAO_POSSUI",

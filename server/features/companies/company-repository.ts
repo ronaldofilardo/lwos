@@ -22,7 +22,7 @@ export {
   updateStakeholderRecord,
 } from "./company-stakeholder-repository";
 
-export function normalizeTaxNumber(value: string | null | undefined): string | null {
+function normalizeTaxNumber(value: string | null | undefined): string | null {
   return onlyDigits(value ?? "") || null;
 }
 
@@ -51,10 +51,10 @@ export async function getCompanyRecord(companyId: string) {
   return result ?? null;
 }
 
-export type CompanyPropertyLink = { propertyCount: number; propertyValue: number };
+type CompanyPropertyLink = { propertyCount: number; propertyValue: number };
 const EMPTY_PROPERTY_LINK: CompanyPropertyLink = { propertyCount: 0, propertyValue: 0 };
 
-export async function listCompanyPropertyLinks(familyId: string) {
+async function listCompanyPropertyLinks(familyId: string) {
   const db = await requireDatabase();
   const rows = await db
     .select({

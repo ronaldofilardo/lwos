@@ -7,7 +7,7 @@ import { levelFor, type SubjectAlerts } from "@/features/alerts/alerts";
 import { formatAmount } from "./holdingDetails";
 import { StakeholderManager } from "./common/StakeholderManager";
 
-export type CompanyListRow = EstimatedValueInput & {
+type CompanyListRow = EstimatedValueInput & {
   id: string; legalName: string; taxNumber: string | null; isOffshore: boolean; taxRegime: string | null;
   capitalSocial: string | null; shareQuantity: string | null; equity: string | null;
   propertyCount: number; propertyValue: number;

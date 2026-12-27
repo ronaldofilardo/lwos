@@ -11,8 +11,7 @@ import {
 import type { MemberWealthRow, OwnerTotalsRow, WealthBreakdown, WealthInput } from "./family-wealth-types";
 
 export type {
-  MemberWealthRow, OwnerTotalsRow, WealthAsset, WealthBreakdown, WealthCompany,
-  WealthCompanyShare, WealthInput, WealthOwnership, WealthPerson, WealthProperty,
+  MemberWealthRow, OwnerTotalsRow, WealthBreakdown, WealthInput,
 } from "./family-wealth-types";
 export {
   computeCompanyMarketValues, computeCompanyPropertyValues, isPatriarch, shareOfValue,

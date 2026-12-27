@@ -6,7 +6,7 @@
  */
 
 /** Documento de união exigido conforme o estado civil da pessoa. */
-export const UNION_DOC_BY_STATUS: Record<string, string> = {
+const UNION_DOC_BY_STATUS: Record<string, string> = {
   CASADO: "Certidão de casamento",
   UNIAO_ESTAVEL: "Escritura ou declaração de união estável",
   DIVORCIADO: "Certidão de casamento com averbação",
@@ -14,19 +14,11 @@ export const UNION_DOC_BY_STATUS: Record<string, string> = {
 };
 
 /** Todos os documentos de união possíveis (casal compartilha todos). */
-export const UNION_DOC_CATEGORIES = [
+const UNION_DOC_CATEGORIES = [
   "Certidão de casamento",
   "Escritura ou declaração de união estável",
   "Certidão de casamento com averbação",
 ] as const;
-
-/** Categorias base sempre exigidas de qualquer pessoa. */
-export const PERSON_BASE_CATEGORIES = [
-  "IRPF",
-  "CPF/RG ou CNH",
-  "Comprovante de endereço",
-  "Passaporte",
-] as const satisfies readonly string[];
 
 /** Documentos do casal: solicitados apenas uma vez (titular). */
 export const COUPLE_SHARED_CATEGORIES = [

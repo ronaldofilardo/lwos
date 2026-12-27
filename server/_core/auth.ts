@@ -13,7 +13,7 @@ import { createUser, getUserByEmail, getUserById, touchLastSignedIn } from "../d
 import { ENV } from "./env";
 import { isActiveSession } from "./session-repository";
 
-export type SessionPayload = { userId: number; jti: string };
+type SessionPayload = { userId: number; jti: string };
 export type SignedSession = { token: string; jti: string; expiresAt: Date };
 
 function getSessionSecret(): Uint8Array {

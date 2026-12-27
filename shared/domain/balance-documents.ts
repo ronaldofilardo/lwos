@@ -10,9 +10,9 @@ export const COMPANY_BALANCE_CATEGORIES = [
 ] as const;
 
 /** Sociedade offshore: o balanço é o "Balance Sheet". */
-export const OFFSHORE_BALANCE_CATEGORY = "Balance Sheet";
+const OFFSHORE_BALANCE_CATEGORY = "Balance Sheet";
 
-export const BALANCE_DOCUMENT_CATEGORIES: readonly string[] = [
+const BALANCE_DOCUMENT_CATEGORIES: readonly string[] = [
   ...COMPANY_BALANCE_CATEGORIES,
   OFFSHORE_BALANCE_CATEGORY,
 ];

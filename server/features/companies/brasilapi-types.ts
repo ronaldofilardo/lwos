@@ -14,7 +14,7 @@ export type BrasilApiQsaItem = {
   faixa_etaria?: string | null;
 };
 
-export type BrasilApiCnaeSecundario = {
+type BrasilApiCnaeSecundario = {
   codigo?: number | null;
   descricao?: string | null;
 };

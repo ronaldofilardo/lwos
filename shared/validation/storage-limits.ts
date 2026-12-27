@@ -9,7 +9,7 @@
  */
 
 /** Tamanho máximo de um arquivo em bytes (5 MB). */
-export const MAX_STORAGE_BYTES = 5 * 1024 * 1024;
+const MAX_STORAGE_BYTES = 5 * 1024 * 1024;
 
 /** Valida que o buffer não excede o limite de armazenamento. */
 export function assertStorageSize(bytes: Buffer): void {

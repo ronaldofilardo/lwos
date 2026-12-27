@@ -5,7 +5,6 @@ const dbMocks = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
   getUserById: vi.fn(),
   touchLastSignedIn: vi.fn(),
-  updateUserPassword: vi.fn(),
 }));
 const sessionRepoMocks = vi.hoisted(() => ({
   createActiveSession: vi.fn(),
@@ -103,7 +102,6 @@ describe("auth local", () => {
     await expect(loginWithPassword("socio@adv.com", "123456")).rejects.toThrow("E-mail ou senha inválidos.");
     await expect(loginWithPassword("socio@adv.com", "123456")).rejects.toThrow("E-mail ou senha inválidos.");
     expect(dbMocks.createUser).not.toHaveBeenCalled();
-    expect(dbMocks.updateUserPassword).not.toHaveBeenCalled();
     expect(dbMocks.touchLastSignedIn).not.toHaveBeenCalled();
   });
 });

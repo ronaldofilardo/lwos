@@ -7,8 +7,7 @@ import {
 
 export {
   companyJurisdictionLabels, companyJurisdictionValues, societaryTypeLabels, societaryTypeValues,
-  taxRegimeLabels, taxRegimeValues, ufValues,
-  type CompanyJurisdiction, type HoldingFormState, type SocietaryType, type TaxRegime, type Uf,
+  taxRegimeLabels, taxRegimeValues, ufValues, type HoldingFormState,
 } from "./holdingDetailsConstants";
 
 export function emptyHoldingForm(): HoldingFormState {

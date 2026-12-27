@@ -1,7 +1,7 @@
 import { isResolvedDocumentStatus } from "@shared/domain/document-status";
 
 /** Documentos que comprovam a titularidade do imóvel (matrícula ou, sem matrícula, escritura/contrato). */
-export const REGISTRATION_DOCUMENT_CATEGORIES = [
+const REGISTRATION_DOCUMENT_CATEGORIES = [
   "Matrícula atualizada",
   "Escritura ou contrato de compra e venda",
 ] as const;

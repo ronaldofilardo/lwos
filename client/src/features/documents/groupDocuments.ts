@@ -6,10 +6,7 @@ import {
   type PersonLite, type PropertyLite,
 } from "./groupDocumentsTypes";
 
-export type {
-  AssetLite, CompanyLite, DocumentEntityType, DocumentGroup, DocumentRow,
-  DocumentSection, DocumentSectionKey, PersonLite, PropertyLite,
-} from "./groupDocumentsTypes";
+export type { DocumentGroup, DocumentRow, DocumentSection } from "./groupDocumentsTypes";
 
 const vinculoRank: Record<string, number> = { TITULAR: 0, CONJUGE: 1, FILHO: 2, NETO: 3, BISNETO: 4 };
 const entityRank: Record<DocumentEntityType, number> = { FAMILIA: 0, PESSOA: 1, IMOVEL: 2, SOCIEDADE: 3, ATIVO: 4, CERTIDAO: 5 };

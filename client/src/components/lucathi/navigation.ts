@@ -4,14 +4,7 @@ import type { AppRole } from "@shared/domain/roles";
 
 export type NavItem = { label: string; path: string; icon: LucideIcon };
 
-export const navigationItems: readonly NavItem[] = [
-  { label: "Home", path: "/", icon: Home },
-  { label: "Projetos", path: "/familias", icon: UsersRound },
-  { label: "Relatórios", path: "/relatorios", icon: FileText },
-  { label: "Aniversários", path: "/aniversarios", icon: Cake },
-];
-
-export const clientNavigationItems: readonly NavItem[] = [
+const clientNavigationItems: readonly NavItem[] = [
   { label: "Início", path: "/dashboard", icon: LayoutDashboard },
   { label: "Minha família", path: "/minha-familia", icon: UsersRound },
 ];

@@ -1,4 +1,4 @@
-export const FUSO_PADRAO = "America/Sao_Paulo";
+const FUSO_PADRAO = "America/Sao_Paulo";
 export const IDADE_MAXIMA_ANOS = 120;
 
 const RE_DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;

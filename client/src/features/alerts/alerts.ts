@@ -3,7 +3,7 @@ export type AlertLevel = "VERMELHO" | "AMARELO" | "NENHUM";
 export type SubjectAlerts = Record<string, string | undefined>;
 
 /** Chave do assunto no resumo do servidor («PESSOA:id» / «SOCIEDADE:id»). */
-export function subjectKey(scope: "PESSOA" | "SOCIEDADE", id: string): string {
+function subjectKey(scope: "PESSOA" | "SOCIEDADE", id: string): string {
   return `${scope}:${id}`;
 }
 
@@ -25,11 +25,4 @@ export function reasonsFor(
   id: string
 ): string[] {
   return reasonsBySubject?.[subjectKey(scope, id)] ?? [];
-}
-export function worstAlert(
-  ...levels: (string | null | undefined)[]
-): AlertLevel | undefined {
-  if (levels.includes("VERMELHO")) return "VERMELHO";
-  if (levels.includes("AMARELO")) return "AMARELO";
-  return undefined;
 }
