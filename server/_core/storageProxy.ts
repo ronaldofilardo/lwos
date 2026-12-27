@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Express, Request } from "express";
-import type { User } from "../../drizzle/schema";
+import type { PublicUser } from "./session-repository";
 import { userHasFamilyAccess } from "../features/access/family-access";
 import { getDocumentVersionByStorageKey } from "../features/documents/document-repository";
 import { getLeadRecordByStorageKey } from "../features/leads/lead-repository";
@@ -24,7 +24,7 @@ function extractStorageKey(req: Request): string | undefined {
 
 export function registerStorageProxy(app: Express): void {
   app.get(["/api/local-storage/*", "/local-storage/*"], async (req, res) => {
-    let authenticatedUser: User;
+    let authenticatedUser: PublicUser;
     try {
       const session = await authenticateRequest(req);
       authenticatedUser = session.user;

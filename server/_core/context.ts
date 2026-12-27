@@ -1,17 +1,17 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
-import type { User } from "../../drizzle/schema";
 import { authenticateRequest } from "./auth";
+import type { PublicUser } from "./session-repository";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
-  user: User | null;
+  user: PublicUser | null;
   /** jti do JWT da sessão atual (para revogação em logout). */
   sessionJti: string | null;
 };
 
 export async function createContext(opts: CreateExpressContextOptions): Promise<TrpcContext> {
-  let user: User | null = null;
+  let user: PublicUser | null = null;
   let sessionJti: string | null = null;
 
   try {

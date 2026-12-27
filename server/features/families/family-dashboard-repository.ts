@@ -1,4 +1,4 @@
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { count, desc, inArray } from "drizzle-orm";
 import {
   documents,
   families as familiesTable,
@@ -30,56 +30,57 @@ export async function getDashboardData(
     return { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
   }
 
-  const allFamilies = scoped
-    ? await db
-        .select()
-        .from(familiesTable)
-        .where(inArray(familiesTable.id, allowedFamilyIds))
-        .orderBy(desc(familiesTable.updatedAt))
-    : await db
-        .select()
-        .from(familiesTable)
-        .orderBy(desc(familiesTable.updatedAt));
+  const allFamilies = await db
+    .select({
+      id: familiesTable.id,
+      name: familiesTable.name,
+      updatedAt: familiesTable.updatedAt,
+    })
+    .from(familiesTable)
+    .where(scoped ? inArray(familiesTable.id, allowedFamilyIds) : undefined)
+    .orderBy(desc(familiesTable.updatedAt));
 
-  const familySummaries = [];
+  if (allFamilies.length === 0) {
+    return { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
+  }
+
+  const familyIds = scoped ? allowedFamilyIds : allFamilies.map(row => row.id);
+  const [peopleCounts, documentCounts] = await Promise.all([
+    db
+      .select({ familyId: people.familyId, count: count() })
+      .from(people)
+      .where(inArray(people.familyId, familyIds))
+      .groupBy(people.familyId),
+    db
+      .select({ familyId: documents.familyId, count: count() })
+      .from(documents)
+      .where(inArray(documents.familyId, familyIds))
+      .groupBy(documents.familyId),
+  ]);
+
+  const peopleByFamily = new Map(peopleCounts.map(row => [row.familyId, Number(row.count)]));
+  const docsByFamily = new Map(documentCounts.map(row => [row.familyId, Number(row.count)]));
+
   let totalPeople = 0;
   let totalDocuments = 0;
-  for (const familyRow of allFamilies) {
-    const [{ count: peopleCount }] = await db
-      .select({ count: count() })
-      .from(people)
-      .where(eq(people.familyId, familyRow.id));
-    const [{ count: documentsCount }] = await db
-      .select({ count: count() })
-      .from(documents)
-      .where(eq(documents.familyId, familyRow.id));
-    familySummaries.push({
+  const familySummaries = allFamilies.map(familyRow => {
+    const peopleCount = peopleByFamily.get(familyRow.id) ?? 0;
+    const documentsCount = docsByFamily.get(familyRow.id) ?? 0;
+    totalPeople += peopleCount;
+    totalDocuments += documentsCount;
+    return {
       id: familyRow.id,
       name: familyRow.name,
       updatedAt: familyRow.updatedAt,
-      peopleCount: Number(peopleCount),
-      documentsCount: Number(documentsCount),
-    });
-    totalPeople += Number(peopleCount);
-    totalDocuments += Number(documentsCount);
-  }
-
-  if (scoped) {
-    return {
-      totalFamilies: familySummaries.length,
-      totalPeople,
-      totalDocuments,
-      families: familySummaries,
+      peopleCount,
+      documentsCount,
     };
-  }
+  });
 
-  const [{ count: totalFamilies }] = await db.select({ count: count() }).from(familiesTable);
-  const [{ count: totalPeopleAll }] = await db.select({ count: count() }).from(people);
-  const [{ count: totalDocumentsAll }] = await db.select({ count: count() }).from(documents);
   return {
-    totalFamilies: Number(totalFamilies),
-    totalPeople: Number(totalPeopleAll),
-    totalDocuments: Number(totalDocumentsAll),
+    totalFamilies: familySummaries.length,
+    totalPeople,
+    totalDocuments,
     families: familySummaries,
   };
 }

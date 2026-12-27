@@ -25,15 +25,13 @@ function createDashDb(rowsByTable: Map<unknown, unknown[]>) {
     from: vi.fn((table: unknown) => {
       const rows = rowsByTable.get(table) ?? [];
       const orderBy = vi.fn(async () => rows);
+      const groupBy = vi.fn(async () => rows);
       const where = vi.fn(() => ({
         orderBy,
+        groupBy,
         then: (resolve: (value: unknown) => unknown) => resolve(rows),
       }));
-      return {
-        where,
-        orderBy,
-        then: (resolve: (value: unknown) => unknown) => resolve(rows),
-      };
+      return { where, orderBy, groupBy, then: (resolve: (value: unknown) => unknown) => resolve(rows) };
     }),
   }));
   return { db: { select }, select };
@@ -58,8 +56,8 @@ describe("family-dashboard-repository", () => {
   it("agrega totais globais e por família", async () => {
     const rows = new Map<unknown, unknown[]>([
       [families, [familyRow]],
-      [people, [{ count: 4 }]],
-      [documentsTable, [{ count: 9 }]],
+      [people, [{ familyId: "fam-1", count: 4 }]],
+      [documentsTable, [{ familyId: "fam-1", count: 9 }]],
     ]);
     databaseMocks.requireDatabase.mockResolvedValue(createDashDb(rows).db);
     const dashboard = await getDashboardData();

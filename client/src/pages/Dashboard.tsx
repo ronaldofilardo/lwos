@@ -2,6 +2,7 @@ import { UsersRound, FileStack, FolderKanban, HardDrive, Folder, type LucideIcon
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { DashboardSkeleton } from "@/components/lucathi/skeletons/RouteSkeleton";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ClientFamilyDashboard from "./ClientFamilyDashboard";
 import { isClient } from "@shared/domain/permissions";
@@ -16,7 +17,7 @@ function TeamDashboard() {
   const dashboard = trpc.families.getDashboard.useQuery();
   const storage = trpc.families.listStorage.useQuery();
 
-  if (dashboard.isLoading || storage.isLoading) return <div className="p-8 text-center text-lucathi-gray">Carregando dashboard…</div>;
+  if (dashboard.isLoading || storage.isLoading) return <DashboardSkeleton />;
   if (dashboard.isError) return <div className="p-8 text-center text-status-danger-text">Erro ao carregar dashboard</div>;
 
   const { totalFamilies, totalPeople, totalDocuments, families } = dashboard.data ?? { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };

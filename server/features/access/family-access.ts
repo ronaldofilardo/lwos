@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { familyAccess } from "../../../drizzle/schema";
-import type { User } from "../../../drizzle/schema";
 import type { TrpcContext } from "../../_core/context";
+import type { PublicUser } from "../../_core/session-repository";
 import { requireDatabase } from "../_shared/database";
 import { requireUser } from "./authorization";
 
@@ -10,7 +10,7 @@ import { requireUser } from "./authorization";
  * Núcleo da checagem de acesso a uma família — sem depender de contexto tRPC,
  * pra poder ser reaproveitado pela rota Express de download (/local-storage/*).
  */
-export async function userHasFamilyAccess(user: User, familyId: string): Promise<boolean> {
+export async function userHasFamilyAccess(user: PublicUser, familyId: string): Promise<boolean> {
   if (user.role !== "CLIENTE") return true;
   const db = await requireDatabase();
   const records = await db

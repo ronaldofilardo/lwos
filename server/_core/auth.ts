@@ -9,9 +9,9 @@ import {
   BCRYPT_ROUNDS, emailSchema, normalizeEmail, passwordSchema,
 } from "../../shared/validation/password-policy";
 import type { User } from "../../drizzle/schema";
-import { createUser, getUserByEmail, getUserById, touchLastSignedIn } from "../db";
+import { createUser, getUserByEmail, touchLastSignedIn } from "../db";
 import { ENV } from "./env";
-import { isActiveSession } from "./session-repository";
+import { getActiveSessionWithUser, type PublicUser } from "./session-repository";
 
 type SessionPayload = { userId: number; jti: string };
 export type SignedSession = { token: string; jti: string; expiresAt: Date };
@@ -35,13 +35,12 @@ export async function signSession(userId: number, expiresInMs = SESSION_TTL_MS):
   return { token, jti, expiresAt };
 }
 
-async function verifySession(cookieValue: string | undefined | null): Promise<SessionPayload | null> {
+async function parseSessionToken(cookieValue: string | undefined | null): Promise<SessionPayload | null> {
   if (!cookieValue) return null;
   try {
     const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
     const { userId, jti } = payload;
     if (typeof userId !== "number" || typeof jti !== "string") return null;
-    if (!(await isActiveSession(jti))) return null;
     return { userId, jti };
   } catch {
     return null;
@@ -66,14 +65,14 @@ export async function loginWithPassword(email: string, password: string): Promis
   return user;
 }
 
-export async function authenticateRequest(req: Request): Promise<{ user: User; jti: string }> {
+export async function authenticateRequest(req: Request): Promise<{ user: PublicUser; jti: string }> {
   const cookieHeader = req.headers.cookie;
   const cookies = cookieHeader ? new Map(Object.entries(parseCookieHeader(cookieHeader))) : new Map<string, string>();
-  const session = await verifySession(cookies.get(COOKIE_NAME));
-  if (!session) throw ForbiddenError("Sessão inválida ou ausente");
-  const user = await getUserById(session.userId);
-  if (!user) throw ForbiddenError("Usuário não encontrado");
-  return { user, jti: session.jti };
+  const payload = await parseSessionToken(cookies.get(COOKIE_NAME));
+  if (!payload) throw ForbiddenError("Sessão inválida ou ausente");
+  const active = await getActiveSessionWithUser(payload.jti, payload.userId);
+  if (!active) throw ForbiddenError("Sessão inválida ou ausente");
+  return active;
 }
 
 export { registerAuthRoutes } from "./auth-routes";

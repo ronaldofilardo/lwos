@@ -9,7 +9,7 @@ const dbMocks = vi.hoisted(() => ({
 }));
 const sessionRepoMocks = vi.hoisted(() => ({
   createActiveSession: vi.fn(),
-  isActiveSession: vi.fn(),
+  getActiveSessionWithUser: vi.fn(),
   revokeOtherUserSessions: vi.fn(),
   revokeSessionByJti: vi.fn(),
 }));
@@ -56,7 +56,7 @@ describe("auth rotas Express", () => {
     resetRateLimits();
     sessionRepoMocks.createActiveSession.mockResolvedValue(undefined);
     sessionRepoMocks.revokeOtherUserSessions.mockResolvedValue(undefined);
-    sessionRepoMocks.isActiveSession.mockResolvedValue(true);
+    sessionRepoMocks.getActiveSessionWithUser.mockResolvedValue({ user: sampleUser, jti: "jti-ok" });
   });
 
   it("bloqueia login com 429 após 10 falhas", async () => {

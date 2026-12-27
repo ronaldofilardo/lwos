@@ -8,7 +8,7 @@ const dbMocks = vi.hoisted(() => ({
 }));
 const sessionRepoMocks = vi.hoisted(() => ({
   createActiveSession: vi.fn(),
-  isActiveSession: vi.fn(),
+  getActiveSessionWithUser: vi.fn(),
   revokeOtherUserSessions: vi.fn(),
   revokeSessionByJti: vi.fn(),
 }));

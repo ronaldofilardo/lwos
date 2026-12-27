@@ -5,6 +5,7 @@ import { registerAuthRoutes } from "./_core/auth";
 import { assertProductionEnv } from "./_core/env";
 import { registerSecurityMiddleware } from "./_core/securityHeaders";
 import { registerStorageProxy } from "./_core/storageProxy";
+import { serverTimingMiddleware } from "./_core/timing";
 import { appRouter } from "./routers";
 import { createContext } from "./_core/context";
 
@@ -31,7 +32,7 @@ const trpcMiddleware = createExpressMiddleware({
   createContext,
 });
 
-app.use("/trpc", trpcMiddleware);
-app.use("/api/trpc", trpcMiddleware);
+app.use("/trpc", serverTimingMiddleware("trpc"), trpcMiddleware);
+app.use("/api/trpc", serverTimingMiddleware("trpc"), trpcMiddleware);
 
 export default app;

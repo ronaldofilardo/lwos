@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation, useRoute } from "wouter";
 import { Button } from "@/components/ui/button";
+import { WorkspaceSkeleton } from "@/components/lucathi/skeletons/RouteSkeleton";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { isClient } from "@shared/domain/permissions";
@@ -26,8 +27,7 @@ export function FamilyWorkspacePage() {
   const { counts, blockers, redCertidoes } = useProjectAlerts(familyId);
   const [concludeOpen, setConcludeOpen] = useState(false);
 
-  if (!user || isClientFlag) return <p className="text-sm text-lucathi-gray">Abrindo sua família…</p>;
-  if (family.isLoading) return <p className="text-sm text-lucathi-gray">Carregando caso familiar…</p>;
+  if (!user || isClientFlag || family.isLoading) return <WorkspaceSkeleton />;
   if (!family.data) return <p className="text-sm text-lucathi-gray">Família não encontrada ou sem permissão de acesso.</p>;
 
   return (

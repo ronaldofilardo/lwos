@@ -8,6 +8,7 @@ import { createContext } from "./context";
 import { assertProductionEnv } from "./env";
 import { registerSecurityMiddleware } from "./securityHeaders";
 import { registerStorageProxy } from "./storageProxy";
+import { serverTimingMiddleware } from "./timing";
 import { appRouter } from "../routers";
 import { logError, logInfo } from "../lib/logger";
 import { serveStatic, setupVite } from "./vite";
@@ -43,7 +44,7 @@ async function startServer() {
 
   registerStorageProxy(app);
   registerAuthRoutes(app);
-  app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
+  app.use("/api/trpc", serverTimingMiddleware("trpc"), createExpressMiddleware({ router: appRouter, createContext }));
 
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);

@@ -2,8 +2,8 @@ import { SignJWT } from "jose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_NAME } from "../../shared/const";
 
-const dbMocks = vi.hoisted(() => ({ getUserById: vi.fn() }));
-const sessionRepoMocks = vi.hoisted(() => ({ isActiveSession: vi.fn() }));
+const dbMocks = vi.hoisted(() => ({}));
+const sessionRepoMocks = vi.hoisted(() => ({ getActiveSessionWithUser: vi.fn() }));
 
 vi.mock("../db", () => dbMocks);
 vi.mock("./session-repository", () => sessionRepoMocks);
@@ -11,11 +11,10 @@ vi.mock("./env", () => ({ ENV: { cookieSecret: "teste-seguro" } }));
 
 import { authenticateRequest } from "./auth";
 
-const sampleUser = {
+const samplePublicUser = {
   id: 7,
   name: "Ana",
   email: "ana@lucathi.com.br",
-  passwordHash: "hash-existente",
   role: "CLIENTE",
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -41,7 +40,7 @@ function buildRequest(cookieHeader = "") {
 describe("authenticateRequest", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    sessionRepoMocks.isActiveSession.mockResolvedValue(true);
+    sessionRepoMocks.getActiveSessionWithUser.mockResolvedValue({ user: samplePublicUser, jti: "jti-ok" });
   });
 
   it("rejeita requisição sem cookie, token corrompido ou assinado com outra chave", async () => {
@@ -56,7 +55,7 @@ describe("authenticateRequest", () => {
     await expect(authenticateRequest(buildRequest(forged))).rejects.toMatchObject({
       statusCode: 403,
     });
-    expect(dbMocks.getUserById).not.toHaveBeenCalled();
+    expect(sessionRepoMocks.getActiveSessionWithUser).not.toHaveBeenCalled();
   });
 
   it("rejeita sessão expirada, userId não numérico e token sem jti", async () => {
@@ -66,34 +65,24 @@ describe("authenticateRequest", () => {
     await expect(authenticateRequest(buildRequest(badUser))).rejects.toMatchObject({ statusCode: 403 });
     const missingJti = await buildCookie({ userId: 7 });
     await expect(authenticateRequest(buildRequest(missingJti))).rejects.toMatchObject({ statusCode: 403 });
-    expect(sessionRepoMocks.isActiveSession).not.toHaveBeenCalled();
+    expect(sessionRepoMocks.getActiveSessionWithUser).not.toHaveBeenCalled();
   });
 
   it("resolve o usuário quando a sessão está ativa", async () => {
-    dbMocks.getUserById.mockResolvedValue(sampleUser);
     const cookieHeader = `${await buildCookie({ userId: 7, jti: "jti-ok" })}; outro=valor`;
     const session = await authenticateRequest(buildRequest(cookieHeader));
-    expect(session.user).toBe(sampleUser);
+    expect(session.user).toBe(samplePublicUser);
     expect(session.jti).toBe("jti-ok");
-    expect(sessionRepoMocks.isActiveSession).toHaveBeenCalledWith("jti-ok");
+    expect(sessionRepoMocks.getActiveSessionWithUser).toHaveBeenCalledWith("jti-ok", 7);
   });
 
-  it("rejeita sessão válida quando usuário não existe mais", async () => {
-    dbMocks.getUserById.mockResolvedValue(undefined);
-    const cookieHeader = await buildCookie({ userId: 999, jti: "jti-ghost" });
-    await expect(authenticateRequest(buildRequest(cookieHeader))).rejects.toMatchObject({
-      statusCode: 403,
-      message: "Usuário não encontrado",
-    });
-  });
-
-  it("rejeita sessão inativa ou revogada (fail-closed)", async () => {
-    dbMocks.getUserById.mockResolvedValue(sampleUser);
-    sessionRepoMocks.isActiveSession.mockResolvedValue(false);
+  it("rejeita sessão inativa, revogada ou usuário ausente (fail-closed)", async () => {
+    sessionRepoMocks.getActiveSessionWithUser.mockResolvedValue(null);
     const cookieHeader = await buildCookie({ userId: 7, jti: "jti-revogado" });
     await expect(authenticateRequest(buildRequest(cookieHeader))).rejects.toMatchObject({
       statusCode: 403,
+      message: "Sessão inválida ou ausente",
     });
-    expect(sessionRepoMocks.isActiveSession).toHaveBeenCalledWith("jti-revogado");
+    expect(sessionRepoMocks.getActiveSessionWithUser).toHaveBeenCalledWith("jti-revogado", 7);
   });
 });

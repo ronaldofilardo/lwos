@@ -5,7 +5,7 @@ vi.mock("../db", () => dbModuleMocks);
 
 import {
   createActiveSession,
-  isActiveSession,
+  getActiveSessionWithUser,
   revokeOtherUserSessions,
   revokeSessionByJti,
 } from "./session-repository";
@@ -13,9 +13,10 @@ import {
 function createSelectDb(rows: unknown[]) {
   const limit = vi.fn().mockResolvedValue(rows);
   const where = vi.fn().mockReturnValue({ limit });
-  const from = vi.fn().mockReturnValue({ where });
+  const innerJoin = vi.fn().mockReturnValue({ where });
+  const from = vi.fn().mockReturnValue({ where, innerJoin });
   const select = vi.fn().mockReturnValue({ from });
-  return { select, limit, where };
+  return { select, limit, where, innerJoin };
 }
 
 function createUpdateDb() {
@@ -37,27 +38,29 @@ describe("session-repository", () => {
     vi.clearAllMocks();
   });
 
-  it("isActiveSession retorna false quando o banco está indisponível (fail-closed)", async () => {
+  it("getActiveSessionWithUser retorna null quando o banco está indisponível (fail-closed)", async () => {
     dbModuleMocks.getDb.mockResolvedValue(null);
-    await expect(isActiveSession("jti-1")).resolves.toBe(false);
+    await expect(getActiveSessionWithUser("jti-1", 7)).resolves.toBeNull();
   });
 
-  it("isActiveSession retorna false quando a consulta falha (fail-closed)", async () => {
+  it("getActiveSessionWithUser retorna null quando a consulta falha (fail-closed)", async () => {
     const limit = vi.fn().mockRejectedValue(new Error("boom"));
     const where = vi.fn().mockReturnValue({ limit });
-    const from = vi.fn().mockReturnValue({ where });
+    const innerJoin = vi.fn().mockReturnValue({ where });
+    const from = vi.fn().mockReturnValue({ where, innerJoin });
     dbModuleMocks.getDb.mockResolvedValue({ select: vi.fn().mockReturnValue({ from }) });
-    await expect(isActiveSession("jti-1")).resolves.toBe(false);
+    await expect(getActiveSessionWithUser("jti-1", 7)).resolves.toBeNull();
   });
 
-  it("isActiveSession retorna false quando não encontra sessão ativa", async () => {
+  it("getActiveSessionWithUser retorna null quando não encontra sessão ativa", async () => {
     dbModuleMocks.getDb.mockResolvedValue(createSelectDb([]));
-    await expect(isActiveSession("jti-inativo")).resolves.toBe(false);
+    await expect(getActiveSessionWithUser("jti-inativo", 7)).resolves.toBeNull();
   });
 
-  it("isActiveSession retorna true quando encontra sessão ativa", async () => {
-    dbModuleMocks.getDb.mockResolvedValue(createSelectDb([{ id: "sess-1" }]));
-    await expect(isActiveSession("jti-ativo")).resolves.toBe(true);
+  it("getActiveSessionWithUser retorna usuário sem senha e jti quando sessão ativa", async () => {
+    const publicUser = { id: 7, name: "Ana", email: "ana@lucathi.com.br", role: "CLIENTE" };
+    dbModuleMocks.getDb.mockResolvedValue(createSelectDb([publicUser]));
+    await expect(getActiveSessionWithUser("jti-ativo", 7)).resolves.toEqual({ user: publicUser, jti: "jti-ativo" });
   });
 
   it("revokeSessionByJti propaga erro quando o banco está indisponível ou falha", async () => {

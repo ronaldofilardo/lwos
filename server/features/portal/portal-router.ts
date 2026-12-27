@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { documents, families, lwrReports, portalLinks, projects } from "../../../drizzle/schema";
+import { portalLinks } from "../../../drizzle/schema";
 import { Permission } from "../../../shared/domain/permissions";
 import { ENV } from "../../_core/env";
 import { checkRateLimit } from "../../_core/rateLimit";
@@ -15,6 +15,7 @@ import { assertFamilyAccess } from "../access/family-access";
 import { recordAudit } from "../audit/audit-repository";
 import { getDocumentRecord } from "../documents/document-repository";
 import { storeDocumentVersion } from "../documents/document-upload";
+import { getPortalStatusPayload } from "./portal-status-query";
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -81,12 +82,7 @@ export const portalRouter = router({
     checkRateLimit(`portal:status:${ctx.req.ip ?? "unknown"}`, 30);
     const link = await getActivePortalLink(input.token);
     if (!link) throw notFound("Link inválido, revogado ou expirado.");
-    const db = await requireDatabase();
-    const [family] = await db.select().from(families).where(eq(families.id, link.familyId)).limit(1);
-    const [project] = await db.select().from(projects).where(eq(projects.familyId, link.familyId)).limit(1);
-    const documentList = await db.select().from(documents).where(eq(documents.familyId, link.familyId));
-    const reports = await db.select().from(lwrReports).where(eq(lwrReports.familyId, link.familyId));
-    return { family, project, documents: documentList, reports };
+    return getPortalStatusPayload(link.familyId);
   }),
   uploadDocument: publicProcedure
     .input(z.object({ token: z.string().min(16), documentId: z.string(), fileName: z.string(), mimeType: z.string(), base64Data: z.string() }))

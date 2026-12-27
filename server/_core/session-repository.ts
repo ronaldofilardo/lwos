@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
-import { sessions } from "../../drizzle/schema";
+import { sessions, users, type User } from "../../drizzle/schema";
+
+export type PublicUser = Omit<User, "passwordHash">;
 import { getDb } from "../db";
 import { logError } from "../lib/logger";
 
@@ -28,31 +30,44 @@ export async function createActiveSession(
 }
 
 /**
- * Retorna true apenas se o jti existir, não estiver revogado e não estiver expirado.
- * Fail-closed: erro de banco ou ausência de registro sempre retorna false.
+ * Busca sessão ativa e usuário (sem passwordHash) em 1 único JOIN.
+ * Fail-closed: erro de banco ou ausência de registro sempre retorna null.
  */
-export async function isActiveSession(jti: string): Promise<boolean> {
+export async function getActiveSessionWithUser(
+  jti: string,
+  userId: number
+): Promise<{ user: PublicUser; jti: string } | null> {
   const db = await getDb();
   if (!db) {
     logError("session.verify_db_unavailable");
-    return false;
+    return null;
   }
   try {
     const [row] = await db
-      .select({ id: sessions.id })
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+        lastSignedIn: users.lastSignedIn,
+      })
       .from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
       .where(
         and(
           eq(sessions.jti, jti),
+          eq(sessions.userId, userId),
           isNull(sessions.revokedAt),
           gt(sessions.expiresAt, new Date())
         )
       )
       .limit(1);
-    return Boolean(row);
+    return row ? { user: row, jti } : null;
   } catch (error) {
     logError("session.verify_failed", { reason: String(error) });
-    return false;
+    return null;
   }
 }
 

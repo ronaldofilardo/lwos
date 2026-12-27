@@ -7,6 +7,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import { AppShell } from "@/components/lucathi/AppShell";
 import { AuthGate } from "@/components/lucathi/AuthGate";
 import { RoleGate } from "@/components/lucathi/RoleGate";
+import { RouteSkeleton } from "@/components/lucathi/skeletons/RouteSkeleton";
 
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const Home = lazy(() => import("./pages/Home"));
@@ -23,19 +24,10 @@ const ClientFamilyIndex = lazy(() => import("./pages/ClientFamilyPage").then(mod
 const BirthdaysPage = lazy(() => import("@/features/birthdays/BirthdaysPage").then(mod => ({ default: mod.BirthdaysPage })));
 const SetupPage = lazy(() => import("@/features/setup/SetupPage").then(mod => ({ default: mod.SetupPage })));
 
-function PageLoader() {
-  return (
-    <div className="flex h-screen w-full items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      <span className="sr-only">Carregando...</span>
-    </div>
-  );
-}
-
 function Router() {
   // make sure to consider if you need authentication for certain routes
   return (
-    <Suspense fallback={<PageLoader />}>
+    <Suspense fallback={<RouteSkeleton />}>
       <Switch>
         <Route path={"/"}>{() => <AuthGate><AppShell><Home /></AppShell></AuthGate>}</Route>
         <Route path={"/primeiro-acesso"}>{() => <PrimeiroAcesso />}</Route>
