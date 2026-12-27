@@ -871,17 +871,6 @@ async function getUserByEmail(email) {
     throw new Error("N\xE3o foi poss\xEDvel carregar o usu\xE1rio.");
   }
 }
-async function getUserById(id) {
-  const db = await getDb();
-  if (!db) return void 0;
-  try {
-    const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
-    return result[0];
-  } catch {
-    logError("database.user_lookup_by_id_failed");
-    throw new Error("N\xE3o foi poss\xEDvel carregar o usu\xE1rio.");
-  }
-}
 async function touchLastSignedIn(id) {
   const db = await getDb();
   if (!db) return;
@@ -975,7 +964,6 @@ var ForbiddenError = (msg) => new HttpError(403, msg);
 
 // shared/const.ts
 var COOKIE_NAME = "app_session_id";
-var ONE_YEAR_MS = 1e3 * 60 * 60 * 24 * 365;
 var SESSION_TTL_MS = 1e3 * 60 * 60 * 8;
 var UNAUTHED_ERR_MSG = "Please login (10001)";
 var NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
@@ -1057,24 +1045,33 @@ async function createActiveSession(userId, jti, expiresAt) {
     throw new Error("N\xE3o foi poss\xEDvel registrar a sess\xE3o.");
   }
 }
-async function isActiveSession(jti) {
+async function getActiveSessionWithUser(jti, userId) {
   const db = await getDb();
   if (!db) {
     logError("session.verify_db_unavailable");
-    return false;
+    return null;
   }
   try {
-    const [row] = await db.select({ id: sessions.id }).from(sessions).where(
+    const [row] = await db.select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      createdAt: users.createdAt,
+      updatedAt: users.updatedAt,
+      lastSignedIn: users.lastSignedIn
+    }).from(sessions).innerJoin(users, eq2(sessions.userId, users.id)).where(
       and(
         eq2(sessions.jti, jti),
+        eq2(sessions.userId, userId),
         isNull(sessions.revokedAt),
         gt(sessions.expiresAt, /* @__PURE__ */ new Date())
       )
     ).limit(1);
-    return Boolean(row);
+    return row ? { user: row, jti } : null;
   } catch (error) {
     logError("session.verify_failed", { reason: String(error) });
-    return false;
+    return null;
   }
 }
 async function revokeSessionByJti(jti, reason = "LOGOUT") {
@@ -1117,7 +1114,7 @@ var CSP_DIRECTIVES = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob:",
@@ -1336,13 +1333,12 @@ async function signSession(userId, expiresInMs = SESSION_TTL_MS) {
   const token = await new SignJWT({ userId, jti }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setJti(jti).setExpirationTime(expirationSeconds).sign(getSessionSecret());
   return { token, jti, expiresAt };
 }
-async function verifySession(cookieValue) {
+async function parseSessionToken(cookieValue) {
   if (!cookieValue) return null;
   try {
     const { payload } = await jwtVerify(cookieValue, getSessionSecret(), { algorithms: ["HS256"] });
     const { userId, jti } = payload;
     if (typeof userId !== "number" || typeof jti !== "string") return null;
-    if (!await isActiveSession(jti)) return null;
     return { userId, jti };
   } catch {
     return null;
@@ -1371,11 +1367,11 @@ async function loginWithPassword(email, password) {
 async function authenticateRequest(req) {
   const cookieHeader = req.headers.cookie;
   const cookies = cookieHeader ? new Map(Object.entries(parseCookieHeader(cookieHeader))) : /* @__PURE__ */ new Map();
-  const session = await verifySession(cookies.get(COOKIE_NAME));
-  if (!session) throw ForbiddenError("Sess\xE3o inv\xE1lida ou ausente");
-  const user = await getUserById(session.userId);
-  if (!user) throw ForbiddenError("Usu\xE1rio n\xE3o encontrado");
-  return { user, jti: session.jti };
+  const payload = await parseSessionToken(cookies.get(COOKIE_NAME));
+  if (!payload) throw ForbiddenError("Sess\xE3o inv\xE1lida ou ausente");
+  const active = await getActiveSessionWithUser(payload.jti, payload.userId);
+  if (!active) throw ForbiddenError("Sess\xE3o inv\xE1lida ou ausente");
+  return active;
 }
 
 // server/_core/storageProxy.ts
@@ -1786,7 +1782,6 @@ var civilStatusSchema = z4.enum([
 ]);
 var maritalRegimeSchema = z4.enum(["CPB", "CUB", "STB", "STOB", "NA"]);
 var projectObjectiveSchema = z4.enum(projectObjectiveValues);
-var projectStatusSchema = z4.enum(projectStatusValues);
 var familyInputSchema = z4.object({
   name: z4.string().trim().min(3, "O nome do projeto precisa de ao menos 3 caracteres.").max(160),
   notes: z4.string().max(2e3).optional(),
@@ -2011,9 +2006,7 @@ import { asc, eq as eq6, inArray } from "drizzle-orm";
 // server/features/certidoes/certidao-types.ts
 init_schema();
 import { z as z7 } from "zod";
-var certidaoTypeSchema = z7.enum(certidaoTypeValues);
 var certidaoStatusSchema = z7.enum(certidaoStatusValues);
-var certidaoScopeSchema = z7.enum(certidaoScopeValues);
 var certidaoUpdateSchema = z7.object({
   certidaoId: z7.string().min(1),
   status: certidaoStatusSchema.optional(),
@@ -2349,6 +2342,26 @@ function registerStorageProxy(app2) {
   });
 }
 
+// server/_core/timing.ts
+function serverTimingMiddleware(metricName = "trpc") {
+  return (_req, res, next) => {
+    const startNs = process.hrtime.bigint();
+    const originalWriteHead = res.writeHead.bind(res);
+    let applied = false;
+    res.writeHead = function patchedWriteHead(...args) {
+      if (!applied && !res.headersSent) {
+        applied = true;
+        const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+        const existing = res.getHeader("Server-Timing");
+        const entry = `${metricName};dur=${durationMs.toFixed(1)}`;
+        res.setHeader("Server-Timing", existing ? `${existing}, ${entry}` : entry);
+      }
+      return originalWriteHead(...args);
+    };
+    next();
+  };
+}
+
 // server/_core/systemRouter.ts
 import { z as z8 } from "zod";
 
@@ -2449,7 +2462,7 @@ import { z as z14 } from "zod";
 // server/features/people/person-create-repository.ts
 init_schema();
 init_database();
-import { and as and11, eq as eq16 } from "drizzle-orm";
+import { and as and11, eq as eq15 } from "drizzle-orm";
 
 // server/features/documents/dependent-irpf.ts
 init_schema();
@@ -2525,18 +2538,18 @@ function normalizePersonName(value) {
 
 // server/features/people/person-guards.ts
 init_schema();
-import { and as and10, eq as eq15, ne as ne3 } from "drizzle-orm";
+import { and as and10, eq as eq14, ne as ne3 } from "drizzle-orm";
 init_family_storage_path();
 
 // server/features/families/family-repository.ts
 init_schema();
 init_database();
-import { and as and8, desc as desc4, eq as eq13, inArray as inArray5 } from "drizzle-orm";
+import { and as and8, desc as desc4, eq as eq12, inArray as inArray5 } from "drizzle-orm";
 
 // server/features/families/family-dashboard-repository.ts
 init_schema();
 init_database();
-import { count, desc as desc3, eq as eq12, inArray as inArray4 } from "drizzle-orm";
+import { count, desc as desc3, inArray as inArray4 } from "drizzle-orm";
 
 // server/features/families/managed-wealth-repository.ts
 init_schema();
@@ -2648,38 +2661,40 @@ async function getDashboardData(allowedFamilyIds) {
   if (scoped && allowedFamilyIds.length === 0) {
     return { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
   }
-  const allFamilies = scoped ? await db.select().from(families).where(inArray4(families.id, allowedFamilyIds)).orderBy(desc3(families.updatedAt)) : await db.select().from(families).orderBy(desc3(families.updatedAt));
-  const familySummaries = [];
+  const allFamilies = await db.select({
+    id: families.id,
+    name: families.name,
+    updatedAt: families.updatedAt
+  }).from(families).where(scoped ? inArray4(families.id, allowedFamilyIds) : void 0).orderBy(desc3(families.updatedAt));
+  if (allFamilies.length === 0) {
+    return { totalFamilies: 0, totalPeople: 0, totalDocuments: 0, families: [] };
+  }
+  const familyIds = scoped ? allowedFamilyIds : allFamilies.map((row) => row.id);
+  const [peopleCounts, documentCounts] = await Promise.all([
+    db.select({ familyId: people.familyId, count: count() }).from(people).where(inArray4(people.familyId, familyIds)).groupBy(people.familyId),
+    db.select({ familyId: documents.familyId, count: count() }).from(documents).where(inArray4(documents.familyId, familyIds)).groupBy(documents.familyId)
+  ]);
+  const peopleByFamily = new Map(peopleCounts.map((row) => [row.familyId, Number(row.count)]));
+  const docsByFamily = new Map(documentCounts.map((row) => [row.familyId, Number(row.count)]));
   let totalPeople = 0;
   let totalDocuments = 0;
-  for (const familyRow of allFamilies) {
-    const [{ count: peopleCount }] = await db.select({ count: count() }).from(people).where(eq12(people.familyId, familyRow.id));
-    const [{ count: documentsCount }] = await db.select({ count: count() }).from(documents).where(eq12(documents.familyId, familyRow.id));
-    familySummaries.push({
+  const familySummaries = allFamilies.map((familyRow) => {
+    const peopleCount = peopleByFamily.get(familyRow.id) ?? 0;
+    const documentsCount = docsByFamily.get(familyRow.id) ?? 0;
+    totalPeople += peopleCount;
+    totalDocuments += documentsCount;
+    return {
       id: familyRow.id,
       name: familyRow.name,
       updatedAt: familyRow.updatedAt,
-      peopleCount: Number(peopleCount),
-      documentsCount: Number(documentsCount)
-    });
-    totalPeople += Number(peopleCount);
-    totalDocuments += Number(documentsCount);
-  }
-  if (scoped) {
-    return {
-      totalFamilies: familySummaries.length,
-      totalPeople,
-      totalDocuments,
-      families: familySummaries
+      peopleCount,
+      documentsCount
     };
-  }
-  const [{ count: totalFamilies }] = await db.select({ count: count() }).from(families);
-  const [{ count: totalPeopleAll }] = await db.select({ count: count() }).from(people);
-  const [{ count: totalDocumentsAll }] = await db.select({ count: count() }).from(documents);
+  });
   return {
-    totalFamilies: Number(totalFamilies),
-    totalPeople: Number(totalPeopleAll),
-    totalDocuments: Number(totalDocumentsAll),
+    totalFamilies: familySummaries.length,
+    totalPeople,
+    totalDocuments,
     families: familySummaries
   };
 }
@@ -2740,7 +2755,7 @@ async function listFamilyRecords() {
     db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(
       and8(
         inArray5(familyAccess.familyId, familyIds),
-        eq13(familyAccess.accessRole, "CLIENTE")
+        eq12(familyAccess.accessRole, "CLIENTE")
       )
     ),
     db.select({ familyId: projects.familyId, status: projects.status }).from(projects).where(inArray5(projects.familyId, familyIds)),
@@ -2749,7 +2764,7 @@ async function listFamilyRecords() {
       fullName: people.fullName,
       email: people.email,
       phone: people.phone
-    }).from(people).where(and8(inArray5(people.familyId, familyIds), eq13(people.isPrimaryContact, true)))
+    }).from(people).where(and8(inArray5(people.familyId, familyIds), eq12(people.isPrimaryContact, true)))
   ]);
   const familyIdsWithAccess = new Set(accessRows.map((row) => row.familyId));
   const statusByFamily = new Map(projectRows.map((row) => [row.familyId, row.status]));
@@ -2768,10 +2783,10 @@ async function listFamilyRecords() {
 }
 async function getFamilyRecord(familyId) {
   const db = await requireDatabase();
-  const [family] = await db.select().from(families).where(eq13(families.id, familyId)).limit(1);
+  const [family] = await db.select().from(families).where(eq12(families.id, familyId)).limit(1);
   if (!family) return null;
-  const [project] = await db.select().from(projects).where(eq13(projects.familyId, familyId)).limit(1);
-  const objectiveRows = project ? await db.select().from(projectObjectives).where(eq13(projectObjectives.projectId, project.id)) : [];
+  const [project] = await db.select().from(projects).where(eq12(projects.familyId, familyId)).limit(1);
+  const objectiveRows = project ? await db.select().from(projectObjectives).where(eq12(projectObjectives.projectId, project.id)) : [];
   return {
     ...family,
     status: project?.status ?? "ATIVO",
@@ -2780,7 +2795,7 @@ async function getFamilyRecord(familyId) {
 }
 async function setProjectStatusRecord(familyId, status) {
   const db = await requireDatabase();
-  const updated = await db.update(projects).set({ status }).where(eq13(projects.familyId, familyId)).returning({ id: projects.id });
+  const updated = await db.update(projects).set({ status }).where(eq12(projects.familyId, familyId)).returning({ id: projects.id });
   if (!updated.length) throw notFound("Projeto n\xE3o encontrado.");
   return { familyId, status };
 }
@@ -2894,21 +2909,21 @@ var attachDocumentsSchema = z9.object({
 // server/features/people/person-queries.ts
 init_schema();
 init_database();
-import { and as and9, eq as eq14 } from "drizzle-orm";
+import { and as and9, eq as eq13 } from "drizzle-orm";
 async function getPersonRecord(personId) {
   const db = await requireDatabase();
-  const [result] = await db.select().from(people).where(eq14(people.id, personId)).limit(1);
+  const [result] = await db.select().from(people).where(eq13(people.id, personId)).limit(1);
   return result ?? null;
 }
 async function listPeopleByFamily(familyId) {
   const db = await requireDatabase();
-  return db.select().from(people).where(eq14(people.familyId, familyId));
+  return db.select().from(people).where(eq13(people.familyId, familyId));
 }
 async function getPrimaryContact(familyId) {
   const db = await requireDatabase();
-  const [primary] = await db.select().from(people).where(and9(eq14(people.familyId, familyId), eq14(people.isPrimaryContact, true))).limit(1);
+  const [primary] = await db.select().from(people).where(and9(eq13(people.familyId, familyId), eq13(people.isPrimaryContact, true))).limit(1);
   if (primary) return primary;
-  const [byVinculo] = await db.select().from(people).where(and9(eq14(people.familyId, familyId), eq14(people.vinculo, "TITULAR"))).limit(1);
+  const [byVinculo] = await db.select().from(people).where(and9(eq13(people.familyId, familyId), eq13(people.vinculo, "TITULAR"))).limit(1);
   return byVinculo ?? null;
 }
 
@@ -2924,7 +2939,7 @@ async function assertCpfNotUsedByAnotherFamily(taxId, familyId) {
 }
 async function assertParentMatches(familyId, parentPersonId, expectedVinculo) {
   const db = await requireDatabase();
-  const [parent] = await db.select({ id: people.id, vinculo: people.vinculo, fullName: people.fullName }).from(people).where(and10(eq15(people.id, parentPersonId), eq15(people.familyId, familyId))).limit(1);
+  const [parent] = await db.select({ id: people.id, vinculo: people.vinculo, fullName: people.fullName }).from(people).where(and10(eq14(people.id, parentPersonId), eq14(people.familyId, familyId))).limit(1);
   if (!parent) throw new Error("Pai/m\xE3e n\xE3o encontrado nesta fam\xEDlia.");
   if (parent.vinculo !== expectedVinculo) {
     throw new Error(
@@ -2955,13 +2970,13 @@ function resolveCivilFields(input) {
 }
 async function assertCpfNotDuplicatedInFamily(familyId, taxId, excludePersonId) {
   const db = await requireDatabase();
-  const condition = excludePersonId ? and10(eq15(people.familyId, familyId), eq15(people.taxId, taxId), ne3(people.id, excludePersonId)) : and10(eq15(people.familyId, familyId), eq15(people.taxId, taxId));
+  const condition = excludePersonId ? and10(eq14(people.familyId, familyId), eq14(people.taxId, taxId), ne3(people.id, excludePersonId)) : and10(eq14(people.familyId, familyId), eq14(people.taxId, taxId));
   const [duplicate] = await db.select({ id: people.id, fullName: people.fullName }).from(people).where(condition).limit(1);
   if (duplicate) throw new Error(`Este CPF j\xE1 est\xE1 cadastrado neste projeto (${duplicate.fullName}).`);
 }
 async function assertConjugeNotDuplicated(familyId) {
   const db = await requireDatabase();
-  const [existing] = await db.select({ id: people.id }).from(people).where(and10(eq15(people.familyId, familyId), eq15(people.vinculo, "CONJUGE"))).limit(1);
+  const [existing] = await db.select({ id: people.id }).from(people).where(and10(eq14(people.familyId, familyId), eq14(people.vinculo, "CONJUGE"))).limit(1);
   if (existing) throw new Error("Este projeto j\xE1 possui um c\xF4njuge. Edite o registro existente.");
 }
 async function assertTitularExistsForDependent(familyId) {
@@ -2971,7 +2986,7 @@ async function assertTitularExistsForDependent(familyId) {
 }
 async function assertBirthAfterParent(familyId, parentPersonId, birthDate) {
   const db = await requireDatabase();
-  const [parent] = await db.select({ birthDate: people.birthDate, fullName: people.fullName }).from(people).where(and10(eq15(people.id, parentPersonId), eq15(people.familyId, familyId))).limit(1);
+  const [parent] = await db.select({ birthDate: people.birthDate, fullName: people.fullName }).from(people).where(and10(eq14(people.id, parentPersonId), eq14(people.familyId, familyId))).limit(1);
   if (parent?.birthDate && birthDate < parent.birthDate) {
     throw new Error(`Data de nascimento anterior \xE0 do pai/m\xE3e (${parent.fullName}). Confira as datas.`);
   }
@@ -3020,7 +3035,7 @@ async function resolveSpouseInheritance(db, input) {
     throw new Error(`O c\xF4njuge cadastrado deve ter o mesmo nome informado no cadastro do titular (\xAB${titular.spouseName}\xBB).`);
   }
   if (titular && !titular.spouseName && input.fullName) {
-    await db.update(people).set({ spouseName: input.fullName.trim() }).where(eq16(people.id, titular.id));
+    await db.update(people).set({ spouseName: input.fullName.trim() }).where(eq15(people.id, titular.id));
   }
   return { civilStatus: input.civilStatus ?? titular?.civilStatus, maritalRegime: input.maritalRegime ?? titular?.maritalRegime };
 }
@@ -3039,15 +3054,15 @@ async function addPersonRecord(input) {
   const civil = resolveCivilFields({ ...input, ...await resolveSpouseInheritance(db, input) });
   if (input.isDependent && input.vinculo !== "TITULAR") await assertTitularExistsForDependent(input.familyId);
   await db.transaction(async (tx) => {
-    const [existingPrimary] = await tx.select({ id: people.id }).from(people).where(and11(eq16(people.familyId, input.familyId), eq16(people.isPrimaryContact, true))).limit(1);
+    const [existingPrimary] = await tx.select({ id: people.id }).from(people).where(and11(eq15(people.familyId, input.familyId), eq15(people.isPrimaryContact, true))).limit(1);
     const isTitularVinculo = input.vinculo === "TITULAR" || !input.vinculo;
     const targetVinculo = isTitularVinculo ? "TITULAR" : input.vinculo;
     const isPrimary = Boolean(input.isPrimaryContact) || input.vinculo === "TITULAR" || isTitularVinculo && !existingPrimary;
     if (isPrimary) {
       if (input.taxId) await assertCpfNotUsedByAnotherFamily(input.taxId, input.familyId);
-      await tx.update(people).set({ isPrimaryContact: false }).where(eq16(people.familyId, input.familyId));
+      await tx.update(people).set({ isPrimaryContact: false }).where(eq15(people.familyId, input.familyId));
       if (targetVinculo === "TITULAR") {
-        await tx.update(people).set({ vinculo: null }).where(and11(eq16(people.familyId, input.familyId), eq16(people.vinculo, "TITULAR")));
+        await tx.update(people).set({ vinculo: null }).where(and11(eq15(people.familyId, input.familyId), eq15(people.vinculo, "TITULAR")));
       }
     }
     await tx.insert(people).values(buildPersonInsertValues(id, input, targetVinculo, isPrimary, civil));
@@ -3072,20 +3087,20 @@ async function addPersonRecord(input) {
 // server/features/people/person-legacy-delete.ts
 init_schema();
 init_database();
-import { and as and12, eq as eq17 } from "drizzle-orm";
+import { and as and12, eq as eq16 } from "drizzle-orm";
 
 // server/features/people/person-primary-repository.ts
 init_schema();
-import { and as and13, eq as eq19, ne as ne4 } from "drizzle-orm";
+import { and as and13, eq as eq18, ne as ne4 } from "drizzle-orm";
 
 // server/lib/family-storage-migration.ts
 init_schema();
 init_database();
-import { eq as eq18, inArray as inArray6 } from "drizzle-orm";
+import { eq as eq17, inArray as inArray6 } from "drizzle-orm";
 async function migrateFamilyStorageFolder(familyId, oldFolder, newFolder) {
   if (oldFolder === newFolder) return { migratedFiles: 0 };
   const db = await requireDatabase();
-  const familyDocs = await db.select({ id: documents.id }).from(documents).where(eq18(documents.familyId, familyId));
+  const familyDocs = await db.select({ id: documents.id }).from(documents).where(eq17(documents.familyId, familyId));
   const docIds = familyDocs.map((doc) => doc.id);
   if (docIds.length === 0) return { migratedFiles: 0 };
   const versions = await db.select({ id: documentVersions.id, storageKey: documentVersions.storageKey }).from(documentVersions).where(inArray6(documentVersions.documentId, docIds));
@@ -3097,7 +3112,7 @@ async function migrateFamilyStorageFolder(familyId, oldFolder, newFolder) {
   try {
     for (const version of toMigrate) {
       const newKey = `${newFolder}/${version.storageKey.slice(prefix.length)}`;
-      await db.update(documentVersions).set({ storageKey: newKey }).where(eq18(documentVersions.id, version.id));
+      await db.update(documentVersions).set({ storageKey: newKey }).where(eq17(documentVersions.id, version.id));
       migratedCount++;
     }
   } catch {
@@ -3117,13 +3132,13 @@ async function setPrimaryContact(input) {
   const db = await requireDatabase();
   let oldFolder = "";
   await db.transaction(async (tx) => {
-    const [candidate] = await tx.select({ id: people.id, taxId: people.taxId, familyId: people.familyId }).from(people).where(and13(eq19(people.id, input.personId), eq19(people.familyId, input.familyId))).limit(1);
+    const [candidate] = await tx.select({ id: people.id, taxId: people.taxId, familyId: people.familyId }).from(people).where(and13(eq18(people.id, input.personId), eq18(people.familyId, input.familyId))).limit(1);
     if (!candidate) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
     if (candidate.taxId) await assertCpfNotUsedByAnotherFamily(candidate.taxId, input.familyId);
     oldFolder = await resolveFamilyStorageFolder(input.familyId);
-    await tx.update(people).set({ isPrimaryContact: false }).where(eq19(people.familyId, input.familyId));
-    await tx.update(people).set({ vinculo: null }).where(and13(eq19(people.familyId, input.familyId), eq19(people.vinculo, "TITULAR"), ne4(people.id, input.personId)));
-    await tx.update(people).set({ isPrimaryContact: true, vinculo: "TITULAR" }).where(and13(eq19(people.familyId, input.familyId), eq19(people.id, input.personId)));
+    await tx.update(people).set({ isPrimaryContact: false }).where(eq18(people.familyId, input.familyId));
+    await tx.update(people).set({ vinculo: null }).where(and13(eq18(people.familyId, input.familyId), eq18(people.vinculo, "TITULAR"), ne4(people.id, input.personId)));
+    await tx.update(people).set({ isPrimaryContact: true, vinculo: "TITULAR" }).where(and13(eq18(people.familyId, input.familyId), eq18(people.id, input.personId)));
   });
   const newFolder = await resolveFamilyStorageFolder(input.familyId);
   return migrateFamilyStorageFolder(input.familyId, oldFolder, newFolder);
@@ -3131,7 +3146,7 @@ async function setPrimaryContact(input) {
 
 // server/features/people/person-update-repository.ts
 init_schema();
-import { and as and14, eq as eq20 } from "drizzle-orm";
+import { and as and14, eq as eq19 } from "drizzle-orm";
 init_family_storage_path();
 init_database();
 function buildAddressPatch(input) {
@@ -3189,7 +3204,7 @@ async function validatePersonUpdate(input, person) {
 }
 async function updatePersonRecord(input) {
   const db = await requireDatabase();
-  const [person] = await db.select().from(people).where(and14(eq20(people.id, input.personId), eq20(people.familyId, input.familyId))).limit(1);
+  const [person] = await db.select().from(people).where(and14(eq19(people.id, input.personId), eq19(people.familyId, input.familyId))).limit(1);
   if (!person) throw new Error("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
   const isDependent = await validatePersonUpdate(input, person);
   const civil = resolveCivilFields({
@@ -3205,7 +3220,7 @@ async function updatePersonRecord(input) {
       await assertCpfNotUsedByAnotherFamily(input.taxId, input.familyId);
       oldFolder = await resolveFamilyStorageFolder(input.familyId);
     }
-    await tx.update(people).set(buildUpdatePayload(input, civil, isDependent)).where(eq20(people.id, input.personId));
+    await tx.update(people).set(buildUpdatePayload(input, civil, isDependent)).where(eq19(people.id, input.personId));
   });
   const migratedFiles = needsMigration ? (await migrateFamilyStorageFolder(input.familyId, oldFolder, await resolveFamilyStorageFolder(input.familyId))).migratedFiles : 0;
   if (isDependent && person.vinculo !== "TITULAR") await syncDependentIrpfStatus(input.familyId);
@@ -3252,13 +3267,13 @@ async function recordAuditSafe(input) {
 
 // server/features/companies/company-repository.ts
 init_schema();
-import { and as and17, count as count2, eq as eq23, isNotNull, sql as sql6 } from "drizzle-orm";
+import { and as and17, count as count2, eq as eq22, isNotNull, sql as sql6 } from "drizzle-orm";
 init_database();
 
 // server/features/companies/company-delete-repository.ts
 init_schema();
 init_database();
-import { and as and15, eq as eq21 } from "drizzle-orm";
+import { and as and15, eq as eq20 } from "drizzle-orm";
 
 // server/features/_shared/transaction.ts
 async function runInTransaction(db, operation) {
@@ -3274,9 +3289,9 @@ async function runInTransaction(db, operation) {
 async function removeCompanyRecord(familyId, companyId) {
   const db = await requireDatabase();
   return runInTransaction(db, async (tx) => {
-    const [company] = await tx.select().from(companies).where(and15(eq21(companies.id, companyId), eq21(companies.familyId, familyId))).limit(1);
+    const [company] = await tx.select().from(companies).where(and15(eq20(companies.id, companyId), eq20(companies.familyId, familyId))).limit(1);
     if (!company) throw notFound("Sociedade n\xE3o encontrada nesta fam\xEDlia.");
-    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq21(propertyOwners.companyId, companyId)).limit(1);
+    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq20(propertyOwners.companyId, companyId)).limit(1);
     if (owner) {
       throw conflict(
         "N\xE3o \xE9 poss\xEDvel excluir: a sociedade \xE9 titular de im\xF3vel. Remova a titularidade antes."
@@ -3284,37 +3299,37 @@ async function removeCompanyRecord(familyId, companyId) {
     }
     const docsToArchive = await tx.select({ id: documents.id }).from(documents).where(
       and15(
-        eq21(documents.familyId, familyId),
-        eq21(documents.entityType, "SOCIEDADE"),
-        eq21(documents.entityId, companyId)
+        eq20(documents.familyId, familyId),
+        eq20(documents.entityType, "SOCIEDADE"),
+        eq20(documents.entityId, companyId)
       )
     );
     if (docsToArchive.length) {
       await tx.update(documents).set({ status: "DISPENSADO" }).where(
         and15(
-          eq21(documents.familyId, familyId),
-          eq21(documents.entityType, "SOCIEDADE"),
-          eq21(documents.entityId, companyId)
+          eq20(documents.familyId, familyId),
+          eq20(documents.entityType, "SOCIEDADE"),
+          eq20(documents.entityId, companyId)
         )
       );
     }
     await tx.delete(certidoes).where(
       and15(
-        eq21(certidoes.familyId, familyId),
-        eq21(certidoes.scope, "SOCIEDADE"),
-        eq21(certidoes.subjectId, companyId)
+        eq20(certidoes.familyId, familyId),
+        eq20(certidoes.scope, "SOCIEDADE"),
+        eq20(certidoes.subjectId, companyId)
       )
     );
-    await tx.delete(companyStakeholders).where(eq21(companyStakeholders.companyId, companyId));
-    await tx.delete(companyDetails).where(eq21(companyDetails.companyId, companyId));
-    await tx.delete(companies).where(eq21(companies.id, companyId));
+    await tx.delete(companyStakeholders).where(eq20(companyStakeholders.companyId, companyId));
+    await tx.delete(companyDetails).where(eq20(companyDetails.companyId, companyId));
+    await tx.delete(companies).where(eq20(companies.id, companyId));
     return { archivedDocuments: docsToArchive.length };
   });
 }
 
 // server/features/companies/company-stakeholder-repository.ts
 init_schema();
-import { and as and16, eq as eq22 } from "drizzle-orm";
+import { and as and16, eq as eq21 } from "drizzle-orm";
 
 // server/_shared/advisory-lock.ts
 import { sql as sql5 } from "drizzle-orm";
@@ -3378,13 +3393,13 @@ function assertStakeholderRules(existing, personId, externalName, percentage) {
 }
 async function listStakeholderRecords(companyId) {
   const db = await requireDatabase();
-  return db.select().from(companyStakeholders).where(eq22(companyStakeholders.companyId, companyId));
+  return db.select().from(companyStakeholders).where(eq21(companyStakeholders.companyId, companyId));
 }
 async function createStakeholderRecord(input) {
   return withAdvisoryLock(requireDatabase(), "STAKEHOLDER_PERCENT", input.companyId, async (tx) => {
     const id = createId();
     const externalName = input.externalName?.trim() || null;
-    const existing = await tx.select().from(companyStakeholders).where(eq22(companyStakeholders.companyId, input.companyId));
+    const existing = await tx.select().from(companyStakeholders).where(eq21(companyStakeholders.companyId, input.companyId));
     assertStakeholderRules(existing, input.personId ?? null, externalName, input.percentage);
     const externalCpf = input.externalCpf ? normalizarCpf(input.externalCpf) : null;
     await tx.insert(companyStakeholders).values({
@@ -3400,21 +3415,21 @@ async function createStakeholderRecord(input) {
 }
 async function updateStakeholderRecord(input) {
   return withAdvisoryLock(requireDatabase(), "STAKEHOLDER_PERCENT", input.companyId, async (tx) => {
-    const [stakeholder] = await tx.select().from(companyStakeholders).where(eq22(companyStakeholders.id, input.stakeholderId)).limit(1);
+    const [stakeholder] = await tx.select().from(companyStakeholders).where(eq21(companyStakeholders.id, input.stakeholderId)).limit(1);
     if (!stakeholder || stakeholder.companyId !== input.companyId) throw notFound("Participa\xE7\xE3o n\xE3o encontrada.");
-    const others = await tx.select().from(companyStakeholders).where(eq22(companyStakeholders.companyId, input.companyId));
+    const others = await tx.select().from(companyStakeholders).where(eq21(companyStakeholders.companyId, input.companyId));
     const remaining = others.filter((row) => row.id !== input.stakeholderId);
     const personId = input.personId !== void 0 ? input.personId : stakeholder.personId;
     const externalName = input.externalName !== void 0 ? input.externalName.trim() || null : stakeholder.externalName;
     const externalCpf = input.externalCpf !== void 0 ? input.externalCpf ? normalizarCpf(input.externalCpf) : null : stakeholder.externalCpf;
     const percentage = input.percentage ?? Number(stakeholder.percentage);
     assertStakeholderRules(remaining, personId, externalName, percentage);
-    await tx.update(companyStakeholders).set({ personId, externalName, externalCpf, percentage: percentage.toFixed(2) }).where(eq22(companyStakeholders.id, input.stakeholderId));
+    await tx.update(companyStakeholders).set({ personId, externalName, externalCpf, percentage: percentage.toFixed(2) }).where(eq21(companyStakeholders.id, input.stakeholderId));
   });
 }
 async function removeStakeholderRecord(input) {
   const db = await requireDatabase();
-  const [removed] = await db.delete(companyStakeholders).where(and16(eq22(companyStakeholders.id, input.stakeholderId), eq22(companyStakeholders.companyId, input.companyId))).returning({ id: companyStakeholders.id, companyId: companyStakeholders.companyId });
+  const [removed] = await db.delete(companyStakeholders).where(and16(eq21(companyStakeholders.id, input.stakeholderId), eq21(companyStakeholders.companyId, input.companyId))).returning({ id: companyStakeholders.id, companyId: companyStakeholders.companyId });
   if (!removed || removed.companyId !== input.companyId) throw notFound("Participa\xE7\xE3o n\xE3o encontrada.");
   return removed.id;
 }
@@ -3428,7 +3443,7 @@ async function createCompanyRecord(input) {
   const id = createId();
   const taxNumber = normalizeTaxNumber(input.taxNumber);
   if (taxNumber) {
-    const sameFamily = await db.select({ id: companies.id, taxNumber: companies.taxNumber }).from(companies).where(eq23(companies.familyId, input.familyId));
+    const sameFamily = await db.select({ id: companies.id, taxNumber: companies.taxNumber }).from(companies).where(eq22(companies.familyId, input.familyId));
     if (sameFamily.some((row) => normalizeTaxNumber(row.taxNumber) === taxNumber)) {
       throw conflict("J\xE1 existe uma sociedade com este CNPJ nesta fam\xEDlia.");
     }
@@ -3438,7 +3453,7 @@ async function createCompanyRecord(input) {
 }
 async function getCompanyRecord(companyId) {
   const db = await requireDatabase();
-  const [result] = await db.select().from(companies).where(eq23(companies.id, companyId)).limit(1);
+  const [result] = await db.select().from(companies).where(eq22(companies.id, companyId)).limit(1);
   return result ?? null;
 }
 var EMPTY_PROPERTY_LINK = { propertyCount: 0, propertyValue: 0 };
@@ -3448,7 +3463,7 @@ async function listCompanyPropertyLinks(familyId) {
     companyId: propertyOwners.companyId,
     propertyCount: count2(propertyOwners.id),
     propertyValue: sql6`sum(${properties.marketValue} * ${propertyOwners.ownershipPercentage} / 100)`
-  }).from(propertyOwners).innerJoin(properties, eq23(properties.id, propertyOwners.propertyId)).where(and17(eq23(properties.familyId, familyId), isNotNull(propertyOwners.companyId))).groupBy(propertyOwners.companyId);
+  }).from(propertyOwners).innerJoin(properties, eq22(properties.id, propertyOwners.propertyId)).where(and17(eq22(properties.familyId, familyId), isNotNull(propertyOwners.companyId))).groupBy(propertyOwners.companyId);
   const links = /* @__PURE__ */ new Map();
   for (const row of rows) {
     if (!row.companyId) continue;
@@ -3487,7 +3502,7 @@ async function listCompanyRecords(familyId) {
     laborLiabilities: companyDetails.laborLiabilities,
     financing: companyDetails.financing,
     notes: companyDetails.notes
-  }).from(companies).leftJoin(companyDetails, eq23(companyDetails.companyId, companies.id)).where(eq23(companies.familyId, familyId));
+  }).from(companies).leftJoin(companyDetails, eq22(companyDetails.companyId, companies.id)).where(eq22(companies.familyId, familyId));
   const propertyLinks = await listCompanyPropertyLinks(familyId);
   return rows.map((row) => ({ ...row, ...propertyLinks.get(row.id) ?? EMPTY_PROPERTY_LINK }));
 }
@@ -3596,8 +3611,8 @@ async function fetchCompanyByCnpj(rawCnpj) {
 
 // server/features/companies/brasilapi-mapper.ts
 init_uf();
-function resolveSocietaryType(code, desc13) {
-  const text3 = (desc13 ?? "").toUpperCase();
+function resolveSocietaryType(code, desc14) {
+  const text3 = (desc14 ?? "").toUpperCase();
   if (code === 2062 || text3.includes("LIMITADA") || text3.includes("LTDA")) return "LTDA";
   if (code === 2046 || code === 2054 || text3.includes("ANONIMA") || text3.includes("AN\xD4NIMA")) return "SA";
   if (text3.includes("CONTA DE PARTICIP") || text3.includes("SCP")) return "SCP";
@@ -3665,7 +3680,7 @@ function mapBrasilApiToCompanyData(payload) {
 
 // server/features/documents/document-requirements.ts
 init_schema();
-import { and as and18, eq as eq25, inArray as inArray8 } from "drizzle-orm";
+import { and as and18, eq as eq24, inArray as inArray8 } from "drizzle-orm";
 
 // shared/domain/balance-documents.ts
 var COMPANY_BALANCE_CATEGORIES = [
@@ -3687,13 +3702,13 @@ init_database();
 // server/features/documents/document-family-reconcile.ts
 init_schema();
 init_database();
-import { eq as eq24, inArray as inArray7 } from "drizzle-orm";
+import { eq as eq23, inArray as inArray7 } from "drizzle-orm";
 async function reconcileFamilyDocumentRequirements(familyId) {
   const db = await requireDatabase();
   const [peopleRows, propertyRows, companyRows] = await Promise.all([
-    db.select({ id: people.id, vinculo: people.vinculo, civilStatus: people.civilStatus }).from(people).where(eq24(people.familyId, familyId)),
-    db.select({ id: properties.id, kind: properties.kind, hasRegistration: properties.hasRegistration }).from(properties).where(eq24(properties.familyId, familyId)),
-    db.select({ id: companies.id, isOffshore: companies.isOffshore }).from(companies).where(eq24(companies.familyId, familyId))
+    db.select({ id: people.id, vinculo: people.vinculo, civilStatus: people.civilStatus }).from(people).where(eq23(people.familyId, familyId)),
+    db.select({ id: properties.id, kind: properties.kind, hasRegistration: properties.hasRegistration }).from(properties).where(eq23(properties.familyId, familyId)),
+    db.select({ id: companies.id, isOffshore: companies.isOffshore }).from(companies).where(eq23(companies.familyId, familyId))
   ]);
   const detailRows = companyRows.length ? await db.select({ companyId: companyDetails.companyId, societaryType: companyDetails.societaryType }).from(companyDetails).where(inArray7(companyDetails.companyId, companyRows.map((row) => row.id))) : [];
   const societaryByCompany = new Map(detailRows.map((row) => [row.companyId, row.societaryType]));
@@ -3762,7 +3777,7 @@ function computeCompanyCategories(company) {
 async function reconcileEntityDocuments(input) {
   const db = await requireDatabase();
   return runInTransaction(db, async (tx) => {
-    const existing = await tx.select({ id: documents.id, category: documents.category, status: documents.status, currentVersion: documents.currentVersion }).from(documents).where(and18(eq25(documents.familyId, input.familyId), eq25(documents.entityType, input.entityType), eq25(documents.entityId, input.entityId)));
+    const existing = await tx.select({ id: documents.id, category: documents.category, status: documents.status, currentVersion: documents.currentVersion }).from(documents).where(and18(eq24(documents.familyId, input.familyId), eq24(documents.entityType, input.entityType), eq24(documents.entityId, input.entityId)));
     const required = Array.from(new Set(input.categories));
     const known = new Set(existing.map((row) => row.category));
     const missing = required.filter((category) => !known.has(category));
@@ -3793,7 +3808,7 @@ async function reconcileEntityDocuments(input) {
 
 // server/features/companies/company-details-repository.ts
 init_schema();
-import { eq as eq26 } from "drizzle-orm";
+import { eq as eq25 } from "drizzle-orm";
 init_database();
 function detailValues(fields) {
   const text3 = (value) => value ?? null;
@@ -3836,7 +3851,7 @@ function detailValues(fields) {
 }
 async function getCompanyDetailsRecord(companyId) {
   const db = await requireDatabase();
-  const [result] = await db.select().from(companyDetails).where(eq26(companyDetails.companyId, companyId)).limit(1);
+  const [result] = await db.select().from(companyDetails).where(eq25(companyDetails.companyId, companyId)).limit(1);
   return result ?? null;
 }
 function presentFields(fields) {
@@ -3858,7 +3873,7 @@ async function upsertCompanyDetailsRecord(input) {
     "COMPANY_DETAILS_UPSERT",
     input.companyId,
     async (tx) => {
-      const [current] = await tx.select().from(companyDetails).where(eq26(companyDetails.companyId, input.companyId)).limit(1);
+      const [current] = await tx.select().from(companyDetails).where(eq25(companyDetails.companyId, input.companyId)).limit(1);
       const fields = withEstimatedValue(
         current ?? null,
         input.fields
@@ -4181,16 +4196,6 @@ import { z as z16 } from "zod";
 init_schema();
 import { z as z15 } from "zod";
 var documentEntitySchema = z15.enum(entityTypeValues);
-var documentStatusSchema = z15.enum([
-  "PENDENTE",
-  "RECEBIDO_EM_ANALISE",
-  "VALIDADO",
-  "REJEITADO",
-  "VENCIDO",
-  "DISPENSADO",
-  "NAO_POSSUI",
-  "NA"
-]);
 var createDocumentSchema = z15.object({
   familyId: z15.string().min(1),
   entityType: documentEntitySchema,
@@ -4222,20 +4227,20 @@ var dispenseDocumentSchema = z15.object({
 // server/features/documents/document-review.ts
 init_schema();
 init_database();
-import { eq as eq28 } from "drizzle-orm";
+import { eq as eq27 } from "drizzle-orm";
 
 // server/features/documents/couple-docs.ts
 init_schema();
 init_database();
-import { and as and19, eq as eq27, inArray as inArray9, ne as ne5 } from "drizzle-orm";
+import { and as and19, eq as eq26, inArray as inArray9, ne as ne5 } from "drizzle-orm";
 async function releaseSpouseCoupleDocs(sourceDocument) {
   if (sourceDocument.entityType !== "PESSOA") return 0;
   if (!isCoupleSharedCategory(sourceDocument.category)) return 0;
   const db = await requireDatabase();
   const [spouse] = await db.select({ id: people.id }).from(people).where(
     and19(
-      eq27(people.familyId, sourceDocument.familyId),
-      eq27(people.vinculo, "CONJUGE"),
+      eq26(people.familyId, sourceDocument.familyId),
+      eq26(people.vinculo, "CONJUGE"),
       ne5(people.id, sourceDocument.entityId)
     )
   ).limit(1);
@@ -4249,11 +4254,11 @@ async function releaseSpouseCoupleDocs(sourceDocument) {
     rejectionReason: null
   }).where(
     and19(
-      eq27(documents.familyId, sourceDocument.familyId),
-      eq27(documents.entityType, "PESSOA"),
-      eq27(documents.entityId, spouse.id),
-      eq27(documents.category, sourceDocument.category),
-      eq27(documents.status, "PENDENTE"),
+      eq26(documents.familyId, sourceDocument.familyId),
+      eq26(documents.entityType, "PESSOA"),
+      eq26(documents.entityId, spouse.id),
+      eq26(documents.category, sourceDocument.category),
+      eq26(documents.status, "PENDENTE"),
       inArray9(documents.category, [...COUPLE_SHARED_CATEGORIES])
     )
   ).returning({ id: documents.id });
@@ -4270,7 +4275,7 @@ async function reviewDocumentRecord(input) {
   await db.update(documents).set({
     status: input.status,
     rejectionReason: input.status === "REJEITADO" ? input.rejectionReason : null
-  }).where(eq28(documents.id, input.documentId));
+  }).where(eq27(documents.id, input.documentId));
   if (document && input.status === "VALIDADO") {
     await releaseSpouseCoupleDocs({
       familyId: document.familyId,
@@ -4294,13 +4299,13 @@ async function dispenseDocumentRecord(input) {
     dispensationRequestedBy: input.requestedBy,
     dispensationApprovedBy: input.approvedBy,
     dispensedAt: /* @__PURE__ */ new Date()
-  }).where(eq28(documents.id, input.documentId));
+  }).where(eq27(documents.id, input.documentId));
 }
 
 // server/features/documents/document-upload.ts
 init_schema();
 import { createHash as createHash2 } from "node:crypto";
-import { eq as eq29 } from "drizzle-orm";
+import { eq as eq28 } from "drizzle-orm";
 init_family_storage_path();
 init_database();
 async function storeDocumentVersion(input) {
@@ -4321,7 +4326,7 @@ async function storeDocumentVersion(input) {
   const sha256 = createHash2("sha256").update(bytes).digest("hex");
   const familyFolder = await resolveFamilyStorageFolder(document.familyId);
   return withAdvisoryLock(requireDatabase(), "DOCUMENT_UPLOAD", document.id, async (tx) => {
-    const [currentDoc] = await tx.select({ currentVersion: documents.currentVersion }).from(documents).where(eq29(documents.id, document.id)).limit(1);
+    const [currentDoc] = await tx.select({ currentVersion: documents.currentVersion }).from(documents).where(eq28(documents.id, document.id)).limit(1);
     if (!currentDoc) throw notFound("Documento n\xE3o encontrado.");
     const versionNumber = currentDoc.currentVersion + 1;
     const relativeKey = `${familyFolder}/${document.id}/v${versionNumber}/${input.fileName}`;
@@ -4336,7 +4341,7 @@ async function storeDocumentVersion(input) {
       sha256,
       uploadedBy: String(input.userId)
     });
-    await tx.update(documents).set({ currentVersion: versionNumber, status: "RECEBIDO_EM_ANALISE", rejectionReason: null }).where(eq29(documents.id, document.id));
+    await tx.update(documents).set({ currentVersion: versionNumber, status: "RECEBIDO_EM_ANALISE", rejectionReason: null }).where(eq28(documents.id, document.id));
     await releaseSpouseCoupleDocs({
       familyId: document.familyId,
       entityType: document.entityType,
@@ -4455,7 +4460,7 @@ var documentRouter = router({
 
 // server/features/families/family-router.ts
 init_schema();
-import { eq as eq33 } from "drizzle-orm";
+import { eq as eq32 } from "drizzle-orm";
 import { z as z18 } from "zod";
 init_roles();
 init_database();
@@ -4463,7 +4468,7 @@ init_database();
 // server/features/alerts/project-alerts-repository.ts
 init_schema();
 init_database();
-import { eq as eq30, inArray as inArray10 } from "drizzle-orm";
+import { eq as eq29, inArray as inArray10 } from "drizzle-orm";
 
 // server/features/alerts/project-alert-reasons.ts
 function resolveSituation(row, todayIso2) {
@@ -4565,11 +4570,11 @@ async function loadAlertRows(familyId) {
       type: certidoes.type,
       status: certidoes.status,
       validUntil: certidoes.validUntil
-    }).from(certidoes).where(eq30(certidoes.familyId, familyId)),
-    db.select({ id: properties.id, description: properties.description, encumbranceType: properties.encumbranceType }).from(properties).where(eq30(properties.familyId, familyId)),
-    db.select({ id: people.id, fullName: people.fullName }).from(people).where(eq30(people.familyId, familyId)),
-    db.select({ id: companies.id, legalName: companies.legalName }).from(companies).where(eq30(companies.familyId, familyId)),
-    db.select({ id: documents.id, status: documents.status }).from(documents).where(eq30(documents.familyId, familyId))
+    }).from(certidoes).where(eq29(certidoes.familyId, familyId)),
+    db.select({ id: properties.id, description: properties.description, encumbranceType: properties.encumbranceType }).from(properties).where(eq29(properties.familyId, familyId)),
+    db.select({ id: people.id, fullName: people.fullName }).from(people).where(eq29(people.familyId, familyId)),
+    db.select({ id: companies.id, legalName: companies.legalName }).from(companies).where(eq29(companies.familyId, familyId)),
+    db.select({ id: documents.id, status: documents.status }).from(documents).where(eq29(documents.familyId, familyId))
   ]);
   const exempt = exemptDocumentIds(documentRows ?? []);
   const nameByKey = /* @__PURE__ */ new Map();
@@ -4636,13 +4641,13 @@ async function listProjectAlertLevels(familyIds) {
 // server/features/families/family-access-procedures.ts
 init_schema();
 import { createHash as createHash3, randomBytes } from "node:crypto";
-import { and as and20, eq as eq31 } from "drizzle-orm";
+import { and as and20, eq as eq30 } from "drizzle-orm";
 import { z as z17 } from "zod";
 init_database();
 var hashToken = (token) => createHash3("sha256").update(token).digest("hex");
 async function hasClientAccess(familyId) {
   const db = await requireDatabase();
-  const [existing] = await db.select({ id: familyAccess.id }).from(familyAccess).where(and20(eq31(familyAccess.familyId, familyId), eq31(familyAccess.accessRole, "CLIENTE"))).limit(1);
+  const [existing] = await db.select({ id: familyAccess.id }).from(familyAccess).where(and20(eq30(familyAccess.familyId, familyId), eq30(familyAccess.accessRole, "CLIENTE"))).limit(1);
   return Boolean(existing);
 }
 var FIRST_ACCESS_TTL_MS = 48 * 60 * 60 * 1e3;
@@ -4727,7 +4732,7 @@ var familyExportProcedures = {
 // server/features/families/family-timeline-repository.ts
 init_schema();
 init_database();
-import { and as and21, count as count3, desc as desc5, eq as eq32, gt as gt2, isNull as isNull2 } from "drizzle-orm";
+import { and as and21, count as count3, desc as desc5, eq as eq31, gt as gt2, isNull as isNull2 } from "drizzle-orm";
 
 // shared/domain/document-status.ts
 var RESOLVED_DOCUMENT_STATUSES = [
@@ -4888,76 +4893,69 @@ function buildProcessTimeline(input) {
 function isResolved(status) {
   return isResolvedDocumentStatus(status);
 }
+async function fetchTimelineRecords(db, familyId) {
+  const [leadRows, documentRows, proposalRows] = await Promise.all([
+    db.select({ id: leads.id, status: leads.status, createdAt: leads.createdAt, updatedAt: leads.updatedAt }).from(leads).where(eq31(leads.familyId, familyId)).orderBy(desc5(leads.createdAt)).limit(1),
+    db.select({ status: documents.status }).from(documents).where(eq31(documents.familyId, familyId)),
+    db.select({
+      id: financialProposals.id,
+      status: financialProposals.status,
+      createdAt: financialProposals.createdAt,
+      acceptedAt: financialProposals.acceptedAt
+    }).from(financialProposals).where(eq31(financialProposals.familyId, familyId)).orderBy(desc5(financialProposals.createdAt)).limit(1)
+  ]);
+  return { lead: leadRows[0] ?? null, documentRows, proposal: proposalRows[0] ?? null };
+}
+async function fetchTimelineCounts(db, familyId) {
+  const [
+    [peopleRow],
+    [titularRow],
+    [propertiesRow],
+    [companiesRow],
+    [assetsRow],
+    [lwrRow],
+    [clientAccessRow],
+    [activePortalRow]
+  ] = await Promise.all([
+    db.select({ total: count3() }).from(people).where(eq31(people.familyId, familyId)),
+    db.select({ total: count3() }).from(people).where(and21(eq31(people.familyId, familyId), eq31(people.isPrimaryContact, true))),
+    db.select({ total: count3() }).from(properties).where(eq31(properties.familyId, familyId)),
+    db.select({ total: count3() }).from(companies).where(eq31(companies.familyId, familyId)),
+    db.select({ total: count3() }).from(otherAssets).where(eq31(otherAssets.familyId, familyId)),
+    db.select({ total: count3() }).from(lwrReports).where(eq31(lwrReports.familyId, familyId)),
+    db.select({ total: count3() }).from(familyAccess).where(and21(eq31(familyAccess.familyId, familyId), eq31(familyAccess.accessRole, "CLIENTE"))),
+    db.select({ total: count3() }).from(portalLinks).where(and21(eq31(portalLinks.familyId, familyId), isNull2(portalLinks.revokedAt), gt2(portalLinks.expiresAt, /* @__PURE__ */ new Date())))
+  ]);
+  return {
+    peopleTotal: Number(peopleRow.total),
+    hasTitular: Number(titularRow.total) > 0,
+    properties: Number(propertiesRow.total),
+    companies: Number(companiesRow.total),
+    assets: Number(assetsRow.total),
+    lwrVersions: Number(lwrRow.total),
+    hasClientAccess: Number(clientAccessRow.total) > 0,
+    activePortalLinks: Number(activePortalRow.total)
+  };
+}
 async function getFamilyTimelineRecord(familyId) {
   const db = await requireDatabase();
-  const [family] = await db.select({
-    id: families.id,
-    createdAt: families.createdAt
-  }).from(families).where(eq32(families.id, familyId)).limit(1);
+  const [family] = await db.select({ id: families.id, createdAt: families.createdAt }).from(families).where(eq31(families.id, familyId)).limit(1);
   if (!family) return null;
-  const [lead] = await db.select({
-    id: leads.id,
-    status: leads.status,
-    createdAt: leads.createdAt,
-    updatedAt: leads.updatedAt
-  }).from(leads).where(eq32(leads.familyId, familyId)).orderBy(desc5(leads.createdAt)).limit(1);
-  const [{ total: peopleTotal }] = await db.select({ total: count3() }).from(people).where(eq32(people.familyId, familyId));
-  const [{ total: titularCount }] = await db.select({ total: count3() }).from(people).where(
-    and21(eq32(people.familyId, familyId), eq32(people.isPrimaryContact, true))
-  );
-  const [{ total: propertiesTotal }] = await db.select({ total: count3() }).from(properties).where(eq32(properties.familyId, familyId));
-  const [{ total: companiesTotal }] = await db.select({ total: count3() }).from(companies).where(eq32(companies.familyId, familyId));
-  const [{ total: assetsTotal }] = await db.select({ total: count3() }).from(otherAssets).where(eq32(otherAssets.familyId, familyId));
-  const documentRows = await db.select({ status: documents.status }).from(documents).where(eq32(documents.familyId, familyId));
-  const [{ total: lwrVersions }] = await db.select({ total: count3() }).from(lwrReports).where(eq32(lwrReports.familyId, familyId));
-  const [proposal] = await db.select({
-    id: financialProposals.id,
-    status: financialProposals.status,
-    createdAt: financialProposals.createdAt,
-    acceptedAt: financialProposals.acceptedAt
-  }).from(financialProposals).where(eq32(financialProposals.familyId, familyId)).orderBy(desc5(financialProposals.createdAt)).limit(1);
-  const [{ total: clientAccessCount }] = await db.select({ total: count3() }).from(familyAccess).where(
-    and21(
-      eq32(familyAccess.familyId, familyId),
-      eq32(familyAccess.accessRole, "CLIENTE")
-    )
-  );
-  const [{ total: activePortalLinks }] = await db.select({ total: count3() }).from(portalLinks).where(
-    and21(
-      eq32(portalLinks.familyId, familyId),
-      isNull2(portalLinks.revokedAt),
-      gt2(portalLinks.expiresAt, /* @__PURE__ */ new Date())
-    )
-  );
+  const [{ lead, documentRows, proposal }, counts] = await Promise.all([
+    fetchTimelineRecords(db, familyId),
+    fetchTimelineCounts(db, familyId)
+  ]);
   const resolved = documentRows.filter((row) => isResolved(row.status)).length;
   return buildProcessTimeline({
     family: { id: family.id, createdAt: family.createdAt },
-    lead: lead ? {
-      id: lead.id,
-      status: lead.status,
-      createdAt: lead.createdAt,
-      // leads não têm coluna reviewedAt; updatedAt aproxima o momento da análise.
-      reviewedAt: lead.updatedAt
-    } : null,
-    people: {
-      total: Number(peopleTotal),
-      hasTitular: Number(titularCount) > 0
-    },
-    patrimony: {
-      properties: Number(propertiesTotal),
-      companies: Number(companiesTotal),
-      assets: Number(assetsTotal)
-    },
-    documents: {
-      total: documentRows.length,
-      resolved
-    },
-    lwr: { versions: Number(lwrVersions) },
-    proposal: proposal ?? null,
-    access: {
-      hasClientAccess: Number(clientAccessCount) > 0,
-      activePortalLinks: Number(activePortalLinks)
-    }
+    // leads não têm coluna reviewedAt; updatedAt aproxima o momento da análise.
+    lead: lead ? { id: lead.id, status: lead.status, createdAt: lead.createdAt, reviewedAt: lead.updatedAt } : null,
+    people: { total: counts.peopleTotal, hasTitular: counts.hasTitular },
+    patrimony: { properties: counts.properties, companies: counts.companies, assets: counts.assets },
+    documents: { total: documentRows.length, resolved },
+    lwr: { versions: counts.lwrVersions },
+    proposal,
+    access: { hasClientAccess: counts.hasClientAccess, activePortalLinks: counts.activePortalLinks }
   });
 }
 
@@ -4973,7 +4971,7 @@ var familyRouter = router({
     const user = ctx.user;
     if (user.role !== "CLIENTE") return withAlerts(await listFamilyRecords());
     const db = await requireDatabase();
-    const accessRows = await db.select().from(familyAccess).where(eq33(familyAccess.userId, user.id));
+    const accessRows = await db.select().from(familyAccess).where(eq32(familyAccess.userId, user.id));
     const records = await Promise.all(accessRows.map((entry) => getFamilyRecord(entry.familyId)));
     return withAlerts(records.filter((record) => record !== null));
   }),
@@ -5022,7 +5020,7 @@ var familyRouter = router({
 
 // server/features/reports/lwr-router.ts
 init_schema();
-import { desc as desc6, eq as eq34 } from "drizzle-orm";
+import { desc as desc6, eq as eq33 } from "drizzle-orm";
 import { z as z20 } from "zod";
 init_database();
 
@@ -5043,7 +5041,7 @@ var lwrRouter = router({
     requirePermission(ctx, Permission.LWR_CREATE);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(lwrReports).where(eq34(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version));
+    return db.select().from(lwrReports).where(eq33(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version));
   }),
   create: protectedProcedure.input(lwrInputSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.LWR_CREATE);
@@ -5053,7 +5051,7 @@ var lwrRouter = router({
       "LWR_CREATE",
       input.familyId,
       async (tx) => {
-        const previous = await tx.select({ version: lwrReports.version }).from(lwrReports).where(eq34(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version)).limit(1);
+        const previous = await tx.select({ version: lwrReports.version }).from(lwrReports).where(eq33(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version)).limit(1);
         const version = (previous[0]?.version ?? 0) + 1;
         const reportId = createId();
         await tx.insert(lwrReports).values({
@@ -5128,23 +5126,23 @@ import { TRPCError as TRPCError5 } from "@trpc/server";
 // server/features/people/person-delete-repository.ts
 init_schema();
 init_database();
-import { and as and22, eq as eq35 } from "drizzle-orm";
+import { and as and22, eq as eq34 } from "drizzle-orm";
 async function removePersonRecord2(familyId, personId) {
   const db = await requireDatabase();
   return runInTransaction(db, async (tx) => {
-    const [person] = await tx.select().from(people).where(and22(eq35(people.id, personId), eq35(people.familyId, familyId))).limit(1);
+    const [person] = await tx.select().from(people).where(and22(eq34(people.id, personId), eq34(people.familyId, familyId))).limit(1);
     if (!person) throw notFound("Pessoa n\xE3o encontrada nesta fam\xEDlia.");
-    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq35(propertyOwners.personId, personId)).limit(1);
+    const [owner] = await tx.select({ id: propertyOwners.id }).from(propertyOwners).where(eq34(propertyOwners.personId, personId)).limit(1);
     if (owner) throw conflict("N\xE3o \xE9 poss\xEDvel excluir: a pessoa \xE9 titular de im\xF3vel.");
-    const [stakeholder] = await tx.select({ id: companyStakeholders.id }).from(companyStakeholders).where(eq35(companyStakeholders.personId, personId)).limit(1);
+    const [stakeholder] = await tx.select({ id: companyStakeholders.id }).from(companyStakeholders).where(eq34(companyStakeholders.personId, personId)).limit(1);
     if (stakeholder) throw conflict("N\xE3o \xE9 poss\xEDvel excluir: a pessoa tem participa\xE7\xE3o em sociedade.");
-    const [asset] = await tx.select({ id: otherAssets.id }).from(otherAssets).where(eq35(otherAssets.ownerPersonId, personId)).limit(1);
+    const [asset] = await tx.select({ id: otherAssets.id }).from(otherAssets).where(eq34(otherAssets.ownerPersonId, personId)).limit(1);
     if (asset) throw conflict("N\xE3o \xE9 poss\xEDvel excluir: a pessoa \xE9 respons\xE1vel por ativos.");
-    const docsToArchive = await tx.select({ id: documents.id }).from(documents).where(and22(eq35(documents.familyId, familyId), eq35(documents.entityId, personId)));
+    const docsToArchive = await tx.select({ id: documents.id }).from(documents).where(and22(eq34(documents.familyId, familyId), eq34(documents.entityId, personId)));
     if (docsToArchive.length) {
-      await tx.update(documents).set({ status: "DISPENSADO" }).where(and22(eq35(documents.familyId, familyId), eq35(documents.entityId, personId)));
+      await tx.update(documents).set({ status: "DISPENSADO" }).where(and22(eq34(documents.familyId, familyId), eq34(documents.entityId, personId)));
     }
-    await tx.delete(people).where(eq35(people.id, personId));
+    await tx.delete(people).where(eq34(people.id, personId));
     return { archivedDocuments: docsToArchive.length };
   });
 }
@@ -5243,9 +5241,54 @@ var personRouter = router({
 // server/features/portal/portal-router.ts
 init_schema();
 import { createHash as createHash4, randomBytes as randomBytes2 } from "node:crypto";
-import { and as and23, desc as desc7, eq as eq36, gt as gt3, isNull as isNull3 } from "drizzle-orm";
+import { and as and23, desc as desc8, eq as eq36, gt as gt3, isNull as isNull3 } from "drizzle-orm";
 import { z as z22 } from "zod";
 init_database();
+
+// server/features/portal/portal-status-query.ts
+init_schema();
+init_database();
+import { desc as desc7, eq as eq35 } from "drizzle-orm";
+var PORTAL_LIST_LIMIT = 200;
+async function getPortalStatusPayload(familyId) {
+  const db = await requireDatabase();
+  const [familyRows, projectRows, documentList, reports] = await Promise.all([
+    db.select({ id: families.id, name: families.name }).from(families).where(eq35(families.id, familyId)).limit(1),
+    db.select({
+      id: projects.id,
+      familyId: projects.familyId,
+      title: projects.title,
+      status: projects.status
+    }).from(projects).where(eq35(projects.familyId, familyId)).limit(1),
+    db.select({
+      id: documents.id,
+      familyId: documents.familyId,
+      entityType: documents.entityType,
+      entityId: documents.entityId,
+      category: documents.category,
+      status: documents.status,
+      currentVersion: documents.currentVersion,
+      updatedAt: documents.updatedAt
+    }).from(documents).where(eq35(documents.familyId, familyId)).orderBy(desc7(documents.updatedAt)).limit(PORTAL_LIST_LIMIT),
+    db.select({
+      id: lwrReports.id,
+      familyId: lwrReports.familyId,
+      version: lwrReports.version,
+      baseDate: lwrReports.baseDate,
+      canvaUrl: lwrReports.canvaUrl,
+      presentationFileKey: lwrReports.presentationFileKey,
+      createdAt: lwrReports.createdAt
+    }).from(lwrReports).where(eq35(lwrReports.familyId, familyId)).orderBy(desc7(lwrReports.createdAt)).limit(PORTAL_LIST_LIMIT)
+  ]);
+  return {
+    family: familyRows[0] ?? null,
+    project: projectRows[0] ?? null,
+    documents: documentList,
+    reports
+  };
+}
+
+// server/features/portal/portal-router.ts
 var hashToken2 = (token) => createHash4("sha256").update(token).digest("hex");
 function resolveTrustedOrigin(origin, reqHost) {
   const parsed2 = new URL(origin);
@@ -5287,7 +5330,7 @@ var portalRouter = router({
     requirePermission(ctx, Permission.PORTAL_LIST_LINKS);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select({ id: portalLinks.id, expiresAt: portalLinks.expiresAt, revokedAt: portalLinks.revokedAt, createdAt: portalLinks.createdAt }).from(portalLinks).where(eq36(portalLinks.familyId, input.familyId)).orderBy(desc7(portalLinks.createdAt));
+    return db.select({ id: portalLinks.id, expiresAt: portalLinks.expiresAt, revokedAt: portalLinks.revokedAt, createdAt: portalLinks.createdAt }).from(portalLinks).where(eq36(portalLinks.familyId, input.familyId)).orderBy(desc8(portalLinks.createdAt));
   }),
   revokeLink: protectedProcedure.input(z22.object({ linkId: z22.string() })).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.PORTAL_REVOKE_LINK);
@@ -5303,12 +5346,7 @@ var portalRouter = router({
     checkRateLimit(`portal:status:${ctx.req.ip ?? "unknown"}`, 30);
     const link = await getActivePortalLink(input.token);
     if (!link) throw notFound("Link inv\xE1lido, revogado ou expirado.");
-    const db = await requireDatabase();
-    const [family] = await db.select().from(families).where(eq36(families.id, link.familyId)).limit(1);
-    const [project] = await db.select().from(projects).where(eq36(projects.familyId, link.familyId)).limit(1);
-    const documentList = await db.select().from(documents).where(eq36(documents.familyId, link.familyId));
-    const reports = await db.select().from(lwrReports).where(eq36(lwrReports.familyId, link.familyId));
-    return { family, project, documents: documentList, reports };
+    return getPortalStatusPayload(link.familyId);
   }),
   uploadDocument: publicProcedure.input(z22.object({ token: z22.string().min(16), documentId: z22.string(), fileName: z22.string(), mimeType: z22.string(), base64Data: z22.string() })).mutation(async ({ ctx, input }) => {
     checkRateLimit(`portal:upload:${ctx.req.ip ?? "unknown"}`, 15);
@@ -5353,7 +5391,7 @@ import { z as z25 } from "zod";
 // server/features/properties/property-repository.ts
 init_schema();
 init_database();
-import { and as and25, desc as desc8, eq as eq39 } from "drizzle-orm";
+import { and as and25, desc as desc9, eq as eq39 } from "drizzle-orm";
 
 // server/features/properties/property-owner-repository.ts
 init_schema();
@@ -5504,7 +5542,7 @@ async function updatePropertyRecord(input) {
 }
 async function listPropertyRecords(familyId) {
   const db = await requireDatabase();
-  return db.select().from(properties).where(eq39(properties.familyId, familyId)).orderBy(desc8(properties.updatedAt));
+  return db.select().from(properties).where(eq39(properties.familyId, familyId)).orderBy(desc9(properties.updatedAt));
 }
 async function getPropertyRecord(propertyId) {
   const db = await requireDatabase();
@@ -5728,7 +5766,7 @@ var propertyRouter = router({
 
 // server/features/users/user-router.ts
 init_schema();
-import { desc as desc9, eq as eq40 } from "drizzle-orm";
+import { desc as desc10, eq as eq40 } from "drizzle-orm";
 import { z as z27 } from "zod";
 init_roles();
 init_database();
@@ -5736,7 +5774,7 @@ var userRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     requirePermission(ctx, Permission.USER_LIST);
     const db = await requireDatabase();
-    return db.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).orderBy(desc9(users.lastSignedIn));
+    return db.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).orderBy(desc10(users.lastSignedIn));
   }),
   changeRole: protectedProcedure.input(z27.object({ userId: z27.number().int(), role: z27.enum(APP_ROLES) })).mutation(async ({ ctx, input }) => {
     const actor = requirePermission(ctx, Permission.USER_CHANGE_ROLE);
@@ -5758,7 +5796,7 @@ var userRouter = router({
 
 // server/features/audit/audit-router.ts
 init_schema();
-import { desc as desc10, eq as eq41 } from "drizzle-orm";
+import { desc as desc11, eq as eq41 } from "drizzle-orm";
 import { z as z28 } from "zod";
 init_database();
 var auditRouter = router({
@@ -5766,7 +5804,7 @@ var auditRouter = router({
     requirePermission(ctx, Permission.AUDIT_LIST_BY_FAMILY);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(auditLogs).where(eq41(auditLogs.familyId, input.familyId)).orderBy(desc10(auditLogs.createdAt));
+    return db.select().from(auditLogs).where(eq41(auditLogs.familyId, input.familyId)).orderBy(desc11(auditLogs.createdAt));
   })
 });
 
@@ -5818,13 +5856,14 @@ async function assertExistingClientUsable(db, existing, familyId) {
 
 // server/features/people/first-access-router.ts
 async function resolveFirstAccessUserId(tx, person, email, password) {
-  const passwordHash = await bcrypt2.hash(password, BCRYPT_ROUNDS);
   const existing = await getUserByEmail(email);
   if (existing) {
     const userId = await assertExistingClientUsable(tx, existing, person.familyId);
-    await tx.update(users).set({ passwordHash }).where(eq43(users.id, userId));
+    const passwordHash2 = await bcrypt2.hash(password, BCRYPT_ROUNDS);
+    await tx.update(users).set({ passwordHash: passwordHash2 }).where(eq43(users.id, userId));
     return userId;
   }
+  const passwordHash = await bcrypt2.hash(password, BCRYPT_ROUNDS);
   const inserted = await tx.insert(users).values({ name: person.fullName ?? null, email, passwordHash, role: "CLIENTE", lastSignedIn: /* @__PURE__ */ new Date() }).onConflictDoNothing().returning({ id: users.id });
   if (inserted[0]) return inserted[0].id;
   const [raced] = await tx.select().from(users).where(eq43(users.email, email)).limit(1);
@@ -5876,7 +5915,7 @@ import { z as z31 } from "zod";
 // server/features/assets/assets-repository.ts
 init_schema();
 init_database();
-import { and as and27, desc as desc11, eq as eq44 } from "drizzle-orm";
+import { and as and27, desc as desc12, eq as eq44 } from "drizzle-orm";
 async function createAssetRecord(input) {
   const db = await requireDatabase();
   const id = createId();
@@ -5890,7 +5929,7 @@ async function createAssetRecord(input) {
 }
 async function listAssetRecords(familyId) {
   const db = await requireDatabase();
-  return db.select().from(otherAssets).where(eq44(otherAssets.familyId, familyId)).orderBy(desc11(otherAssets.updatedAt));
+  return db.select().from(otherAssets).where(eq44(otherAssets.familyId, familyId)).orderBy(desc12(otherAssets.updatedAt));
 }
 async function getAssetRecord(assetId) {
   const db = await requireDatabase();
@@ -6003,7 +6042,7 @@ import { z as z33 } from "zod";
 // server/features/proposals/proposal-repository.ts
 init_schema();
 init_database();
-import { and as and28, desc as desc12, eq as eq45, inArray as inArray11 } from "drizzle-orm";
+import { and as and28, desc as desc13, eq as eq45, inArray as inArray11 } from "drizzle-orm";
 async function transitionProposal(proposalId, allowedFrom, values) {
   const db = await requireDatabase();
   const updated = await db.update(financialProposals).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(
@@ -6030,7 +6069,7 @@ async function createProposalRecord(input) {
 }
 async function listProposalRecords(familyId) {
   const db = await requireDatabase();
-  return db.select().from(financialProposals).where(eq45(financialProposals.familyId, familyId)).orderBy(desc12(financialProposals.createdAt));
+  return db.select().from(financialProposals).where(eq45(financialProposals.familyId, familyId)).orderBy(desc13(financialProposals.createdAt));
 }
 async function getProposalRecord(proposalId) {
   const db = await requireDatabase();
@@ -6090,13 +6129,6 @@ async function removeProposalRecord(proposalId) {
 
 // server/features/proposals/proposal-types.ts
 import { z as z32 } from "zod";
-var proposalStatusSchema = z32.enum([
-  "RASCUNHO",
-  "ENVIADA",
-  "ACEITA",
-  "CONTRAPROPOSTA_RECEBIDA",
-  "RECUSADA"
-]);
 var createProposalSchema = z32.object({
   familyId: z32.string().min(1),
   scopeDescription: z32.string().min(10, "Descri\xE7\xE3o do escopo de trabalho deve ter ao menos 10 caracteres."),
@@ -7045,8 +7077,8 @@ var trpcMiddleware = createExpressMiddleware({
   router: appRouter,
   createContext
 });
-app.use("/trpc", trpcMiddleware);
-app.use("/api/trpc", trpcMiddleware);
+app.use("/trpc", serverTimingMiddleware("trpc"), trpcMiddleware);
+app.use("/api/trpc", serverTimingMiddleware("trpc"), trpcMiddleware);
 var api_default = app;
 export {
   api_default as default
