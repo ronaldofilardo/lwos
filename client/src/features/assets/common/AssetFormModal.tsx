@@ -61,7 +61,7 @@ export function AssetFormModal({ familyId, asset, people, onClose }: {
   };
 
   return (
-    <Dialog open={Boolean(asset)} onOpenChange={value => { if (!value) onClose(); }}>
+    <Dialog open={Boolean(asset)} onOpenChange={value => { if (!value && !update.isPending) onClose(); }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-xl text-lucathi-navy">Editar ativo</DialogTitle>
@@ -75,8 +75,10 @@ export function AssetFormModal({ familyId, asset, people, onClose }: {
             people={people ?? []} emptyOptionLabel="Selecione…"
           />
           <DialogFooter className="gap-2 border-t border-lucathi-line pt-3">
-            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={!valid || update.isPending}>{update.isPending ? "Salvando…" : "Salvar"}</Button>
+            <Button type="button" variant="outline" disabled={update.isPending} onClick={onClose}>Cancelar</Button>
+            <Button type="submit" disabled={!valid || update.isPending} aria-busy={update.isPending}>
+              {update.isPending ? "Salvando…" : "Salvar"}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -9,7 +9,7 @@ export function PropertyIntegralizationSection({
   return (
     <div className="rounded-xl border border-lucathi-line/70 bg-lucathi-mist/40 p-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-lucathi-navy">
+        <h4 className="text-xs font-semibold text-lucathi-navy">
           1. Custo de Integralização na Holding
         </h4>
         <span className="text-xs text-lucathi-gray">

@@ -1,24 +1,16 @@
 import { useState } from "react";
-import { ArrowRight, FileStack, FolderKanban, Stamp, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, FileStack, FolderKanban, Stamp, UsersRound } from "lucide-react";
 import { Link } from "wouter";
+import { MetricCard } from "@/components/lucathi/MetricCard";
 import { Button } from "@/components/ui/button";
 import { summarizeCertidoes, summarizeClientDocuments } from "@/features/families/client/clientFamilyStats";
 import { ProcessTimeline } from "@/features/families/common/ProcessTimeline";
 import { trpc } from "@/lib/trpc";
 import { ActionRequiredList } from "./ActionRequiredList";
 
-function MetricCard({ label, value, icon: Icon, highlight = false }: { label: string; value: string; icon: LucideIcon; highlight?: boolean }) {
-  return (
-    <div className={`rounded-2xl border p-6 ${highlight ? "border-lucathi-navy/30 bg-lucathi-navy/5" : "border-lucathi-line bg-card"}`}>
-      <div className="flex items-center gap-3">
-        <Icon className="size-6 text-lucathi-navy" />
-        <div>
-          <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.12em] text-lucathi-gray">{label}</p>
-          <p className="font-display text-3xl text-lucathi-navy">{value}</p>
-        </div>
-      </div>
-    </div>
-  );
+function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+  const cls = active ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "text-lucathi-gray hover:bg-lucathi-mist hover:text-lucathi-navy";
+  return <Button type="button" variant={active ? "default" : "ghost"} onClick={onClick} className={`h-auto w-full justify-start rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${cls}`}>{label}</Button>;
 }
 
 export function ClientFamilyOverview({ family }: { family: { id: string; name: string } }) {
@@ -35,22 +27,20 @@ export function ClientFamilyOverview({ family }: { family: { id: string; name: s
   const docStats = summarizeClientDocuments(documents.data ?? []);
   const certStats = summarizeCertidoes(certidoes.data ?? []);
   const percent = timeline.data?.overallPercent;
-  const tabClass = (active: boolean) =>
-    `w-full rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${active ? "bg-primary text-primary-foreground" : "text-lucathi-gray hover:bg-lucathi-mist hover:text-lucathi-navy"}`;
 
   return (
     <section className="space-y-8">
       <header className="rounded-2xl bg-lucathi-deep p-7 text-white shadow-lg">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.16em] text-white/65">Acesso do titular</p>
-            <h1 className="mt-2 font-display text-4xl">{family.name}</h1>
+            <p className="text-xs font-medium text-white/65">Acesso do titular</p>
+            <h1 className="mt-2 font-display text-3xl">{family.name}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {typeof percent === "number" && (
               <div className="rounded-2xl bg-card/10 px-4 py-2.5 text-center backdrop-blur-sm">
-                <p className="text-xl font-semibold text-white">{percent}%</p>
-                <p className="font-subtitle text-[11px] uppercase tracking-wider text-white/60">Progresso</p>
+                <p className="text-xl font-semibold tabular-nums text-white">{percent}%</p>
+                <p className="text-[11px] font-medium text-white/65">Progresso</p>
               </div>
             )}
             <Button asChild className="bg-card text-foreground hover:bg-lucathi-mist">
@@ -61,8 +51,8 @@ export function ClientFamilyOverview({ family }: { family: { id: string; name: s
       </header>
       <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-1">
-          <button type="button" onClick={() => setActiveTab("geral")} className={tabClass(activeTab === "geral")}>Visão Geral</button>
-          <button type="button" onClick={() => setActiveTab("timeline")} className={tabClass(activeTab === "timeline")}>Visão Unificada Completa</button>
+          <TabButton active={activeTab === "geral"} onClick={() => setActiveTab("geral")} label="Visão Geral" />
+          <TabButton active={activeTab === "timeline"} onClick={() => setActiveTab("timeline")} label="Visão Unificada Completa" />
         </aside>
         <div className="min-w-0">
           {activeTab === "geral" ? (

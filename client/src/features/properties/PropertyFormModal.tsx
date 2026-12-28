@@ -20,8 +20,15 @@ export function PropertyFormModal({
   onClose: () => void; isPending?: boolean;
 }) {
   const [values, setValues] = useState<PropertyFormValues>(initial ?? emptyPropertyValues);
+  const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const requestClose = () => {
+    if (isPending) return;
+    if (isDirty) { setConfirmOpen(true); return; }
+    onClose();
+  };
 
   const submit = () => {
     const validation = validatePropertyValues(values);
@@ -32,15 +39,18 @@ export function PropertyFormModal({
 
   return (
     <>
-      <Dialog open onOpenChange={open => { if (!open) setConfirmOpen(true); }}>
+      <Dialog open onOpenChange={open => { if (!open) requestClose(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader><DialogTitle className="font-display text-xl text-lucathi-navy">{title}</DialogTitle></DialogHeader>
-          <PropertyFormFields values={values} onChange={patch => setValues(prev => ({ ...prev, ...patch }))} />
+          <PropertyFormFields
+            values={values}
+            onChange={patch => { setIsDirty(true); setValues(prev => ({ ...prev, ...patch })); }}
+          />
           {error ? <p className="text-xs text-status-danger-text">{error}</p> : null}
           <p className="text-xs text-lucathi-gray">* campo obrigatório</p>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>Cancelar</Button>
-            <Button onClick={submit} disabled={isPending}>{submitLabel}</Button>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>Cancelar</Button>
+            <Button onClick={submit} disabled={isPending} aria-busy={Boolean(isPending)}>{submitLabel}</Button>
           </div>
         </DialogContent>
       </Dialog>

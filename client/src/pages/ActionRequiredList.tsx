@@ -63,7 +63,7 @@ export function ActionRequiredList({ familyId }: { familyId: string }) {
           }, {});
           return (
             <div key={group.title} className="space-y-4">
-              <h3 className="font-subtitle border-b pb-1 text-sm font-semibold uppercase tracking-wider text-lucathi-gray">{group.title}</h3>
+              <h3 className="font-subtitle border-b pb-1 text-sm font-semibold text-lucathi-gray">{group.title}</h3>
               {Object.entries(byEntity).map(([entityName, docs]) => (
                 <div key={entityName} className="space-y-3 rounded-2xl border border-lucathi-line bg-lucathi-mist p-4">
                   {entityName !== "Núcleo Familiar / Outro" && <h4 className="px-1 text-sm font-semibold text-lucathi-navy">{entityName}</h4>}

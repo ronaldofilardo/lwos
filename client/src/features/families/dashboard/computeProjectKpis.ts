@@ -45,7 +45,7 @@ export function computeProjectKpis(input: KpiInput) {
   const assetTotal = input.assets.reduce((sum, asset) => sum + (toNumberOrNull(asset.declaredValue) ?? 0), 0);
   return {
     wealthValue: input.wealthLoading ? "—" : (formatBRL(propTotal + compTotal + assetTotal) ?? "R$ 0"),
-    wealthSub: `${input.properties.length} imóv. · ${input.companies.length} soc. · ${input.assets.length} ativos`,
+    wealthSub: `${input.properties.length} imóv., ${input.companies.length} soc., ${input.assets.length} ativos`,
     ...formatDocsSummary(input.documents, input.docsLoading),
     ...formatAlertSummary(input.counts, input.alertsLoading),
   };

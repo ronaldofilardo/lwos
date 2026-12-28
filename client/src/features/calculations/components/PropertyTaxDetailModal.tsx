@@ -33,8 +33,11 @@ export function PropertyTaxDetailModal({
                 Ficha Tributária — {property.description}
               </DialogTitle>
               <DialogDescription className="mt-1">
-                Valor de Mercado: {formatBRL(property.marketValue)} · Simulação
-                completa das 14 métricas fiscais (PF × PJ).
+                Valor de mercado:{" "}
+                <span className="tabular-nums font-medium text-lucathi-ink">
+                  {formatBRL(property.marketValue)}
+                </span>
+                . Simulação completa das 14 métricas fiscais (PF × PJ).
               </DialogDescription>
             </div>
           </div>

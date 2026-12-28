@@ -26,8 +26,8 @@ export function IbsCbsAlertBanner({
           Gatilho IBS/CBS atingido — locação PF tributável pela Reforma
         </p>
         <p className="text-sm text-status-warning-text">
-          {portfolio.rentedCount} imóvel(is) locado(s) ·{" "}
-          <strong>{annualBRL}/ano</strong> de receita ·
+          {portfolio.rentedCount} imóvel(is) locado(s),{" "}
+          <strong>{annualBRL}/ano</strong> de receita;
           alíquota {exposurePct} sobre o faturamento de locação.
         </p>
         <p className="text-xs text-status-warning-text">

@@ -24,7 +24,7 @@ export function ProjectAlertsList({ familyId }: { familyId: string }) {
   if (alerts.isLoading) {
     return (
       <section className="rounded-2xl border border-lucathi-line bg-lucathi-mist/40 p-6">
-        <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">Alertas do Projeto</p>
+        <p className="font-subtitle text-xs font-semibold text-lucathi-gray">Alertas do Projeto</p>
         <p className="mt-3 text-sm text-lucathi-gray">Verificando…</p>
       </section>
     );
@@ -32,7 +32,7 @@ export function ProjectAlertsList({ familyId }: { familyId: string }) {
   if (alertEntries.length === 0) {
     return (
       <section className="rounded-2xl border border-status-success-border bg-status-success-bg p-6 shadow-sm">
-        <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.14em] text-status-success-text">Alertas do Projeto</p>
+        <p className="font-subtitle text-xs font-semibold text-status-success-text">Alertas do Projeto</p>
         <p className="mt-2 text-sm text-status-success-text">Nenhum alerta aberto — projeto em ordem.</p>
       </section>
     );
@@ -44,7 +44,7 @@ export function ProjectAlertsList({ familyId }: { familyId: string }) {
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">Alertas do Projeto</p>
+        <p className="font-subtitle text-xs font-semibold text-lucathi-gray">Alertas do Projeto</p>
         <div className="flex gap-2 text-xs font-semibold">
           {redCount > 0 && (
             <span className="flex items-center gap-1 rounded-lg bg-status-danger-bg px-2 py-1 text-status-danger-text">

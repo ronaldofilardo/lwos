@@ -10,7 +10,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <section className="relative w-full max-w-md overflow-hidden rounded-[30px] border border-white/10 bg-card/[0.06] p-10 shadow-2xl">
           <div className="absolute -right-14 -top-14 size-52 rotate-45 border border-white/10" />
           <BrandMark variant="negative" />
-          <p className="font-subtitle mt-14 text-xs font-semibold uppercase tracking-[0.18em] text-white/55">
+          <p className="mt-14 text-xs font-medium text-white/60">
             Ambiente confidencial
           </p>
           <h1 className="mt-3 font-display text-4xl">Preparando o seu acesso.</h1>

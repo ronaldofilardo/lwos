@@ -27,7 +27,7 @@ function describePerson(entityId: string, ctx: GroupContext, personById: Map<str
   const index = person ? ctx.people.findIndex(entry => entry.id === person.id) : 99;
   return {
     title: person?.fullName ?? "Pessoa não encontrada",
-    subtitle: parts.length ? parts.join(" · ") : null,
+    subtitle: parts.length ? parts.join(", ") : null,
     sort: entityRank.PESSOA * 1000 + (person ? (vinculoRank[person.vinculo ?? ""] ?? 9) : 9) * 10 + index,
   };
 }
@@ -50,7 +50,7 @@ function describeEntity(doc: DocumentRow, ctx: GroupContext, personById: Map<str
   if (doc.entityType === "PESSOA") return describePerson(doc.entityId, ctx, personById);
   if (doc.entityType === "IMOVEL") return describeIndexed(ctx.properties, doc.entityId, entityRank.IMOVEL, entry => entry.description, "Imóvel");
   if (doc.entityType === "SOCIEDADE") return describeIndexed(ctx.companies, doc.entityId, entityRank.SOCIEDADE, entry => entry.legalName, "Sociedade");
-  if (doc.entityType === "ATIVO") return describeIndexed(ctx.assets ?? [], doc.entityId, entityRank.ATIVO, entry => entry.description, "Ativo", "Demais ativos · Requisitos documentais");
+  if (doc.entityType === "ATIVO") return describeIndexed(ctx.assets ?? [], doc.entityId, entityRank.ATIVO, entry => entry.description, "Ativo", "Demais ativos — requisitos documentais");
   return { title: "Outros documentos", subtitle: null, sort: 99 };
 }
 

@@ -1,3 +1,12 @@
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
 interface DeleteConfirmDialogProps {
@@ -18,14 +27,31 @@ export function DeleteConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-xs">
-      <p className="font-semibold text-status-danger-text">
-        Excluir o imóvel «{propertyDescription}»? Documentos enviados permanecem arquivados (nada é apagado do disco).
-      </p>
-      <div className="mt-2 flex gap-2">
-        <Button size="sm" variant="outline" onClick={onClose} disabled={isPending}>Cancelar</Button>
-        <Button size="sm" onClick={onConfirm} disabled={isPending}>Confirmar exclusão</Button>
-      </div>
-    </div>
+    <AlertDialog open={open} onOpenChange={nextOpen => { if (!nextOpen && !isPending) onClose(); }}>
+      <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-display text-xl text-lucathi-navy">
+            Excluir imóvel?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            O imóvel &ldquo;{propertyDescription}&rdquo; será removido. Os documentos
+            enviados permanecem arquivados — nada é apagado do disco.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel disabled={isPending} onClick={onClose}>
+            Cancelar
+          </AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={isPending}
+            aria-busy={isPending}
+            onClick={onConfirm}
+          >
+            {isPending ? "Excluindo…" : "Confirmar exclusão"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

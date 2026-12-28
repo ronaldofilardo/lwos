@@ -25,15 +25,15 @@ export function ProcessTimeline({ familyId }: { familyId: string }) {
   return (
     <section className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Visão Unificada Completa</p>
+        <p className="text-xs font-semibold text-lucathi-gray">Visão Unificada Completa</p>
         <div className="min-w-[10rem] rounded-xl bg-lucathi-mist px-4 py-3 text-center">
           <p className="text-2xl font-semibold text-lucathi-navy">{overallPercent}%</p>
-          <p className="text-[11px] uppercase tracking-wider text-lucathi-gray">Progresso global</p>
+          <p className="text-[11px] text-lucathi-gray">Progresso global</p>
         </div>
       </header>
       {current ? (
         <div className="rounded-xl border border-lucathi-navy/15 bg-lucathi-navy/5 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-lucathi-gray">Momento atual</p>
+          <p className="text-[11px] font-semibold text-lucathi-gray">Momento atual</p>
           <p className="mt-0.5 text-sm font-medium text-lucathi-navy">{current.title}{current.detail ? ` — ${current.detail}` : ""}</p>
         </div>
       ) : null}

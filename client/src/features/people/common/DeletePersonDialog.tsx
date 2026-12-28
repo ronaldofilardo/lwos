@@ -1,12 +1,13 @@
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import type { PersonRow } from "./PersonRow";
 
 interface DeletePersonDialogProps {
@@ -34,28 +35,30 @@ export function DeletePersonDialog({
   };
 
   return (
-    <Dialog open onOpenChange={open => !open && !removing && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Excluir {person.fullName}?</DialogTitle>
-          <DialogDescription>
+    <AlertDialog open onOpenChange={open => { if (!open && !removing) onClose(); }}>
+      <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-display text-xl text-lucathi-navy">
+            Excluir {person.fullName}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
             A pessoa será removida do projeto. Os documentos e arquivos já enviados
             serão arquivados — nada é apagado do disco. A exclusão é registrada em auditoria.
-          </DialogDescription>
-        </DialogHeader>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
         <p className="text-sm text-lucathi-gray">
           Exclusão bloqueada se a pessoa for titular, tiver dependentes na árvore,
           titularidade de imóvel, participação em sociedade ou for responsável por ativos.
         </p>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={removing}>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel onClick={onClose} disabled={removing}>
             Cancelar
+          </AlertDialogCancel>
+          <Button variant="destructive" disabled={removing} aria-busy={removing} onClick={confirmRemoval}>
+            {removing ? "Excluindo…" : "Excluir"}
           </Button>
-          <Button variant="destructive" disabled={removing} onClick={confirmRemoval}>
-            Excluir
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

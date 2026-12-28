@@ -7,7 +7,7 @@ export function PersonContactFields({ state }: { state: PersonFormState }) {
   return (
     <>
       <fieldset className="space-y-2 rounded-xl border border-lucathi-line/70 p-3">
-        <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Endereço</legend>
+        <legend className="px-1 text-xs font-semibold text-lucathi-gray">Endereço</legend>
         {!state.isTitular ? (
           <label className="flex cursor-pointer items-center gap-2 text-sm text-lucathi-navy">
             <input

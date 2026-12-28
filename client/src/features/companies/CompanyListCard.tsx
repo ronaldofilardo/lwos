@@ -56,7 +56,7 @@ export function CompanyListCard({
           </p>
           <p className="text-xs text-lucathi-gray">
             {mascaraCnpj(company.taxNumber ?? "")}
-            {company.isOffshore && " · Offshore"}
+            {company.isOffshore && ", Offshore"}
           </p>
           {totals.estimatedValue !== null && (
             <p className="text-xs text-lucathi-gray">

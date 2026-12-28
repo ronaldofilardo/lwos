@@ -25,7 +25,7 @@ describe("FamilyWealthOverviewCard", () => {
     );
 
     expect(markup).toContain("Patrimônio Total Familiar — Visão dos Patriarcas");
-    expect(markup).toContain("Carlos Silva · Mariana Silva");
+    expect(markup).toContain("Carlos Silva, Mariana Silva");
     expect(markup).toContain("R$ 2.500.000,00");
     expect(markup).toContain("Imóveis");
     expect(markup).toContain("Sociedades");

@@ -39,17 +39,17 @@ export function ProposalCard({
         </span>
       </header>
       <div className="space-y-2 text-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Escopo de Trabalho</p>
+        <p className="text-xs font-medium text-lucathi-gray">Escopo de trabalho</p>
         <p className="whitespace-pre-wrap text-lucathi-navy">{proposal.scopeDescription}</p>
         <div className="flex flex-wrap items-baseline gap-6 pt-1">
           <div>
-            <p className="text-xs text-lucathi-gray">Valor da Proposta</p>
-            <p className="text-xl font-bold text-lucathi-navy">{formatBRL(proposal.proposedValue)}</p>
+            <p className="text-xs text-lucathi-gray">Valor da proposta</p>
+            <p className="text-xl font-semibold tabular-nums text-lucathi-navy">{formatBRL(proposal.proposedValue)}</p>
           </div>
           {proposal.counterProposalValue && (
             <div>
-              <p className="text-xs uppercase text-status-warning-text">Contraproposta do Cliente</p>
-              <p className="text-xl font-bold text-status-warning-text">{formatBRL(proposal.counterProposalValue)}</p>
+              <p className="text-xs text-status-warning-text">Contraproposta do cliente</p>
+              <p className="text-xl font-semibold tabular-nums text-status-warning-text">{formatBRL(proposal.counterProposalValue)}</p>
               {proposal.counterProposalNotes && (
                 <p className="text-xs italic text-status-warning-text/80">&ldquo;{proposal.counterProposalNotes}&rdquo;</p>
               )}

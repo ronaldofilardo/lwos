@@ -1,4 +1,5 @@
 import { CircleHelp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   icon?: React.ReactNode;
@@ -9,7 +10,7 @@ interface Props {
 }
 
 export function InstitutionalEmptyState({
-  icon = <CircleHelp className="size-8 text-lucathi-mist" />,
+  icon = <CircleHelp className="size-8 text-lucathi-gray" aria-hidden="true" />,
   title,
   description,
   actionLabel,
@@ -23,12 +24,9 @@ export function InstitutionalEmptyState({
       <h3 className="font-semibold text-lucathi-navy">{title}</h3>
       <p className="text-sm text-lucathi-gray max-w-sm">{description}</p>
       {actionLabel && onAction ? (
-        <button
-          onClick={onAction}
-          className="mt-3 rounded-lg px-4 py-2 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90"
-        >
+        <Button onClick={onAction} className="mt-3">
           {actionLabel}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

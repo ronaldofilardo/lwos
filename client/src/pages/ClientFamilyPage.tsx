@@ -45,16 +45,16 @@ export default function ClientFamilyPage() {
       <header className="rounded-2xl bg-lucathi-deep p-7 text-white shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.16em] text-white/65">
-              Acesso do titular · Consulta da família
+            <p className="text-xs font-medium text-white/65">
+              Acesso do titular (consulta da família)
             </p>
-            <h1 className="mt-2 font-display text-4xl">{family.data.name}</h1>
+            <h1 className="mt-2 font-display text-3xl">{family.data.name}</h1>
           </div>
           {typeof percent === "number" ? (
             <div className="flex items-center gap-2 rounded-2xl bg-card/10 px-4 py-2.5 backdrop-blur-sm">
               <FolderKanban className="size-5 text-white/80" />
               <div className="text-xs">
-                <p className="font-subtitle font-semibold uppercase tracking-wider text-white/60">Progresso do processo</p>
+                <p className="text-xs font-medium text-white/65">Progresso do processo</p>
                 <p className="font-medium text-white">{percent}% concluído</p>
               </div>
             </div>

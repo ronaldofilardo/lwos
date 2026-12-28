@@ -60,7 +60,7 @@ export function PropertyRow({
   const registrationAlert = matriculaAlert(documents, property.id);
 
   return (
-    <div className="space-y-3 rounded-xl border border-lucathi-line/70 bg-lucathi-mist/60 px-4 py-3 transition-all">
+    <div className="space-y-3 rounded-xl border border-lucathi-line/70 bg-lucathi-mist/60 px-4 py-3 transition-colors">
       <PropertyHeader
         property={property}
         documents={documents}

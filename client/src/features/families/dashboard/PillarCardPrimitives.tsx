@@ -5,7 +5,7 @@ export function ProgressBar({ value }: { value: number }) {
   const color = pct === 100 ? "bg-status-success-text" : pct >= 60 ? "bg-lucathi-navy" : "bg-status-warning-text";
   return (
     <div className="mt-2 h-1.5 w-full rounded-full bg-lucathi-line">
-      <div className={`h-1.5 rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
+      <div className={`h-1.5 rounded-full transition-opacity ${color}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }

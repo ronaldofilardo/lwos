@@ -36,14 +36,16 @@ export function AssetRow({ asset, people, onEdit, onRemove }: AssetRowProps) {
         <Button size="sm" variant="outline" className="h-8 px-2 text-xs" onClick={() => onEdit(asset)}>
           <Pencil className="mr-1 size-3.5" /> Editar
         </Button>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           aria-label="Excluir ativo"
-          className="rounded px-1.5 py-1 text-status-danger-text hover:bg-status-danger-bg"
+          className="text-status-danger-text hover:bg-status-danger-bg hover:text-status-danger-text"
           onClick={() => onRemove(asset)}
         >
           <Trash2 className="size-4" />
-        </button>
+        </Button>
       </div>
     </div>
   );

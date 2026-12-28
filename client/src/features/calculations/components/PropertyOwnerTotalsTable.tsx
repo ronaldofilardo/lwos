@@ -18,7 +18,7 @@ const money = (value: number) => formatBRL(value) ?? "R$ 0,00";
 export function PropertyOwnerTotalsTable({ rows }: { rows: OwnerTotalsRow[] }) {
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">
+      <p className="text-xs font-semibold text-lucathi-gray">
         Totais por proprietário
       </p>
       <div className="mt-3 overflow-x-auto">

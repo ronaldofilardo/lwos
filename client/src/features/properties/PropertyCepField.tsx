@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LabeledField } from "@/components/LabeledField";
 import { UFS, type Uf } from "@shared/validation";
@@ -65,15 +66,18 @@ export function PropertyCepField({
             placeholder={loadingCep ? "..." : "00000-000"}
             inputMode="numeric"
           />
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Buscar CEP"
             title="Buscar CEP"
             onClick={() => executeLookup(values.cep)}
             disabled={loadingCep || values.cep.replace(/\D/g, "").length !== 8}
-            className="absolute right-1.5 top-2 flex size-5 items-center justify-center rounded text-lucathi-gray hover:text-lucathi-navy disabled:opacity-30"
+            className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-lucathi-gray hover:bg-transparent hover:text-lucathi-navy disabled:opacity-30"
           >
-            {loadingCep ? <Loader2 className="size-3.5 animate-spin text-lucathi-navy" /> : <Search className="size-3.5" />}
-          </button>
+            {loadingCep ? <Loader2 className="size-3.5 motion-safe:animate-spin text-lucathi-navy" /> : <Search className="size-3.5" />}
+          </Button>
         </div>
       )}
     </LabeledField>

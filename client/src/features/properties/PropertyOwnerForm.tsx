@@ -57,7 +57,7 @@ export function PropertyOwnerForm({ familyId, propertyId }: { familyId: string; 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-lucathi-navy">Propriedade do Imóvel</span>
         <span className={remaining > 0 ? "font-semibold text-status-warning-text" : "font-semibold text-status-success-text"}>
-          {total}% vinculado{remaining > 0 ? ` · falta ${remaining}%` : " · 100%"}
+          {total}% vinculado{remaining > 0 ? `, falta ${remaining}%` : " (100%)"}
         </span>
       </div>
       {rows.length ? (

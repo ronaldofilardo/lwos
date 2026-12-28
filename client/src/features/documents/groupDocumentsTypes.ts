@@ -34,9 +34,9 @@ export const SECTION_META: Record<DocumentSectionKey, {
   title: string; description: string; entityTypes: DocumentEntityType[]; certidoes: boolean;
 }> = {
   FAMILIARES: { title: "Família (Pessoas)", description: "Documentos da família e de cada membro.", entityTypes: ["FAMILIA", "PESSOA"], certidoes: false },
-  FAMILIARES_CERTIDOES: { title: "Família (Pessoas) · Certidões", description: "Certidões de cada membro (CNDs, TJ, TRF, CNAT, CNDT e protestos).", entityTypes: ["PESSOA"], certidoes: true },
+  FAMILIARES_CERTIDOES: { title: "Família (Pessoas) — Certidões", description: "Certidões de cada membro (CNDs, TJ, TRF, CNAT, CNDT e protestos).", entityTypes: ["PESSOA"], certidoes: true },
   IMOVEL: { title: "Imóveis", description: "Matrícula, IPTU/ITR e demais documentos por imóvel.", entityTypes: ["IMOVEL"], certidoes: false },
   SOCIEDADE: { title: "Sociedades & Holdings", description: "Contrato social, CNPJ e demais documentos societários.", entityTypes: ["SOCIEDADE"], certidoes: false },
-  SOCIEDADE_CERTIDOES: { title: "Sociedades & Holdings · Certidões", description: "Certidões de cada sociedade nacional.", entityTypes: ["SOCIEDADE"], certidoes: true },
+  SOCIEDADE_CERTIDOES: { title: "Sociedades & Holdings — Certidões", description: "Certidões de cada sociedade nacional.", entityTypes: ["SOCIEDADE"], certidoes: true },
   ATIVO: { title: "Ativos", description: "Documentos de ativos já existentes (novos ativos não exigem documentos).", entityTypes: ["ATIVO"], certidoes: false },
 };

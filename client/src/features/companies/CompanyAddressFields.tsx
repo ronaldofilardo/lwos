@@ -52,7 +52,7 @@ export function CompanyAddressFields({
           />
         </label>
         {loadingCep ? (
-          <Loader2 className="absolute right-2.5 bottom-2.5 size-4 animate-spin text-muted-foreground" />
+          <Loader2 className="absolute right-2.5 bottom-2.5 size-4 motion-safe:animate-spin text-muted-foreground" />
         ) : null}
       </div>
       <div className="sm:col-span-2">

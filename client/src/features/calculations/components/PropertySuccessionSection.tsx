@@ -9,10 +9,10 @@ export function PropertySuccessionSection({
   return (
     <div className="rounded-xl border border-lucathi-line/70 bg-status-warning-bg/40 p-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-status-warning-text font-subtitle">
-          Sucessão / Doação — ITCMD Individual
+        <h4 className="text-xs font-semibold text-status-warning-text">
+          Sucessão / doação — ITCMD individual
         </h4>
-        <span className="rounded bg-status-warning-bg px-2 py-0.5 text-[10px] font-bold text-status-warning-text">
+        <span className="rounded bg-status-warning-bg px-2 py-0.5 text-[10px] font-semibold text-status-warning-text">
           SEFAZ / {property.uf}
         </span>
       </div>
@@ -38,7 +38,7 @@ export function PropertySuccessionSection({
 
         <div className="rounded-lg bg-card p-3 border border-status-warning-border/60">
           <p className="text-xs text-lucathi-gray">ITCMD Estimado</p>
-          <p className="mt-1 font-bold text-sm text-status-warning-text tabular-nums">
+          <p className="mt-1 font-semibold text-sm text-status-warning-text tabular-nums">
             {formatBRL(property.itcmdTax)}
           </p>
           <p className="mt-0.5 text-[11px] text-status-warning-text">

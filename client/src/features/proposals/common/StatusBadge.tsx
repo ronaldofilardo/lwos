@@ -1,4 +1,5 @@
 import { CheckCircle2, FileEdit, Handshake, MessageSquare, Send, XCircle, type LucideIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 type ProposalStatus = "RASCUNHO" | "ENVIADA" | "ACEITA" | "CONTRAPROPOSTA_RECEBIDA" | "RECUSADA";
 
@@ -40,15 +41,15 @@ export function StatusBadge({ status }: { status: string }) {
   const config = STATUS_MAP[status as ProposalStatus];
   if (!config) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-status-neutral-border bg-status-neutral-bg px-2.5 py-0.5 text-xs font-medium text-status-neutral-text">
+      <Badge className="inline-flex items-center gap-1 rounded-full border border-status-neutral-border bg-status-neutral-bg px-2.5 py-0.5 text-xs font-medium text-status-neutral-text">
         <Handshake className="size-3.5" aria-hidden="true" /> {status}
-      </span>
+      </Badge>
     );
   }
   const Icon = config.icon;
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${config.className}`}>
+    <Badge className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${config.className}`}>
       <Icon className="size-3.5" aria-hidden="true" /> {config.label}
-    </span>
+    </Badge>
   );
 }

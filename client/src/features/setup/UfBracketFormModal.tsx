@@ -23,10 +23,10 @@ export function UfBracketFormModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-lucathi-navy">
-            {initialData ? "Editar Faixa de ITCMD" : "Nova Faixa de ITCMD"}
+          <DialogTitle className="font-display text-xl text-lucathi-navy">
+            {initialData ? "Editar faixa de ITCMD" : "Nova faixa de ITCMD"}
           </DialogTitle>
         </DialogHeader>
 

@@ -6,8 +6,8 @@ export function SetupPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-lucathi-navy font-display">
-          Configurações Globais da Plataforma
+        <h1 className="font-display text-3xl text-lucathi-navy">
+          Configurações globais da plataforma
         </h1>
         <p className="mt-1 text-sm text-lucathi-gray">
           Gerenciamento de parâmetros tributários, políticas estaduais e regras do escritório.

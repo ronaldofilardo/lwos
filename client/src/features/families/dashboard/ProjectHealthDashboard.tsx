@@ -44,7 +44,7 @@ export function ProjectHealthDashboard({ familyId }: { familyId: string }) {
         }`}
       >
         {family.data ? (
-          <span className="font-semibold">{family.data.name} · </span>
+          <span className="font-semibold">{family.data.name} — </span>
         ) : null}
         {statusLine}
       </div>

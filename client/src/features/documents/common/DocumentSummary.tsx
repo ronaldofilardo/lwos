@@ -11,7 +11,7 @@ type SummaryCertidao = { status: string };
 
 const statBlock = (label: string, value: number, highlight?: string) => (
   <div key={label} className="rounded-xl bg-card px-3 py-2">
-    <p className="text-[10px] font-semibold uppercase tracking-wider text-lucathi-gray font-subtitle">
+    <p className="text-[10px] font-semibold text-lucathi-gray font-subtitle">
       {label}
     </p>
     <p className={`text-lg font-semibold ${highlight ?? "text-lucathi-navy"}`}>
@@ -43,17 +43,17 @@ export function DocumentSummary({
   return (
     <section className="rounded-2xl border border-lucathi-line/80 bg-lucathi-mist/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray font-subtitle">
+        <p className="text-xs font-medium text-lucathi-gray">
           Resumo e status
         </p>
-        <p className="text-sm font-semibold text-lucathi-navy">
-          {resolved}/{total} requisitos resolvidos · {percent}%
+        <p className="text-sm font-semibold tabular-nums text-lucathi-navy">
+          {resolved}/{total} requisitos resolvidos ({percent}%)
         </p>
       </div>
 
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card">
         <div
-          className="h-full rounded-full bg-lucathi-navy transition-all"
+          className="h-full rounded-full bg-lucathi-navy transition-opacity"
           style={{ width: `${percent}%` }}
         />
       </div>
@@ -66,7 +66,7 @@ export function DocumentSummary({
       </div>
 
       <div className="mt-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray font-subtitle">
+        <p className="text-xs font-semibold text-lucathi-gray font-subtitle">
           Certidões
         </p>
         {certidoes.length === 0 ? (
@@ -85,7 +85,7 @@ export function DocumentSummary({
                   certidaoStatusStyles[bucket.status as CertidaoStatus]
                 }`}
               >
-                {certidaoStatusLabels[bucket.status as CertidaoStatus]} · {bucket.count}
+                {certidaoStatusLabels[bucket.status as CertidaoStatus]}: {bucket.count}
               </span>
             ))}
           </div>

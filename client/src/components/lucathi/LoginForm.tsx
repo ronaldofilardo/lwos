@@ -57,9 +57,15 @@ export function LoginForm() {
             {mode === "login" ? "Entrar com segurança" : "Criar conta"}
           </Button>
         </form>
-        <button type="button" className="mt-4 text-xs text-lucathi-gray underline underline-offset-2" onClick={() => setMode(mode === "login" ? "register" : "login")}>
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="mt-4 h-auto p-0 text-xs font-normal text-lucathi-gray underline underline-offset-2"
+          onClick={() => setMode(mode === "login" ? "register" : "login")}
+        >
           {mode === "login" ? "Ainda não tem conta? Cadastre-se" : "Já tem conta? Entrar"}
-        </button>
+        </Button>
         <a href="/interesse" className="mt-3 block text-xs text-lucathi-gray underline underline-offset-2">
           Ainda não é cliente? Tenho interesse em conhecer a Lucathi
         </a>

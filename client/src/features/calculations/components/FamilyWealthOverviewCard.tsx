@@ -22,7 +22,7 @@ function BreakdownRow({ label, value, pct, colorClass }: { label: string; value:
         </span>
       </div>
       <div className="h-1 w-full overflow-hidden rounded-full bg-lucathi-line">
-        <div className={`h-1 rounded-full transition-all ${colorClass}`} style={{ width: `${pct}%` }} />
+        <div className={`h-1 rounded-full transition-opacity ${colorClass}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -53,7 +53,7 @@ export function FamilyWealthOverviewCard({ wealth, patriarchNames, isLoading }: 
 }) {
   const money = (amount: number) => (isLoading ? "—" : (formatBRL(amount) ?? "R$ 0,00"));
   const pct = (amount: number) => (!isLoading && wealth.total > 0 ? (amount / wealth.total) * 100 : 0);
-  const who = patriarchNames.length ? patriarchNames.join(" · ") : "Nenhum titular/cônjuge cadastrado";
+  const who = patriarchNames.length ? patriarchNames.join(", ") : "Nenhum titular/cônjuge cadastrado";
   const categories = (["properties", "companies", "otherAssets"] as const).map(key => ({
     key, label: LABELS[key], colorClass: BAR_COLORS[key], value: wealth[key], pct: pct(wealth[key]),
   }));
@@ -62,13 +62,13 @@ export function FamilyWealthOverviewCard({ wealth, patriarchNames, isLoading }: 
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">
+          <p className="font-subtitle text-xs font-semibold text-lucathi-gray">
             Patrimônio Total Familiar — Visão dos Patriarcas
           </p>
           <p className="mt-1 text-sm text-lucathi-gray">{who}</p>
         </div>
         <div className="rounded-xl bg-lucathi-deep px-5 py-3 text-right">
-          <p className="font-subtitle text-[10px] font-semibold uppercase tracking-widest text-white/60">Total</p>
+          <p className="font-subtitle text-[10px] font-semibold text-white/60">Total</p>
           <p className="font-display text-2xl text-white">{money(wealth.total)}</p>
         </div>
       </div>

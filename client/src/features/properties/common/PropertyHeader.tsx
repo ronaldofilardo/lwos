@@ -29,7 +29,7 @@ function PropertyRegistrationLine({ property }: { property: Property }) {
   const altLabel = property.alternativeDocType ? docTypeLabels[property.alternativeDocType] || property.alternativeDocType : "Doc Alternativo";
   return (
     <p className="mt-0.5 text-xs font-medium text-status-warning-text">
-      Sem Matrícula (Doc: {altLabel}{property.noRegistrationReason ? ` · Motivo: ${property.noRegistrationReason}` : ""})
+      Sem Matrícula (Doc: {altLabel}{property.noRegistrationReason ? `, motivo: ${property.noRegistrationReason}` : ""})
     </p>
   );
 }
@@ -40,7 +40,7 @@ export function PropertyHeader({
   const kindUtility = [
     property.kind ? kindLabels[property.kind] ?? property.kind : null,
     property.utility ? utilityLabels[property.utility] ?? property.utility : null,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -50,7 +50,7 @@ export function PropertyHeader({
           hasUsufruto={hasUsufruto} hasNuaPropriedade={hasNuaPropriedade}
         />
         <p className="mt-0.5 text-xs text-lucathi-gray">
-          {property.uf ? `${property.uf} · ` : ""}{property.propertyCity}{property.cep ? ` (CEP ${property.cep})` : ""}
+          {property.uf ? `${property.uf} — ` : ""}{property.propertyCity}{property.cep ? ` (CEP ${property.cep})` : ""}
         </p>
         <PropertyRegistrationLine property={property} />
         <p className="mt-0.5 text-xs text-lucathi-gray">{kindUtility}</p>

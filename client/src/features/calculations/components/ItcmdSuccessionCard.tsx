@@ -66,7 +66,7 @@ export function ItcmdSuccessionCard({
       <ItcmdKpiSummary result={activeResult} />
 
       <div className="space-y-2 pt-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
+        <p className="text-xs font-semibold text-lucathi-gray">
           Rateio por Estado Credor (Art. 155 da CF/88)
         </p>
         <ItcmdCompetenceTable rows={activeResult.byState} />

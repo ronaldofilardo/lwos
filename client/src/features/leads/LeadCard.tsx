@@ -3,6 +3,7 @@ import { FileText, ThumbsDown, ThumbsUp, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateOnlyBR } from "@shared/validation/datas";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
 
@@ -45,7 +46,7 @@ export function LeadCard({ lead, canAccept, canReject }: { lead: LeadRecord; can
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-lucathi-navy">{lead.fullName}</p>
-          <p className="text-xs text-lucathi-gray">CPF {lead.taxId} · {lead.email} · Nasc. {formatDateOnlyBR(lead.birthDate)}</p>
+          <p className="text-xs text-lucathi-gray">CPF {lead.taxId}, {lead.email}, nasc. {formatDateOnlyBR(lead.birthDate)}</p>
         </div>
         <a href={lead.fileUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-sm font-medium text-lucathi-navy hover:underline">
           <FileText className="size-4" /> Ver documento
@@ -55,7 +56,7 @@ export function LeadCard({ lead, canAccept, canReject }: { lead: LeadRecord; can
         <div className="mt-4 space-y-3 rounded-lg bg-lucathi-mist/50 p-4">
           <div className="space-y-1.5">
             <label htmlFor={`lead-name-${lead.id}`} className="text-xs font-medium">Nome da família</label>
-            <input id={`lead-name-${lead.id}`} value={familyName} onChange={event => setFamilyName(event.target.value)} className="h-9 w-full rounded-md border border-input px-3 text-sm" />
+            <Input id={`lead-name-${lead.id}`} value={familyName} onChange={event => setFamilyName(event.target.value)} className="h-9 text-sm" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">

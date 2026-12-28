@@ -10,6 +10,8 @@ import { ALLOWED_LEAD_MIME_TYPES, leadCreateSchema } from "./lead-types";
 
 export { acceptLeadRecord, rejectLeadRecord } from "./lead-review-repository";
 
+const LEAD_LIST_LIMIT = 200;
+
 type LeadDatabase = Awaited<ReturnType<typeof requireDatabase>>;
 let leadsTableEnsured = false;
 
@@ -60,7 +62,7 @@ export async function createLeadRecord(input: z.infer<typeof leadCreateSchema>) 
 
 export async function listLeadRecords() {
   const db = await requireDatabase();
-  const rows = await db.select().from(leads).orderBy(desc(leads.createdAt));
+  const rows = await db.select().from(leads).orderBy(desc(leads.createdAt)).limit(LEAD_LIST_LIMIT);
   return Promise.all(rows.map(async lead => ({ ...lead, fileUrl: await storageGetSignedUrl(lead.storageKey) })));
 }
 

@@ -1,7 +1,5 @@
 import { ItcmdCalculationSlice } from "@shared/domain/itcmd-types";
-
-const formatBrl = (val: number) =>
-  val.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+import { formatBRL } from "@shared/validation/dinheiro";
 
 export function ItcmdMemoryBreakdown({
   slices,
@@ -24,7 +22,7 @@ export function ItcmdMemoryBreakdown({
     <div className="space-y-3 pt-2">
       {indexedUnitName && indexedUnitValue && (
         <p className="text-[11px] text-lucathi-gray">
-          * Valores de teto calculados com base na cotação de 1 {indexedUnitName} = {formatBrl(indexedUnitValue)}.
+          * Valores de teto calculados com base na cotação de 1 {indexedUnitName} = <span className="tabular-nums">{formatBRL(indexedUnitValue)}</span>.
         </p>
       )}
 
@@ -43,13 +41,13 @@ export function ItcmdMemoryBreakdown({
             {slices.map(slice => (
               <tr key={slice.order} className="hover:bg-lucathi-mist/20">
                 <td className="px-3.5 py-2.5 font-medium text-lucathi-navy">{slice.order}ª Faixa</td>
-                <td className="px-3.5 py-2.5 text-lucathi-gray">
-                  {formatBrl(slice.fromValue)} até {formatBrl(slice.toValue)}
+                <td className="px-3.5 py-2.5 tabular-nums text-lucathi-gray">
+                  {formatBRL(slice.fromValue)} até {formatBRL(slice.toValue)}
                 </td>
-                <td className="px-3.5 py-2.5 font-medium text-lucathi-ink">{formatBrl(slice.sliceBase)}</td>
-                <td className="px-3.5 py-2.5 font-semibold text-lucathi-navy">{slice.rate}%</td>
-                <td className="px-3.5 py-2.5 text-right font-semibold text-lucathi-ink">
-                  {formatBrl(slice.taxAmount)}
+                <td className="px-3.5 py-2.5 font-medium tabular-nums text-lucathi-ink">{formatBRL(slice.sliceBase)}</td>
+                <td className="px-3.5 py-2.5 font-semibold tabular-nums text-lucathi-navy">{slice.rate}%</td>
+                <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums text-lucathi-ink">
+                  {formatBRL(slice.taxAmount)}
                 </td>
               </tr>
             ))}

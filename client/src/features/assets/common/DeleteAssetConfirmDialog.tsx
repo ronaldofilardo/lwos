@@ -1,5 +1,13 @@
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { AssetRow } from "./AssetFormModal";
 
 interface DeleteAssetConfirmDialogProps {
@@ -19,22 +27,27 @@ export function DeleteAssetConfirmDialog({
   if (!asset) return null;
 
   return (
-    <Dialog open onOpenChange={value => { if (!value) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-lucathi-navy">Excluir ativo?</DialogTitle>
-          <DialogDescription>
-            O ativo "{asset.description}" será removido e seus documentos
-            arquivados como dispensados. Esta ação não desfaz.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button variant="destructive" disabled={isPending} onClick={() => onConfirm(asset)}>
+    <AlertDialog open onOpenChange={value => { if (!value && !isPending) onClose(); }}>
+      <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-display text-xl text-lucathi-navy">Excluir ativo?</AlertDialogTitle>
+          <AlertDialogDescription>
+            O ativo &ldquo;{asset.description}&rdquo; será removido e seus documentos
+            arquivados como dispensados. Esta ação não pode ser desfeita.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel disabled={isPending} onClick={onClose}>Cancelar</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={isPending}
+            aria-busy={isPending}
+            onClick={() => onConfirm(asset)}
+          >
             {isPending ? "Excluindo…" : "Excluir"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

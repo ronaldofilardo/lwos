@@ -37,7 +37,7 @@ export function FamilyWealthPieChart({
 
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray font-subtitle">
+      <p className="text-xs font-semibold text-lucathi-gray font-subtitle">
         Composição do patrimônio
       </p>
       <ChartContainer config={chartConfig} className="mx-auto mt-2 h-[240px] w-full">
@@ -75,7 +75,7 @@ export function FamilyWealthPieChart({
               />
               {slice.label}
             </span>
-            <span className="text-lucathi-navy">
+            <span className="tabular-nums text-lucathi-navy">
               {formatBRL(slice.value) ?? "R$ 0,00"}
               <span className="ml-2 text-xs text-lucathi-gray">
                 {percent(slice.value).toLocaleString("pt-BR", {

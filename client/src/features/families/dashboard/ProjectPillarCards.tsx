@@ -23,7 +23,7 @@ export function ProjectPillarCards({ familyId }: { familyId: string }) {
     <div className="grid gap-4 xl:grid-cols-2">
       <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">Pilar — Due Diligence</p>
+          <p className="font-subtitle text-xs font-semibold text-lucathi-gray">Pilar — Due Diligence</p>
           <span className="rounded-lg bg-lucathi-mist px-2.5 py-1 text-xs font-semibold text-lucathi-navy">{metrics.ddBadge}</span>
         </div>
         <ProgressBar value={metrics.progressValue} />
@@ -34,7 +34,7 @@ export function ProjectPillarCards({ familyId }: { familyId: string }) {
         </div>
       </section>
       <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
-        <p className="font-subtitle text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">Pilar — Patrimônio do Projeto</p>
+        <p className="font-subtitle text-xs font-semibold text-lucathi-gray">Pilar — Patrimônio do Projeto</p>
         <p className="mt-1 text-sm text-lucathi-gray">Visão bruta dos ativos — sem anti-dupla-contagem societária.</p>
         <div className="mt-4 divide-y divide-lucathi-line/60">
           <PillarRow label="Imóveis" value={metrics.propLabel} status={metrics.propStatus} />

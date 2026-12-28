@@ -52,11 +52,17 @@ export function AssetCreateModal({ open, familyId, people, onClose }: {
     });
   };
 
+  const closeModal = () => {
+    if (create.isPending) return;
+    reset();
+    onClose();
+  };
+
   return (
-    <Dialog open={open} onOpenChange={val => (!val ? onClose() : null)}>
+    <Dialog open={open} onOpenChange={val => { if (!val) closeModal(); }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="font-display text-xl text-lucathi-navy">Cadastrar Demais Ativos</DialogTitle>
+          <DialogTitle className="font-display text-xl text-lucathi-navy">Cadastrar ativo</DialogTitle>
           <DialogDescription>Registre investimentos, veículos e outros ativos patrimoniais.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submitAsset} className="space-y-3">
@@ -66,8 +72,10 @@ export function AssetCreateModal({ open, familyId, people, onClose }: {
             ownerPersonId={ownerPersonId} setOwnerPersonId={setOwnerPersonId} notes={notes} setNotes={setNotes} people={people}
           />
           <DialogFooter className="gap-2 border-t border-lucathi-line pt-3">
-            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={!valid || create.isPending}>{create.isPending ? "Cadastrando…" : "Cadastrar Ativo"}</Button>
+            <Button type="button" variant="outline" disabled={create.isPending} onClick={closeModal}>Cancelar</Button>
+            <Button type="submit" disabled={!valid || create.isPending} aria-busy={create.isPending}>
+              {create.isPending ? "Cadastrando…" : "Cadastrar ativo"}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

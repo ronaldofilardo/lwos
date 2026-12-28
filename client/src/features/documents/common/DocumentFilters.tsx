@@ -73,7 +73,7 @@ export function DocumentFilters({
       ) : null}
       {viewGroups.length > 0 ? (
         <div className="ml-auto rounded-xl bg-lucathi-mist px-3 py-2 text-right">
-          <p className="font-subtitle text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Progresso</p>
+          <p className="font-subtitle text-xs font-semibold text-lucathi-gray">Progresso</p>
           <p className="text-sm font-semibold text-lucathi-navy">{resolvedCount}/{totalCount} resolvidos</p>
         </div>
       ) : null}

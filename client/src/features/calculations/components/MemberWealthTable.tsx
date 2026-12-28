@@ -8,7 +8,7 @@ function ConcentrationBar({ pct }: { pct: number }) {
   return (
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-lucathi-line">
-        <div className="h-1.5 rounded-full bg-lucathi-navy transition-all" style={{ width: `${Math.min(100, pct)}%` }} />
+        <div className="h-1.5 rounded-full bg-lucathi-navy transition-opacity" style={{ width: `${Math.min(100, pct)}%` }} />
       </div>
       <span className="w-10 text-right text-xs tabular-nums text-lucathi-gray">
         {pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
@@ -27,12 +27,12 @@ export function MemberWealthTable({ rows }: { rows: MemberWealthRow[] }) {
     <section className="rounded-2xl border border-lucathi-line bg-card p-6 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lucathi-gray">Patrimônio por membro</p>
+          <p className="text-xs font-semibold text-lucathi-gray">Patrimônio por membro</p>
           <p className="mt-1 text-sm text-lucathi-gray">Todos os membros cadastrados, na ordem da aba Família.</p>
         </div>
         {grandTotal > 0 && (
           <div className="rounded-xl bg-lucathi-mist px-3 py-2 text-right">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-lucathi-gray">Total familiar</p>
+            <p className="text-[10px] font-semibold text-lucathi-gray">Total familiar</p>
             <p className="text-sm font-semibold text-lucathi-navy">{money(grandTotal)}</p>
           </div>
         )}

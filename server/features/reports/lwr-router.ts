@@ -11,12 +11,14 @@ import { recordAudit } from "../audit/audit-repository";
 import { lwrInputSchema } from "./lwr-types";
 import { withAdvisoryLock } from "../../_shared/advisory-lock";
 
+const LWR_LIST_LIMIT = 100;
+
 export const lwrRouter = router({
   list: protectedProcedure.input(z.object({ familyId: z.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.LWR_CREATE);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(lwrReports).where(eq(lwrReports.familyId, input.familyId)).orderBy(desc(lwrReports.version));
+    return db.select().from(lwrReports).where(eq(lwrReports.familyId, input.familyId)).orderBy(desc(lwrReports.version)).limit(LWR_LIST_LIMIT);
   }),
   create: protectedProcedure.input(lwrInputSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.LWR_CREATE);

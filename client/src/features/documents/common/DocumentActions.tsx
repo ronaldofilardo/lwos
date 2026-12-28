@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { hoje } from "@shared/validation/datas";
 import { DocumentDispenseForm } from "./DocumentDispenseForm";
 import { DocumentReviewControls } from "./DocumentReviewControls";
@@ -24,6 +25,7 @@ export function DocumentActions({
   canReview, busy, status, disabled, requiresReferenceDate = false, onUpload, onReview, onDispense,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const referenceDateId = useId();
   const [reason, setReason] = useState("");
   const [showDispense, setShowDispense] = useState(false);
   const [dispenseReason, setDispenseReason] = useState("");
@@ -56,9 +58,9 @@ export function DocumentActions({
           <>
             <input type="file" ref={fileRef} accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx" className="hidden" onChange={event => upload(event.target.files?.[0])} />
             {requiresReferenceDate && (
-              <label className="flex items-center gap-1.5 text-xs text-lucathi-gray">
+              <label htmlFor={referenceDateId} className="flex items-center gap-1.5 text-xs text-lucathi-gray">
                 Data-base
-                <input type="date" value={referenceDate} max={hoje()} onChange={event => setReferenceDate(event.target.value)} disabled={busy || disabled} className="h-8 rounded-md border border-input px-2 text-xs" />
+                <Input id={referenceDateId} type="date" value={referenceDate} max={hoje()} onChange={event => setReferenceDate(event.target.value)} disabled={busy || disabled} className="h-8 w-auto px-2 text-xs" />
               </label>
             )}
             <Button size="sm" variant="outline" disabled={uploadBlocked} onClick={() => fileRef.current?.click()}>

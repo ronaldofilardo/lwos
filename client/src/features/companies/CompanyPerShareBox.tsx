@@ -12,7 +12,7 @@ export function CompanyPerShareBox({
 }) {
   return (
     <div className="rounded-xl border border-lucathi-line bg-lucathi-mist/50 p-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
+      <p className="text-xs font-semibold text-lucathi-gray">
         Valores por quota/ação
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">

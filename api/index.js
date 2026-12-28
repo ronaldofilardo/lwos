@@ -2211,6 +2211,7 @@ async function rejectLeadRecord(leadId, reviewedBy, reviewNote) {
 }
 
 // server/features/leads/lead-repository.ts
+var LEAD_LIST_LIMIT = 200;
 var leadsTableEnsured = false;
 async function ensureLeadsTable(db) {
   if (leadsTableEnsured) return;
@@ -2263,7 +2264,7 @@ async function createLeadRecord(input) {
 }
 async function listLeadRecords() {
   const db = await requireDatabase();
-  const rows = await db.select().from(leads).orderBy(desc2(leads.createdAt));
+  const rows = await db.select().from(leads).orderBy(desc2(leads.createdAt)).limit(LEAD_LIST_LIMIT);
   return Promise.all(rows.map(async (lead) => ({ ...lead, fileUrl: await storageGetSignedUrl(lead.storageKey) })));
 }
 async function getLeadRecord(leadId) {
@@ -4974,7 +4975,7 @@ var familyRouter = router({
     const user = ctx.user;
     if (user.role !== "CLIENTE") return withAlerts(await listFamilyRecords());
     const db = await requireDatabase();
-    const accessRows = await db.select().from(familyAccess).where(eq32(familyAccess.userId, user.id));
+    const accessRows = await db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(eq32(familyAccess.userId, user.id));
     const records = await Promise.all(accessRows.map((entry) => getFamilyRecord(entry.familyId)));
     return withAlerts(records.filter((record) => record !== null));
   }),
@@ -5039,12 +5040,13 @@ var lwrInputSchema = z19.object({
 });
 
 // server/features/reports/lwr-router.ts
+var LWR_LIST_LIMIT = 100;
 var lwrRouter = router({
   list: protectedProcedure.input(z20.object({ familyId: z20.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.LWR_CREATE);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(lwrReports).where(eq33(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version));
+    return db.select().from(lwrReports).where(eq33(lwrReports.familyId, input.familyId)).orderBy(desc6(lwrReports.version)).limit(LWR_LIST_LIMIT);
   }),
   create: protectedProcedure.input(lwrInputSchema).mutation(async ({ ctx, input }) => {
     const user = requirePermission(ctx, Permission.LWR_CREATE);
@@ -5802,12 +5804,13 @@ init_schema();
 import { desc as desc11, eq as eq41 } from "drizzle-orm";
 import { z as z28 } from "zod";
 init_database();
+var AUDIT_LIST_LIMIT = 200;
 var auditRouter = router({
   listByFamily: protectedProcedure.input(z28.object({ familyId: z28.string() })).query(async ({ ctx, input }) => {
     requirePermission(ctx, Permission.AUDIT_LIST_BY_FAMILY);
     await assertFamilyAccess(ctx, input.familyId);
     const db = await requireDatabase();
-    return db.select().from(auditLogs).where(eq41(auditLogs.familyId, input.familyId)).orderBy(desc11(auditLogs.createdAt));
+    return db.select().from(auditLogs).where(eq41(auditLogs.familyId, input.familyId)).orderBy(desc11(auditLogs.createdAt)).limit(AUDIT_LIST_LIMIT);
   })
 });
 
@@ -5869,7 +5872,7 @@ async function resolveFirstAccessUserId(tx, person, email, password) {
   const passwordHash = await bcrypt2.hash(password, BCRYPT_ROUNDS);
   const inserted = await tx.insert(users).values({ name: person.fullName ?? null, email, passwordHash, role: "CLIENTE", lastSignedIn: /* @__PURE__ */ new Date() }).onConflictDoNothing().returning({ id: users.id });
   if (inserted[0]) return inserted[0].id;
-  const [raced] = await tx.select().from(users).where(eq43(users.email, email)).limit(1);
+  const [raced] = await tx.select({ id: users.id, role: users.role }).from(users).where(eq43(users.email, email)).limit(1);
   if (!raced) throw conflict("N\xE3o foi poss\xEDvel concluir o primeiro acesso. Tente novamente.");
   if (raced.role !== "CLIENTE") {
     throw conflict("J\xE1 existe uma conta de equipe com este e-mail. Use a redefini\xE7\xE3o de senha para acess\xE1-la.");

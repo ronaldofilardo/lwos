@@ -1,12 +1,13 @@
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 
 interface DeleteCompanyConfirmDialogProps {
   company: { id: string; legalName: string; propertyCount: number } | null;
@@ -24,28 +25,35 @@ export function DeleteCompanyConfirmDialog({
 }: DeleteCompanyConfirmDialogProps) {
   if (!company) return null;
 
+  const propertyLabel =
+    company.propertyCount === 1
+      ? "1 imóvel vinculado, ele permanecerá"
+      : `${company.propertyCount} imóveis vinculados, eles permanecerão`;
+
   return (
-    <Dialog open onOpenChange={value => { if (!value) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-lucathi-navy">Excluir sociedade?</DialogTitle>
-          <DialogDescription>
-            A sociedade "{company.legalName}" será removida. Se houver
-            {company.propertyCount} imóvel(is) vinculado(s), eles
-            permanecerão no projeto, mas sem sociedade associada.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
+    <AlertDialog open onOpenChange={value => { if (!value && !isPending) onClose(); }}>
+      <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-display text-xl text-lucathi-navy">Excluir sociedade?</AlertDialogTitle>
+          <AlertDialogDescription>
+            A sociedade &ldquo;{company.legalName}&rdquo; será removida.
+            {company.propertyCount > 0
+              ? ` Como há ${propertyLabel} no projeto, sem sociedade associada.`
+              : ""}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel disabled={isPending} onClick={onClose}>Cancelar</AlertDialogCancel>
           <Button
             variant="destructive"
             disabled={isPending}
+            aria-busy={isPending}
             onClick={() => onConfirm(company)}
           >
             {isPending ? "Excluindo…" : "Excluir"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

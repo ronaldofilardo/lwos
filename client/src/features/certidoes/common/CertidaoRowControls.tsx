@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   certidaoStatusLabels,
   certidaoStatusValues,
@@ -53,13 +54,13 @@ export function CertidaoRowControls({
               </option>
             ))}
           </select>
-          <input
+          <Input
             type="date"
             value={validUntil}
             onChange={event => onChangeValidUntil(event.target.value)}
             onBlur={onBlurValidUntil}
             disabled={busy}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            className="h-8 w-auto bg-background px-2 text-xs"
             aria-label="Validade da certidão"
           />
         </div>

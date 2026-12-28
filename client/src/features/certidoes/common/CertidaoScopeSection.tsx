@@ -61,7 +61,7 @@ export function CertidaoScopeSection({
       <div className="mt-3 space-y-4">
         {Object.entries(grouped).map(([subjectName, items]) => (
           <div key={subjectName} className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray px-1 pb-1">
+            <h4 className="text-xs font-semibold text-lucathi-gray px-1 pb-1">
               {subjectName}
             </h4>
             {(items ?? []).map(row => (

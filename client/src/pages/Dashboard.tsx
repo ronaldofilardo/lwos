@@ -1,7 +1,8 @@
-import { UsersRound, FileStack, FolderKanban, HardDrive, Folder, type LucideIcon } from "lucide-react";
+import { Folder } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { MetricCard } from "@/components/lucathi/MetricCard";
 import { DashboardSkeleton } from "@/components/lucathi/skeletons/RouteSkeleton";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ClientFamilyDashboard from "./ClientFamilyDashboard";
@@ -27,10 +28,10 @@ function TeamDashboard() {
 
   return <section className="space-y-8">
     <div className="grid gap-4 md:grid-cols-4">
-      <MetricCard label="Famílias" value={String(totalFamilies)} icon={FolderKanban} />
-      <MetricCard label="Pessoas" value={String(totalPeople)} icon={UsersRound} />
-      <MetricCard label="Documentos" value={String(totalDocuments)} icon={FileStack} />
-      <MetricCard label="Armazenamento" value={storageLabel} icon={HardDrive} />
+      <MetricCard label="Famílias" value={String(totalFamilies)} />
+      <MetricCard label="Pessoas" value={String(totalPeople)} />
+      <MetricCard label="Documentos" value={String(totalDocuments)} />
+      <MetricCard label="Armazenamento" value={storageLabel} />
     </div>
     <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
       <FamiliesList families={families} />
@@ -52,7 +53,7 @@ function FamilyRow({ family }: { family: { id: string; name: string; peopleCount
   return <div className="flex items-center justify-between rounded-xl border border-lucathi-line p-4">
     <div>
       <Link href={`/familias/${family.id}`} className="text-sm font-medium text-lucathi-navy hover:underline">{family.name}</Link>
-      <p className="text-xs text-lucathi-gray">{family.peopleCount} pessoas · {family.documentsCount} documentos</p>
+      <p className="text-xs tabular-nums text-lucathi-gray">{family.peopleCount} pessoas, {family.documentsCount} documentos</p>
     </div>
     <Button asChild size="sm" variant="ghost">
       <Link href={`/familias/${family.id}`}>Abrir</Link>
@@ -71,11 +72,7 @@ function StorageList({ files }: { files: { path: string; size: number; isDirecto
 
 function StorageRow({ file }: { file: { path: string; size: number; isDirectory: boolean } }) {
   return <div className="flex items-center justify-between rounded-xl border border-lucathi-line p-4">
-    <div className="flex items-center gap-2"><Folder className="size-4 text-lucathi-navy" /><span className="text-sm font-medium">{file.path}</span></div>
-    <span className="text-xs text-lucathi-gray">{file.isDirectory ? "pasta" : `${(file.size / 1024).toFixed(1)} KB`}</span>
+    <div className="flex items-center gap-2"><Folder className="size-4 text-lucathi-navy" aria-hidden="true" /><span className="text-sm font-medium">{file.path}</span></div>
+    <span className="text-xs tabular-nums text-lucathi-gray">{file.isDirectory ? "pasta" : `${(file.size / 1024).toFixed(1)} KB`}</span>
   </div>;
-}
-
-function MetricCard({ label, value, icon: Icon }: { label: string; value: string; icon: LucideIcon }) {
-  return <div className="rounded-2xl border border-lucathi-line bg-card p-6"><div className="flex items-center gap-3"><Icon className="size-6 text-lucathi-navy" /><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-lucathi-gray font-subtitle">{label}</p><p className="text-3xl font-display text-lucathi-navy">{value}</p></div></div></div>;
 }

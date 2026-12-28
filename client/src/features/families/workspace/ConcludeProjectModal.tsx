@@ -20,26 +20,31 @@ interface Props {
 export function ConcludeProjectModal({ familyId, blockers, redCertidoes, open, onOpenChange }: Props) {
   const justificationId = useId();
   const [justification, setJustification] = useState("");
-  const [concludeOpen, setConcludeOpen] = useState(open);
   const trpcUtils = trpc.useUtils();
   const conclude = trpc.families.updateStatus.useMutation({
     onSuccess: () => {
       trpcUtils.families.list.invalidate();
       trpcUtils.families.get.invalidate({ familyId });
       trpcUtils.certidoes.summary.invalidate({ familyId });
-      setConcludeOpen(false);
       setJustification("");
+      onOpenChange(false);
       toast.success("Projeto concluído.");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  const closeModal = () => {
+    if (conclude.isPending) return;
+    setJustification("");
+    onOpenChange(false);
+  };
+
   return (
-    <Dialog open={concludeOpen} onOpenChange={nextOpen => { setConcludeOpen(nextOpen); if (!nextOpen) onOpenChange(false); }}>
-      <DialogContent className="rounded-2xl border border-lucathi-line bg-card p-5 shadow-sm">
+    <Dialog open={open} onOpenChange={nextOpen => { if (!nextOpen) closeModal(); }}>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Concluir projeto</DialogTitle>
-          <DialogDescription className="mt-1 text-sm text-lucathi-navy">
+          <DialogTitle className="font-display text-xl text-lucathi-navy">Concluir projeto</DialogTitle>
+          <DialogDescription className="text-sm text-lucathi-gray">
             O projeto só vai para «Concluído» sem gravame pendente e com as certidões em vermelho justificadas.
           </DialogDescription>
         </DialogHeader>
@@ -50,16 +55,21 @@ export function ConcludeProjectModal({ familyId, blockers, redCertidoes, open, o
         )}
         {redCertidoes.length ? (
           <label htmlFor={justificationId} className="mt-4 block">
-            <span className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">Justificativa para as certidões em vermelho (obrigatória)</span>
+            <span className="text-xs font-medium text-lucathi-gray">Justificativa para as certidões em vermelho (obrigatória)</span>
             <Textarea id={justificationId} className="mt-1 w-full rounded-xl border border-lucathi-line px-3 py-2 text-sm" rows={3} value={justification} onChange={event => setJustification(event.target.value)} placeholder="Explique por que as certidões em vermelho podem ser aceitas neste projeto." />
           </label>
         ) : null}
-        <DialogFooter className="mt-4 flex items-center gap-2">
-          <Button size="sm" disabled={conclude.isPending || (redCertidoes.length > 0 && !justification.trim())} onClick={() => conclude.mutate({ familyId, status: "CONCLUIDO", justification: justification.trim() || undefined })}>
-            <CheckCircle2 className="mr-1 size-3.5" /> Confirmar conclusão
+        <DialogFooter className="mt-4 gap-2">
+          <Button variant="outline" disabled={conclude.isPending} onClick={closeModal}>
+            <X className="mr-1 size-3.5" aria-hidden="true" /> Cancelar
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => { setConcludeOpen(false); setJustification(""); onOpenChange(false); }}>
-            <X className="mr-1 size-3.5" /> Cancelar
+          <Button
+            disabled={conclude.isPending || (redCertidoes.length > 0 && !justification.trim())}
+            aria-busy={conclude.isPending}
+            onClick={() => conclude.mutate({ familyId, status: "CONCLUIDO", justification: justification.trim() || undefined })}
+          >
+            <CheckCircle2 className="mr-1 size-3.5" aria-hidden="true" />
+            {conclude.isPending ? "Concluindo…" : "Confirmar conclusão"}
           </Button>
         </DialogFooter>
       </DialogContent>

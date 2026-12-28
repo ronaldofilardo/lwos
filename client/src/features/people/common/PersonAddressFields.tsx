@@ -29,7 +29,7 @@ export function PersonAddressFields({ state }: { state: PersonFormState }) {
         {fieldId => (
           <div className="relative">
             <Input id={fieldId} value={state.cep} onChange={event => onCepChange(event.target.value)} placeholder={loadingCep ? "Buscando CEP..." : "Ex.: 01310100"} inputMode="numeric" />
-            {loadingCep ? <Loader2 className="absolute right-2.5 top-2.5 size-4 animate-spin text-muted-foreground" /> : null}
+            {loadingCep ? <Loader2 className="absolute right-2.5 top-2.5 size-4 motion-safe:animate-spin text-muted-foreground" /> : null}
           </div>
         )}
       </LabeledField>

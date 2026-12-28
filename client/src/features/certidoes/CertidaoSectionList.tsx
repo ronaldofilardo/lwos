@@ -54,7 +54,7 @@ export function CertidaoSectionList({
         );
       })}
       <p className="text-xs text-lucathi-gray">
-        Matriz: {certidaoTypeValues.length} tipos por membro/holding · inclui CNAT, CNDT e certidão de protestos.
+        Matriz: {certidaoTypeValues.length} tipos por membro/holding (inclui CNAT, CNDT e certidão de protestos).
       </p>
     </div>
   );

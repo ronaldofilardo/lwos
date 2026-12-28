@@ -2,6 +2,9 @@ import { useState, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle, Send } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
 import { BrandMark } from "@/components/lucathi/BrandMark";
@@ -69,30 +72,15 @@ export default function Interesse() {
           </div>
         ) : (
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="fullName">Nome completo</label>
-              <input id="fullName" required value={fullName} onChange={event => setFullName(event.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="taxId">CPF</label>
-              <input id="taxId" required value={taxId} onChange={event => setTaxId(event.target.value)} placeholder="Somente números" className="h-10 w-full rounded-md border border-input px-3 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="email">E-mail</label>
-              <input id="email" type="email" required value={email} onChange={event => setEmail(event.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="birthDate">Data de nascimento</label>
-              <input id="birthDate" type="date" required value={birthDate} onChange={event => setBirthDate(event.target.value)} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="file">Documento de identificação (imagem ou PDF)</label>
-              <input id="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] ?? null)} className="w-full text-sm" />
-            </div>
+            <div className="space-y-1.5"><Label htmlFor="fullName">Nome completo</Label><Input id="fullName" required value={fullName} onChange={event => setFullName(event.target.value)} className="h-10" /></div>
+            <div className="space-y-1.5"><Label htmlFor="taxId">CPF</Label><Input id="taxId" required value={taxId} onChange={event => setTaxId(event.target.value)} placeholder="Somente números" className="h-10" /></div>
+            <div className="space-y-1.5"><Label htmlFor="email">E-mail</Label><Input id="email" type="email" required value={email} onChange={event => setEmail(event.target.value)} className="h-10" /></div>
+            <div className="space-y-1.5"><Label htmlFor="birthDate">Data de nascimento</Label><Input id="birthDate" type="date" required value={birthDate} onChange={event => setBirthDate(event.target.value)} className="h-10" /></div>
+            <div className="space-y-1.5"><Label htmlFor="file">Documento de identificação (imagem ou PDF)</Label><Input id="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] ?? null)} /></div>
 
-            <button type="submit" disabled={createLead.isPending} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-lucathi-deep hover:bg-primary text-white h-10 font-medium">
-              <Send className="size-4" /> Enviar interesse
-            </button>
+            <Button type="submit" disabled={createLead.isPending} aria-busy={createLead.isPending} className="mt-2 h-10 w-full">
+              <Send className="size-4" /> {createLead.isPending ? "Enviando…" : "Enviar interesse"}
+            </Button>
           </form>
         )}
       </section>

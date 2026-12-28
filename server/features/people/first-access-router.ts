@@ -36,7 +36,7 @@ async function resolveFirstAccessUserId(
     .onConflictDoNothing()
     .returning({ id: users.id });
   if (inserted[0]) return inserted[0].id;
-  const [raced] = await tx.select().from(users).where(eq(users.email, email)).limit(1);
+  const [raced] = await tx.select({ id: users.id, role: users.role }).from(users).where(eq(users.email, email)).limit(1);
   if (!raced) throw conflict("Não foi possível concluir o primeiro acesso. Tente novamente.");
   if (raced.role !== "CLIENTE") {
     throw conflict("Já existe uma conta de equipe com este e-mail. Use a redefinição de senha para acessá-la.");

@@ -14,7 +14,7 @@ export function Section({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
+        <h3 className="text-xs font-semibold text-lucathi-gray">
           {title}
         </h3>
         {hint ? <p className="text-xs text-lucathi-gray">{hint}</p> : null}

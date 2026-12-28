@@ -13,7 +13,7 @@ function Section({ title, icon: Icon, count, emptyLabel, isLoading, children }: 
   return (
     <section className="rounded-2xl border border-lucathi-line bg-card p-5">
       <header className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.1em] text-lucathi-gray">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-lucathi-gray">
           <Icon className="size-4" /> {title}
         </h3>
         <span className="rounded-full bg-lucathi-mist px-2.5 py-0.5 text-xs font-semibold text-lucathi-navy">{count}</span>
@@ -44,13 +44,13 @@ export function ClientPatrimonio({ familyId }: { familyId: string }) {
   const companies = trpc.companies.list.useQuery({ familyId });
   const assets = trpc.assets.list.useQuery({ familyId });
   const propDetail = (property: NonNullable<typeof propertyRows>[number]) =>
-    [property.propertyCity, property.hasRegistration ? (property.registrationNumber ? `Matrícula ${property.registrationNumber}` : "Com matrícula") : "Sem matrícula"].filter(Boolean).join(" · ");
+    [property.propertyCity, property.hasRegistration ? (property.registrationNumber ? `Matrícula ${property.registrationNumber}` : "Com matrícula") : "Sem matrícula"].filter(Boolean).join(", ");
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Section title="Família" icon={UsersRound} count={people.data?.length ?? 0} emptyLabel="Nenhuma pessoa cadastrada." isLoading={people.isLoading}>
         {(people.data ?? []).map(person => (
-          <Row key={person.id} title={person.fullName} detail={[person.vinculo ? vinculoLabels[person.vinculo] ?? person.vinculo : null, person.isPrimaryContact ? "Titular da família" : null, person.taxId || null].filter(Boolean).join(" · ")} />
+          <Row key={person.id} title={person.fullName} detail={[person.vinculo ? vinculoLabels[person.vinculo] ?? person.vinculo : null, person.isPrimaryContact ? "Titular da família" : null, person.taxId || null].filter(Boolean).join(", ")} />
         ))}
       </Section>
       <Section title="Imóveis" icon={Home} count={propertyRows?.length ?? 0} emptyLabel="Nenhum imóvel registrado." isLoading={propertiesLoading}>
@@ -58,7 +58,7 @@ export function ClientPatrimonio({ familyId }: { familyId: string }) {
       </Section>
       <Section title="Sociedades & Holdings" icon={Landmark} count={companies.data?.length ?? 0} emptyLabel="Nenhuma sociedade registrada." isLoading={companies.isLoading}>
         {(companies.data ?? []).map(company => (
-          <Row key={company.id} title={company.legalName} detail={[company.taxNumber ? `CNPJ ${mascaraCnpj(company.taxNumber)}` : null, company.isOffshore ? "Holding internacional" : "Nacional"].filter(Boolean).join(" · ")} />
+          <Row key={company.id} title={company.legalName} detail={[company.taxNumber ? `CNPJ ${mascaraCnpj(company.taxNumber)}` : null, company.isOffshore ? "Holding internacional" : "Nacional"].filter(Boolean).join(", ")} />
         ))}
       </Section>
       <Section title="Demais ativos" icon={Wallet} count={assets.data?.length ?? 0} emptyLabel="Nenhum ativo registrado." isLoading={assets.isLoading}>

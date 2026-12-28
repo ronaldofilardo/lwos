@@ -23,14 +23,14 @@ export function CompanyShareholdersTable({
 }) {
   return (
     <div className="rounded-xl border border-lucathi-line bg-lucathi-mist/50 p-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
+      <p className="text-xs font-semibold text-lucathi-gray">
         Sócios (quadro societário)
       </p>
       {stakeholders.length ? (
         <ul className="mt-2 space-y-2">
           {stakeholders.map(stakeholder => {
             const cpfSuffix = stakeholder.externalCpf
-              ? ` · CPF ${mascaraCpf(stakeholder.externalCpf)}`
+              ? ` — CPF ${mascaraCpf(stakeholder.externalCpf)}`
               : "";
             return (
               <li key={stakeholder.id} className="text-sm text-lucathi-navy">

@@ -67,7 +67,7 @@ describe("groupDocumentsByMember", () => {
       }
     );
     expect(groups.map(group => group.title)).toEqual(["Titular", "Filho", "Neto"]);
-    expect(groups[2].subtitle).toBe("Neto(a) · filho(a) de Filho");
+    expect(groups[2].subtitle).toBe("Neto(a), filho(a) de Filho");
   });
 
   it("resolve imóveis e sociedades e mantém família no topo", () => {

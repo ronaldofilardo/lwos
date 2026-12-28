@@ -1,4 +1,5 @@
 import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { DocumentSection as DocumentSectionType } from "../groupDocuments";
 
 type SectionDoc = DocumentSectionType["groups"][number]["documents"][number];
@@ -23,7 +24,7 @@ export function DocumentSection({
 
   return (
     <section className="rounded-2xl border border-lucathi-line bg-lucathi-mist/40 p-4">
-      <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={onToggle} aria-expanded={isOpen}>
+      <Button type="button" variant="ghost" className="flex h-auto w-full flex-wrap items-center justify-between gap-2 whitespace-normal p-0 text-left font-normal hover:bg-transparent" onClick={onToggle} aria-expanded={isOpen}>
         <div className="flex items-center gap-2">
           <ChevronDown className={`size-4 text-lucathi-gray transition-transform ${isOpen ? "" : "-rotate-90"}`} />
           <div>
@@ -34,7 +35,7 @@ export function DocumentSection({
         <span className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
           {sectionResolved}/{allDocs.length} resolvidos
         </span>
-      </button>
+      </Button>
 
       {isOpen && (
         <div className="mt-3 space-y-4">
@@ -44,7 +45,7 @@ export function DocumentSection({
             const groupResolved = docs.filter(doc => isResolved(doc.status)).length;
             return (
               <div key={group.key} className="rounded-2xl border border-lucathi-line/80 bg-card/70 p-4">
-                <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => onGroupToggle(group.key)} aria-expanded={groupOpen}>
+                <Button type="button" variant="ghost" className="flex h-auto w-full flex-wrap items-center justify-between gap-2 whitespace-normal p-0 text-left font-normal hover:bg-transparent" onClick={() => onGroupToggle(group.key)} aria-expanded={groupOpen}>
                   <div className="flex items-center gap-2">
                     <ChevronDown className={`size-4 text-lucathi-gray transition-transform ${groupOpen ? "" : "-rotate-90"}`} />
                     <div>
@@ -55,7 +56,7 @@ export function DocumentSection({
                   <span className="rounded-full bg-lucathi-mist px-2.5 py-1 text-xs font-semibold text-lucathi-navy">
                     {groupResolved}/{docs.length} resolvidos
                   </span>
-                </button>
+                </Button>
                 {groupOpen && (
                   <div className="mt-3 space-y-3">
                     {docs.map(doc =>

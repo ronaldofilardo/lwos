@@ -61,11 +61,9 @@ export function OwnerRow({
         </>
       ) : (
         <>
-          <span className="text-lucathi-gray">{row.ownershipPercentage}% · {rightTypeLabels[row.rightType as RightType] ?? row.rightType}</span>
-          <button type="button" className="ml-auto rounded px-1.5 py-0.5 text-[11px] font-medium text-lucathi-navy hover:bg-lucathi-mist" onClick={() => setEditingId(row.id)}>Editar</button>
-          <button type="button" aria-label="Remover titularidade" className="rounded px-1.5 py-0.5 text-status-danger-text hover:bg-status-danger-bg" disabled={removeOwner.isPending} onClick={() => removeOwner.mutate({ propertyId, ownerId: row.id })}>
-            <Trash2 className="size-3.5" />
-          </button>
+          <span className="text-lucathi-gray">{row.ownershipPercentage}% — {rightTypeLabels[row.rightType as RightType] ?? row.rightType}</span>
+          <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 px-2 text-xs text-lucathi-navy hover:bg-lucathi-mist" onClick={() => setEditingId(row.id)}>Editar</Button>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Remover titularidade" className="size-7 text-status-danger-text hover:bg-status-danger-bg hover:text-status-danger-text" disabled={removeOwner.isPending} onClick={() => removeOwner.mutate({ propertyId, ownerId: row.id })}><Trash2 className="size-3.5" /></Button>
         </>
       )}
     </div>

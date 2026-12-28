@@ -41,7 +41,7 @@ export function ProposalForm({ familyId, onCreated }: ProposalFormProps) {
 
   return (
     <div className="mt-5 rounded-xl border border-dashed border-lucathi-line p-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-lucathi-gray font-subtitle">
+      <p className="text-xs font-semibold text-lucathi-gray font-subtitle">
         Nova Proposta Comercial / Aditivo
       </p>
       <div className="mt-3 space-y-3">

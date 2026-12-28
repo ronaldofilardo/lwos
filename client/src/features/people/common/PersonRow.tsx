@@ -32,7 +32,7 @@ function resolvePersonDetails(person: PersonRowModel, people: PersonRowModel[]) 
     ? formatarIdadeDecimal(idadeDecimal(person.birthDate))
     : null;
   const civilLabel = !isConjuge && person.civilStatus
-    ? `${civilStatusLabels[person.civilStatus as never] ?? person.civilStatus}${married ? ` · ${person.maritalRegime}` : ""}`
+    ? `${civilStatusLabels[person.civilStatus as never] ?? person.civilStatus}${married ? ` (${person.maritalRegime})` : ""}`
     : null;
   return {
     parent, ageText, civilLabel,

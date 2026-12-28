@@ -18,7 +18,7 @@ export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
   return (
     <section className="space-y-4 rounded-2xl border border-lucathi-line/80 bg-card p-5 shadow-sm">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">
+        <p className="text-xs font-semibold text-lucathi-gray">
           <FileStack className="mr-1 inline size-3.5" /> Mapa visual de requisitos
         </p>
         <StatsHeader documents={state.documents.data ?? []} />
@@ -38,7 +38,7 @@ export function UnifiedRequirementsMap({ familyId }: { familyId: string }) {
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-lucathi-navy">{state.entityLabel}</p>
             {state.tab !== "IMOVEIS" && (
-              <span className="rounded-full bg-lucathi-mist px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-lucathi-gray">
+              <span className="rounded-full bg-lucathi-mist px-2 py-0.5 text-[10px] font-semibold text-lucathi-gray">
                 {state.viewType}
               </span>
             )}

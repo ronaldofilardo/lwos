@@ -37,7 +37,7 @@ export function CompanyCertidaoList({
             </span>
             <span className="text-xs font-semibold text-lucathi-gray">
               {certidaoStatusLabels[row.status as CertidaoStatus] ?? row.status}
-              {row.validUntil ? ` · válida até ${row.validUntil}` : ""}
+              {row.validUntil ? ` (válida até ${row.validUntil})` : ""}
             </span>
           </div>
         ))}

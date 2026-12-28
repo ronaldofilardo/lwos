@@ -54,7 +54,7 @@ export function DocRowItem({ doc, personName }: DocRowItemProps) {
       <div className="min-w-0 flex-1">
         <p className={`truncate text-xs font-medium ${statusMeta.resolved ? "text-lucathi-gray" : "text-lucathi-navy"}`}>
           {doc.category}
-          {personName ? <span className="ml-1.5 font-normal text-lucathi-gray">· {personName}</span> : null}
+          {personName ? <span className="ml-1.5 font-normal text-lucathi-gray">({personName})</span> : null}
         </p>
         {doc.status === "REJEITADO" && doc.rejectionReason ? (
           <p className="mt-0.5 truncate text-[11px] text-status-danger-text">{doc.rejectionReason}</p>
@@ -63,7 +63,7 @@ export function DocRowItem({ doc, personName }: DocRowItemProps) {
           <p className="mt-0.5 truncate text-[11px] text-status-neutral-text">{doc.dispensationReason}</p>
         ) : null}
       </div>
-      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-lucathi-gray font-subtitle">
+      <span className="shrink-0 text-[10px] font-semibold text-lucathi-gray font-subtitle">
         {statusMeta.label}
       </span>
     </li>

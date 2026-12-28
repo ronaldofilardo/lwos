@@ -34,7 +34,7 @@ export const familyRouter = router({
     const user = ctx.user!;
     if (user.role !== "CLIENTE") return withAlerts(await listFamilyRecords());
     const db = await requireDatabase();
-    const accessRows = await db.select().from(familyAccess).where(eq(familyAccess.userId, user.id));
+    const accessRows = await db.select({ familyId: familyAccess.familyId }).from(familyAccess).where(eq(familyAccess.userId, user.id));
     const records = await Promise.all(accessRows.map(entry => getFamilyRecord(entry.familyId)));
     return withAlerts(records.filter((record): record is NonNullable<typeof record> => record !== null));
   }),

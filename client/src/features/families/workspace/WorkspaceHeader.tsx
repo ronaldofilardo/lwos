@@ -38,13 +38,13 @@ export function WorkspaceHeader({
     <header className="rounded-2xl bg-lucathi-deep p-7 text-white shadow-lg">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/65">
+          <p className="text-xs font-semibold text-white/65">
             Área de Trabalho - Projeto
           </p>
           <h1 className="mt-2 font-display text-4xl">{familyName}</h1>
           <p className="mt-2 text-sm text-white/80">
             {objectives.length
-              ? objectives.slice(0, 2).join(" · ") +
+              ? objectives.slice(0, 2).join(", ") +
                 (objectives.length > 2 ? ` +${objectives.length - 2}` : "")
               : "Sem objetivos registrados."}
           </p>
@@ -53,14 +53,14 @@ export function WorkspaceHeader({
           <div className="flex items-center gap-2 rounded-xl bg-card/10 px-4 py-2.5 backdrop-blur-sm">
             <FolderKanban className="size-5 text-white/80" />
             <div className="text-xs">
-              <p className="text-white/60 uppercase tracking-wider font-semibold">
+              <p className="text-white/60 font-semibold">
                 Estrutura Ativa
               </p>
               <p className="text-white font-medium">Due Diligence Integrada</p>
             </div>
           </div>
           <div className="rounded-xl bg-card/10 px-4 py-2.5 backdrop-blur-sm">
-            <p className="text-xs uppercase tracking-wider font-semibold text-white/60">
+            <p className="text-xs font-semibold text-white/60">
               Status do Projeto
             </p>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium">

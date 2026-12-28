@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { errorMessage } from "@/lib/trpcError";
 import { computeStakeholderValues, type CompanyTotals } from "@shared/domain/company-valuation";
@@ -63,19 +64,9 @@ export function StakeholderManager({ companyId, familyId, people, totals, intern
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-lucathi-navy">{person ? person.fullName : row.externalName ?? "Não-membro"}</p>
                   {!person && (
-                    <button
-                      type="button" aria-label="Doc pessoal" className="text-[11px] text-status-info-text hover:underline"
-                      onClick={() => requestExternalDoc.mutate({ familyId, entityType: "SOCIEDADE", entityId: companyId, category: "DOCUMENTO_PESSOAL" })}
-                    >
-                      Doc pessoal
-                    </button>
+                    <Button type="button" variant="link" size="sm" aria-label="Doc pessoal" className="h-auto p-0 text-[11px] font-normal text-status-info-text" onClick={() => requestExternalDoc.mutate({ familyId, entityType: "SOCIEDADE", entityId: companyId, category: "DOCUMENTO_PESSOAL" })}>Doc pessoal</Button>
                   )}
-                  <button
-                    type="button" aria-label="Remover participação" className="ml-auto rounded px-1.5 py-0.5 text-status-danger-text hover:bg-status-danger-bg"
-                    disabled={remove.isPending} onClick={() => remove.mutate({ companyId, stakeholderId: row.id })}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Remover participação" className="ml-auto size-7 text-status-danger-text hover:bg-status-danger-bg hover:text-status-danger-text" disabled={remove.isPending} onClick={() => remove.mutate({ companyId, stakeholderId: row.id })}><Trash2 className="size-3.5" /></Button>
                 </div>
                 <StakeholderValues values={values} international={international} className="mt-1 text-lucathi-gray" />
               </div>

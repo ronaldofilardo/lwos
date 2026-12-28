@@ -1,5 +1,6 @@
 import { Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export function DocumentDispenseForm({
   dispenseReason, setDispenseReason, busy, disabled, onConfirm, onCancel,
@@ -13,7 +14,7 @@ export function DocumentDispenseForm({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <input
+      <Input
         value={dispenseReason}
         onChange={event => setDispenseReason(event.target.value)}
         onKeyDown={event => {
@@ -23,7 +24,7 @@ export function DocumentDispenseForm({
         placeholder="Justificativa da dispensa (mín. 3 caracteres)"
         maxLength={1000}
         aria-label="Justificativa da dispensa"
-        className="h-8 w-72 rounded-md border border-input px-2 text-xs"
+        className="h-8 w-72 px-2 text-xs"
       />
       <Button
         size="sm"

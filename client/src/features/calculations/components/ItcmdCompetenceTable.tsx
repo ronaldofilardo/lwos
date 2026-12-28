@@ -1,7 +1,5 @@
 import { StateCompetenceSummary } from "@shared/domain/itcmd-types";
-
-const formatBrl = (val: number) =>
-  val.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+import { formatBRL } from "@shared/validation/dinheiro";
 
 export function ItcmdCompetenceTable({
   rows,
@@ -33,21 +31,21 @@ export function ItcmdCompetenceTable({
             <tr key={idx} className="hover:bg-lucathi-mist/20">
               <td className="px-3.5 py-3 font-semibold text-lucathi-navy">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="rounded bg-lucathi-mist px-1.5 py-0.5 text-[10px] font-bold text-lucathi-navy">
+                  <span className="rounded bg-lucathi-mist px-1.5 py-0.5 text-[10px] font-semibold text-lucathi-navy">
                     {row.uf}
                   </span>
                   <span>SEFAZ / {row.uf}</span>
                 </span>
               </td>
               <td className="px-3.5 py-3 text-lucathi-gray">{row.scope}</td>
-              <td className="px-3.5 py-3 font-medium text-lucathi-ink">
-                {formatBrl(row.patrimonyBase)}
+              <td className="px-3.5 py-3 font-medium tabular-nums text-lucathi-ink">
+                {formatBRL(row.patrimonyBase)}
               </td>
-              <td className="px-3.5 py-3 font-semibold text-lucathi-navy">
+              <td className="px-3.5 py-3 font-semibold tabular-nums text-lucathi-navy">
                 {row.effectiveRate.toFixed(2)}%
               </td>
-              <td className="px-3.5 py-3 text-right font-bold text-lucathi-navy">
-                {formatBrl(row.taxAmount)}
+              <td className="px-3.5 py-3 text-right font-semibold tabular-nums text-lucathi-navy">
+                {formatBRL(row.taxAmount)}
               </td>
             </tr>
           ))}

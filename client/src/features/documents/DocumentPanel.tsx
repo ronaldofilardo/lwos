@@ -36,7 +36,7 @@ export function DocumentPanel({ familyId }: { familyId: string }) {
       const changed = result.created > 0 || result.removed > 0;
       toast.success(
         changed
-          ? `${result.created} requisito(s) criado(s) · ${result.removed} pendência(s) obsoleta(s) removida(s).`
+          ? `${result.created} requisito(s) criado(s), ${result.removed} pendência(s) obsoleta(s) removida(s).`
           : "Matriz documental já está em dia."
       );
     },

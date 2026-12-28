@@ -6,7 +6,7 @@ const statusMeta: Record<ProcessStageStatus, {
   label: string; icon: typeof CheckCircle2; iconClass: string; chipClass: string;
 }> = {
   CONCLUIDO: { label: "Concluído", icon: CheckCircle2, iconClass: "text-status-success-text", chipClass: "bg-status-success-bg text-status-success-text border-status-success-border" },
-  EM_ANDAMENTO: { label: "Em andamento", icon: Loader2, iconClass: "text-status-info-text animate-spin", chipClass: "bg-status-info-bg text-status-info-text border-status-info-border" },
+  EM_ANDAMENTO: { label: "Em andamento", icon: Loader2, iconClass: "text-status-info-text motion-safe:animate-spin", chipClass: "bg-status-info-bg text-status-info-text border-status-info-border" },
   PENDENTE: { label: "Pendente", icon: CircleDashed, iconClass: "text-status-warning-text", chipClass: "bg-status-warning-bg text-status-warning-text border-status-warning-border" },
   BLOQUEADO: { label: "Bloqueado", icon: AlertTriangle, iconClass: "text-status-danger-text", chipClass: "bg-status-danger-bg text-status-danger-text border-status-danger-border" },
 };
@@ -34,7 +34,7 @@ export function ProcessStageNode({ stage }: { stage: ProcessStage }) {
         {stage.progress && stage.progress.total > 0 ? (
           <div className="mt-2">
             <div className="h-1.5 overflow-hidden rounded-full bg-lucathi-mist">
-              <div className="h-full rounded-full bg-lucathi-navy transition-all" style={{ width: `${Math.round(Math.min(1, stage.progress.current / stage.progress.total) * 100)}%` }} />
+              <div className="h-full rounded-full bg-lucathi-navy transition-opacity" style={{ width: `${Math.round(Math.min(1, stage.progress.current / stage.progress.total) * 100)}%` }} />
             </div>
             <p className="mt-1 text-[11px] text-lucathi-gray">{stage.progress.current}/{stage.progress.total}</p>
           </div>

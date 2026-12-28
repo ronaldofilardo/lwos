@@ -10,7 +10,7 @@ export function PropertySaleSection({ property }: { property: PropertyTaxRow }) 
   return (
     <div className="rounded-xl border border-lucathi-line/70 bg-lucathi-mist/40 p-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-lucathi-navy font-subtitle">
+        <h4 className="text-xs font-semibold text-lucathi-navy font-subtitle">
           2. Cenário de Alienação (Venda PF × PJ)
         </h4>
         <PropertyTaxBadge recommendation={property.recommendation} />

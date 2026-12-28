@@ -50,9 +50,9 @@ function buildPatrimonyLabels(input: PillarCalcInput, totals: ReturnType<typeof 
   const pick = (ready: boolean, label: string) => (ready ? label : "—");
   const ready = !input.isLoading;
   return {
-    propLabel: pick(ready, `${input.properties.length} · ${money(totals.propTotal)}`),
+    propLabel: pick(ready, `${input.properties.length} (${money(totals.propTotal)})`),
     propStatus: (input.properties.length > 0 ? "ok" : "empty") as "ok" | "empty",
-    assetLabel: pick(ready, `${input.assets.length} · ${money(totals.assetTotal)}`),
+    assetLabel: pick(ready, `${input.assets.length} (${money(totals.assetTotal)})`),
     assetStatus: (input.assets.length > 0 ? "ok" : "empty") as "ok" | "empty",
     companyLabel: pick(ready, totals.hasHolding ? `${input.companyCount} cadastrada(s)` : "Nenhuma"),
     companyStatus: (totals.hasHolding ? "ok" : "empty") as "ok" | "empty",

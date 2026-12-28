@@ -5,7 +5,7 @@ export function PropertyRentalComparisonSection({ property }: { property: Proper
   if (!property.isRental) {
     return (
       <div className="rounded-xl border border-dashed border-lucathi-line bg-lucathi-mist/30 p-4 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray">3. Locação &amp; Renda Recorrente (PF × PJ)</p>
+        <p className="text-xs font-semibold text-lucathi-gray">3. Locação &amp; renda recorrente (PF × PJ)</p>
         <p className="mt-1 text-xs text-lucathi-gray">Este imóvel não possui utilidade de Locação/Arrendamento configurada.</p>
       </div>
     );
@@ -14,7 +14,7 @@ export function PropertyRentalComparisonSection({ property }: { property: Proper
   return (
     <div className="rounded-xl border border-lucathi-line/70 bg-lucathi-mist/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-lucathi-navy">3. Locação &amp; Renda Recorrente (PF × PJ)</h4>
+        <h4 className="text-xs font-semibold text-lucathi-navy">3. Locação &amp; renda recorrente (PF × PJ)</h4>
         <span className="text-xs font-medium text-lucathi-navy">Aluguel informado: {formatBRL(property.rentValue)}/mês</span>
       </div>
       <div className="mt-3 overflow-hidden rounded-lg border border-lucathi-line bg-card">
@@ -48,12 +48,12 @@ export function PropertyRentalComparisonSection({ property }: { property: Proper
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className={`rounded-lg border p-3 ${isSaving ? "border-status-success-border bg-status-success-bg/70 text-status-success-text" : "border-status-warning-border bg-status-warning-bg/70 text-status-warning-text"}`}>
           <p className="text-xs font-medium">Economia Líquida Anual na PJ</p>
-          <p className="mt-1 text-base font-bold tabular-nums">{formatBRL(property.annualRentalSaving) ?? "—"}</p>
+          <p className="mt-1 text-base font-semibold tabular-nums">{formatBRL(property.annualRentalSaving) ?? "—"}</p>
           <p className="mt-0.5 text-[11px] opacity-80">{isSaving ? "Receber pela PJ gera economia" : "Receber pela PJ custa mais"}</p>
         </div>
         <div className="rounded-lg border border-lucathi-line/70 bg-card p-3">
           <p className="text-xs text-lucathi-gray">Tempo de Payback Estimado</p>
-          <p className="mt-1 text-base font-bold tabular-nums text-lucathi-navy">
+          <p className="mt-1 text-base font-semibold tabular-nums text-lucathi-navy">
             {property.paybackYears > 0 ? `${property.paybackYears.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} anos` : "Sem retorno (0 anos)"}
           </p>
           <p className="mt-0.5 text-[11px] text-lucathi-gray">Custo de integralização ÷ economia anual</p>

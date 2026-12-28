@@ -21,7 +21,7 @@ export function UfSelectorBar({ selectedUf, onSelectUf, summaries }: Props) {
   return (
     <div className="space-y-3 rounded-xl border border-lucathi-line/70 bg-lucathi-mist/40 p-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wider text-lucathi-gray font-subtitle">
+        <p className="text-xs font-semibold text-lucathi-gray font-subtitle">
           Selecione a Unidade Federativa (27 UFs)
         </p>
         <span className="text-xs text-lucathi-gray">
@@ -52,7 +52,7 @@ export function UfSelectorBar({ selectedUf, onSelectUf, summaries }: Props) {
                     size="sm"
                     variant={isSelected ? "default" : "outline"}
                     onClick={() => onSelectUf(uf)}
-                    className={`h-7 px-2.5 text-xs font-medium transition-all ${
+                    className={`h-7 px-2.5 text-xs font-medium transition-colors ${
                       isSelected
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "bg-card text-lucathi-ink hover:bg-lucathi-mist"
